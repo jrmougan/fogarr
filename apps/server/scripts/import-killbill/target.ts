@@ -9,9 +9,10 @@ import { jsonb } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
 import type { DB } from "@/core/db/schema";
 import { resetSyncLog } from "@/core/sync";
-import { deletedInFogarr, isProtected, PROTECTED_TABLES, keepOwners, mergeRow, settleTagNames, usedCategories, type KeptField, type Merged, type ProtectedTable } from "./fogarr-changes";
+import { deletedInFogarr, isOwn, isProtected, PROTECTED_TABLES, keepOwners, mergeRow, settleTagNames, usedCategories, type KeptField, type Merged, type ProtectedTable } from "./fogarr-changes";
 import { CHILD_TABLES, LOAD_ORDER, type ImportPlan, type PlannedTable, type Row } from "./plan";
 import { normalizeEmail } from "./preflight";
+import { keepProgress, matchOccurrences, seriesParts, shareKey, type TargetOccurrence } from "./series";
 import type { ImportState, SourceSnapshot, TargetFacts } from "./types";
 import { verifyChecksums, type ChecksumRow } from "./checksums";
 
@@ -48,6 +49,8 @@ export interface LoadResult {
   untaggedExpenses: string[];
   /** Etiquetas de killbill que no se crean: en fogarr ya hay otra con ese nombre, y se usa esa. */
   replacedTags: string[];
+  /** Gastos de series que habían creado los dos: se queda el de killbill, y estos son sus ids. */
+  replacedOccurrences: string[];
 }
 
 export interface DeletedRow {
@@ -284,6 +287,7 @@ async function respectFogarr(db: Db, table: ProtectedTable, plan: ImportPlan, pr
   }
   result.returnedCategories.push(...returned);
   if (table === "lists_list") for (const row of existing) if (row["visibility"] !== "HOUSEHOLD") carried.privateLists.set(String(row["id"]), (row["ownerMemberId"] as string | null) ?? null);
+  if (table === "expenses_recurring_series") await attachParts(db, plan, rows, existing);
   const merged = new Map<string, Merged>(rows.map((row) => [row.id, mergeRow(table, row, current.get(row.id), previous)]));
   if (table === "expenses_tag") {
     const replaced = new Map([...replacements, ...settleTagNames(merged, existing)]);
@@ -293,9 +297,12 @@ async function respectFogarr(db: Db, table: ProtectedTable, plan: ImportPlan, pr
     plan.tables.expenses_tag = plan.tables.expenses_tag.filter((row) => !replaced.has(row.id));
   }
   if (table === "core_member") result.keptOwners = keepOwners(merged, existing, rows, emptyInSource(plan), await cannotEnter(db, [...merged.values()].map((item) => item.row["userId"])));
+  if (table === "expenses_recurring_series") await settleSeries(db, plan, merged, current);
   result.keptFields.push(...[...merged.values()].flatMap((item) => item.kept));
   baseline[table] = { ...previous?.baseline?.[table], ...Object.fromEntries([...merged].map(([id, item]) => [id, item.baseline])) };
   const loaded = [...merged.values()].map((item) => item.row);
+  // La verificación mira lo que se escribe, no lo que traía killbill.
+  if (table === "expenses_recurring_series") plan.tables[table] = loaded;
   if (table === "lists_list" || table === "lists_item") {
     for (const row of loaded) {
       const before = current.get(row.id);
@@ -303,6 +310,80 @@ async function respectFogarr(db: Db, table: ProtectedTable, plan: ImportPlan, pr
     }
   }
   return loaded;
+}
+
+const partsOf = (db: Db, ids: readonly string[]) => selectIn(ids, (part) => db.selectFrom("expenses_recurring_split").selectAll().where("seriesId", "in", part).orderBy("id").execute());
+
+/** Pone en cada serie, la de killbill y la de fogarr, su reparto (`parts`): es un solo dato con el importe. */
+async function attachParts(db: Db, plan: ImportPlan, rows: readonly Row[], existing: Record<string, unknown>[]): Promise<void> {
+  const current = await partsOf(db, existing.map((row) => String(row["id"])));
+  for (const row of rows) row["parts"] = seriesParts(row, plan.tables.expenses_recurring_split.filter((part) => part["seriesId"] === row.id));
+  for (const row of existing) row["parts"] = seriesParts(row, current.filter((part) => part.seriesId === row["id"]));
+}
+
+/**
+ * Lo de una serie que no es campo a campo: las partes van con el importe que se quede, la próxima fecha no
+ * retrocede y un fallo anotado por fogarr sigue anotado (borrarlo repetiría el aviso). Cambia `merged` y el plan.
+ */
+async function settleSeries(db: Db, plan: ImportPlan, merged: ReadonlyMap<string, Merged>, current: ReadonlyMap<string, Record<string, unknown>>): Promise<void> {
+  const own = [...merged].filter(([, item]) => isOwn(item, "split")).map(([id]) => id);
+  const kept = await partsOf(db, own);
+  const ids = new Set(own);
+  plan.tables.expenses_recurring_split = [...plan.tables.expenses_recurring_split.filter((part) => !ids.has(String(part["seriesId"]))), ...kept.map((part): Row => ({ ...part }))];
+  const tags = new Set((await selectIn([...plan.households.keys()], (part) => db.selectFrom("expenses_tag").select("id").where("householdId", "in", part).execute())).map((row) => row.id));
+  for (const [id, item] of merged) {
+    delete item.row["parts"];
+    const before = current.get(id);
+    if (!before) continue;
+    // Al borrar una etiqueta, fogarr no la quita de las series.
+    if (isOwn(item, "tags")) item.row["tagIds"] = (item.row["tagIds"] as string[]).filter((tag) => tags.has(tag));
+    if (!isOwn(item, "schedule")) keepProgress(item.row, before);
+    if (item.row["status"] === "ACTIVE") {
+      delete item.row["failureCode"];
+      delete item.row["failedAt"];
+    }
+  }
+}
+
+/** Los gastos de series que hay en fogarr, con lo que hace falta para compararlos con los de killbill. */
+async function occurrencesIn(db: Db, households?: readonly string[]): Promise<TargetOccurrence[]> {
+  const columns = ["id", "householdId", "seriesId", "occurrenceDate", "amountCents", "paidByMemberId", "receiptAttachmentId", "createdAt", "updatedAt"] as const;
+  const query = db.selectFrom("expenses_expense").select(columns).where("seriesId", "is not", null).where("occurrenceDate", "is not", null).orderBy("id");
+  const rows = households ? await selectIn(households, (part) => query.where("householdId", "in", part).forUpdate().execute()) : await query.execute();
+  const ids = rows.map((row) => row.id);
+  const parts = await selectIn(ids, (part) => db.selectFrom("expenses_split").select(["expenseId", "memberId", "amountCents"]).where("expenseId", "in", part).execute());
+  const touched = new Set(
+    [
+      await selectIn(ids, (part) => db.selectFrom("core_attachment_link").select("refId as id").where("refModule", "=", "expenses").where("refType", "=", "expense").where("refId", "in", part).execute()),
+      await selectIn(ids, (part) => db.selectFrom("core_document").select("subjectId as id").where("subjectModule", "=", "expenses").where("subjectType", "=", "expense").where("subjectId", "in", part).execute()),
+      await selectIn(ids, (part) => db.selectFrom("core_cost").select("providerRefId as id").where("providerModule", "=", "expenses").where("providerRefId", "in", part).execute()),
+      await selectIn(ids, (part) => db.selectFrom("expenses_split_charge").select("expenseId as id").where("expenseId", "in", part).execute()),
+      await selectIn(ids, (part) => db.selectFrom("expenses_guardian_transfer").select("triggerId as id").where("triggerId", "in", part).execute()),
+      await selectIn(ids, (part) => db.selectFrom("expenses_guardian_transfer").select("debtId as id").where("debtId", "in", part).execute()),
+      await selectIn(ids, (part) => db.selectFrom("expenses_guardian_transfer").select("supportId as id").where("supportId", "in", part).execute()),
+    ].flatMap((found) => found.map((row) => row.id)),
+  );
+  const sharesOf = new Map<string, typeof parts>();
+  for (const part of parts) sharesOf.set(part.expenseId, [...(sharesOf.get(part.expenseId) ?? []), part]);
+  return rows.map((row) => ({
+    id: row.id,
+    householdId: row.householdId,
+    seriesId: String(row.seriesId),
+    occurrenceDate: String(row.occurrenceDate),
+    amountCents: row.amountCents,
+    paidByMemberId: row.paidByMemberId,
+    shares: shareKey(sharesOf.get(row.id) ?? []),
+    touched: touched.has(row.id) || row.receiptAttachmentId !== null || row.updatedAt.getTime() !== row.createdAt.getTime(),
+  }));
+}
+
+/** Quita el gasto que creó fogarr donde killbill trae el mismo, antes de cargar los gastos. */
+async function settleOccurrences(db: Db, plan: ImportPlan, previous: ImportState | null, result: LoadResult): Promise<void> {
+  const { replaced, conflicts, released } = matchOccurrences(plan.tables, await occurrencesIn(db, [...plan.households.keys()].sort()), new Set(previous?.ids["expenses_expense"] ?? []));
+  if (conflicts.length > 0) throw changedMeanwhile("Ha cambiado un gasto recurrente en fogarr");
+  for (const part of chunks(replaced.map((item) => item.id))) await db.deleteFrom("expenses_expense").where("id", "in", part).execute();
+  for (const part of chunks(released)) await db.updateTable("expenses_expense").set({ occurrenceDate: null }).where("id", "in", part).execute();
+  result.replacedOccurrences = replaced.map((item) => item.killbill).sort();
 }
 
 /** De esas cuentas, las desactivadas y las de invitado. */
@@ -355,7 +436,8 @@ async function nextState(db: Db, plan: ImportPlan, state: ImportState, carried: 
   }
   // Ni ids de filas que ya no están, salvo donde faltar significa «borrado en fogarr».
   for (const table of LOAD_ORDER) {
-    if (isProtected(table) || !ids[table]) continue;
+    // Una serie no se borra en fogarr: la que falta se fue con su hogar.
+    if ((isProtected(table) && table !== "expenses_recurring_series") || !ids[table]) continue;
     const present = new Set((await selectIn(ids[table], (part) => (db as unknown as AnyDb).selectFrom(table).select("id").where("id", "in", part).execute())).map((row) => String(row["id"])));
     ids[table] = ids[table].filter((id) => present.has(id));
   }
@@ -439,7 +521,7 @@ async function loadLedger(db: Db, plan: ImportPlan, now: Date): Promise<LoadResu
 }
 
 async function load(db: Db, plan: ImportPlan, options: { resetSync: boolean }, now: Date, carried: Carried): Promise<LoadResult> {
-  const result: LoadResult = { tables: {}, modulesCreated: 0, activityCreated: 0, ledger: { accountsCreated: 0, transactionsCreated: 0, transactionsReplaced: 0, transactionsUnchanged: 0, transactionsRemoved: 0 }, syncReset: 0, keptPasswords: [], keptFields: [], keptOwners: [], deletedInFogarr: [], returnedCategories: [], untaggedExpenses: [], replacedTags: [] };
+  const result: LoadResult = { tables: {}, modulesCreated: 0, activityCreated: 0, ledger: { accountsCreated: 0, transactionsCreated: 0, transactionsReplaced: 0, transactionsUnchanged: 0, transactionsRemoved: 0 }, syncReset: 0, keptPasswords: [], keptFields: [], keptOwners: [], deletedInFogarr: [], returnedCategories: [], untaggedExpenses: [], replacedTags: [], replacedOccurrences: [] };
   carried.load = result;
   // Dos importaciones a la vez: la segunda espera y parte de las huellas que deje la primera.
   await lockState(db);
@@ -468,6 +550,7 @@ async function load(db: Db, plan: ImportPlan, options: { resetSync: boolean }, n
       rows = rows.filter((row) => !kept.has(String(row["userId"])));
       result.keptPasswords = [...kept].sort();
     }
+    if (table === "expenses_expense") await settleOccurrences(db, plan, previous, result);
     if (table === "expenses_import_tombstone") rows = plan.tables[table] = await newTombstones(db, rows);
     result.tables[table] = await loadTable(any, table, rows, plan);
     if (table === "core_household") {
@@ -628,7 +711,10 @@ async function verify(db: Db, snapshot: SourceSnapshot, plan: ImportPlan, option
   const checksums = await verifyChecksums(db, snapshot, plan, {
     deleted: new Set((carried.load?.deletedInFogarr ?? []).filter((item) => item.table === "lists_item").map((item) => item.id)),
     ownCheck: new Set((carried.load?.keptFields ?? []).filter((item) => item.table === "lists_item" && item.field === "check").map((item) => item.id)),
-  });
+  }, new Set((carried.load?.keptFields ?? []).filter((item) => item.table === "expenses_recurring_series" && item.field === "split").map((item) => item.id)));
+  const seriesTotals = await selectIn(plan.tables.expenses_recurring_series.map((row) => row.id), (part) => db.selectFrom("expenses_recurring_series").select(["id", "amountCents", "allParticipants"]).where("id", "in", part).execute());
+  const seriesShares = await partsOf(db, seriesTotals.map((row) => row.id));
+
   const badSums = checksums.filter((row) => !row.ok);
   if (badSums.length === 0) pass("V-4", `${checksums.length} sumas de control coinciden`);
   else fail("V-4", badSums.map((row) => row.name).join("; "));
@@ -681,6 +767,10 @@ async function verify(db: Db, snapshot: SourceSnapshot, plan: ImportPlan, option
     const parts = splitsByExpense.get(expense.id) ?? [];
     if (parts.length > 0 && sumCents(parts.map((part) => part.amountCents)) !== expense.amountCents) integrity.push(`Σ partes ≠ importe en ${expense.id}`);
   }
+  for (const series of seriesTotals) {
+    const parts = seriesShares.filter((part) => part.seriesId === series.id);
+    if (series.allParticipants ? parts.length > 0 : parts.length > 0 && sumCents(parts.map((part) => part.amountCents ?? 0)) !== series.amountCents) integrity.push(`el reparto de la serie ${series.id} no es el de su importe`);
+  }
   const emptySpaces = emptyInSource(plan);
   for (const householdId of households) {
     const active = members.filter((member) => member.householdId === householdId && member.status === "ACTIVE");
@@ -725,7 +815,7 @@ export function createPostgresTarget(db: Db = getRootDb()): ImportTarget {
       const existingHouseholds = new Set((await db.selectFrom("core_household").select("id").execute()).map((row) => row.id));
       const existingCategories = new Map((await db.selectFrom("expenses_category").select(["id", "householdId", "key"]).where("isSystem", "=", false).execute()).map((row) => [`${row.householdId}|${row.key}`, row.id]));
       const existingLists = new Map((await db.selectFrom("lists_list").select(["id", "householdId"]).execute()).map((row) => [row.id, row.householdId]));
-      return { systemCategories, existingEmails, existingMembers, existingLists, existingUsers, existingHouseholds, existingCategories, movedExpenses: new Set(await movedExpenses(db)), devicesPaired: device !== undefined, closingHouseholds: closing.map((row) => row.id), previousState: await readState(db) };
+      return { systemCategories, existingEmails, existingMembers, existingLists, existingUsers, existingHouseholds, existingCategories, movedExpenses: new Set(await movedExpenses(db)), occurrences: await occurrencesIn(db), devicesPaired: device !== undefined, closingHouseholds: closing.map((row) => row.id), previousState: await readState(db) };
     },
     async withTransaction(work) {
       let value: unknown;

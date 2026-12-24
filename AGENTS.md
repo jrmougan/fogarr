@@ -659,7 +659,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   dentro de fogarr (`expenses.recurring.failed`, `push: false`; `failureNotifiedAt` evita repetirlo
   y hace avisar una vez a las series marcadas antes de que existiera). El cron real de pg-boss no se ha
   ejecutado en ninguna prueba: se prueba el manejador. Editar, pausar y reanudar una serie
-  (`recurring-update.service.ts`, RF-GAS-52, API revisión 52; `docs/cambios/2026-12-24-gastos-comodidad.md`) solo
+  (`recurring-update.service.ts`, RF-GAS-52, API revisión 52; `docs/cambios/2026-12-24-gastos-comodidad.md`, con sus decisiones confirmadas) solo
   toca lo que aún no ha creado: `nextRunDate` no se mueve al editar, y todo el que escribe una serie bloquea
   antes a los miembros y sube `updatedAt` con `nextVersion`, que es su versión.
   Los avisos de presupuesto (`budget-alerts.service.ts`, RF-GAS-50) repasan TODO el mes en curso en cada evento que cambie lo
@@ -975,6 +975,9 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   escriba el importador se añade ahí. Lo borrado en fogarr no vuelve, tampoco cuentas, hogares ni un gasto pasado a compartido
   (`exclusions.ts`: `buildPlan` lo deja fuera; `docs/cambios/2026-12-24-importador-borrados-y-esquema.md`, con decisiones por
   confirmar): de quien borró su cuenta solo se guarda el id. La visibilidad de una lista que ya existe NO se escribe nunca.
+  De una serie recurrente, igual (`docs/cambios/2026-12-24-importador-respeta-series.md`, con decisiones por confirmar): el importe va con
+  sus partes y la regla con sus fechas, y que el trabajo adelante `nextRunDate` no es un cambio (`import-killbill/series.ts`). El gasto que
+  crean los dos queda una vez, el de killbill; si no es igual, `B-OCCURRENCE`.
   Versiones de killbill admitidas: `KNOWN_KILLBILL_MIGRATIONS`, y el SQL de cada una en `fixtures/killbill-migrations.sql`.
   Faltan: los avatares con imagen,
   `lists_item_history` y la imagen `importer` publicada. Su prueba de integración necesita `FOGARR_TEST_KILLBILL_MYSQL_URL` (MySQL 8.0;

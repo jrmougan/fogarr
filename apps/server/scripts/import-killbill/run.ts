@@ -7,6 +7,7 @@ import { exclusionsOf } from "./exclusions";
 import { buildPlan, LOAD_ORDER, type ImportPlan, type PlanInfo, type SourceCount } from "./plan";
 import { runPreflight } from "./preflight";
 import type { KeptField } from "./fogarr-changes";
+import { matchOccurrences } from "./series";
 import { FREE_SPACE_FACTOR, receiptJobs, reportedReceiptExpenses, type ReceiptCopyResult, type ReceiptTarget } from "./receipts";
 import { UnknownSourceVersionError } from "./source";
 import { usedCategories } from "./fogarr-changes";
@@ -69,8 +70,8 @@ export function staleRows(previous: Record<string, string[]> | undefined, plan: 
   if (!previous) return null;
   const log = new AnomalyLog();
   for (const table of LOAD_ORDER) {
-    // Los vínculos se sustituyen enteros con su gasto: el que falta ya no está tampoco en fogarr.
-    if (table === "expenses_expense_tag") continue;
+    // Se sustituyen enteros con su gasto o su serie: el que falta ya no está tampoco en fogarr.
+    if (table === "expenses_expense_tag" || table === "expenses_recurring_split") continue;
     const now = new Set(plan.tables[table].map((row) => row.id));
     for (const id of previous[table] ?? []) if (!now.has(id) && !plan.skipped[table]?.has(id)) log.add("A-STALE", `${table}:${id}`, { table, id });
   }
@@ -89,6 +90,8 @@ function manualActions(plan: ImportPlan, anomalies: readonly Anomaly[], keptPass
   if (ids("A-KEPT-UNSURE").length > 0) actions.push(`Revisar a mano los datos conservados sin saber si se cambiaron en fogarr: ${ids("A-KEPT-UNSURE").join(", ")}.`);
   if (ids("A-CATEGORY-RETURNED").length > 0) actions.push(`Categorías borradas en fogarr que han vuelto porque las usan gastos de killbill: ${ids("A-CATEGORY-RETURNED").join(", ")}.`);
   if (ids("A-HOUSEHOLD-REMOVAL").length > 0) actions.push(`Hogares cerrados en fogarr a la espera de borrarse, que no se han importado: ${ids("A-HOUSEHOLD-REMOVAL").join(", ")}. Si alguno se recupera, hay que volver a lanzar la importación.`);
+  if (ids("A-SERIES-KEPT").length > 0) actions.push(`Gastos recurrentes que mandan en fogarr en lo que se cambió allí: ${ids("A-SERIES-KEPT").join(", ")}. Mientras killbill siga en marcha, haz allí el mismo cambio o pausa la serie en fogarr: si los dos crean el gasto con importes distintos, la siguiente importación se detiene.`);
+  actions.push(...occurrenceActions(anomalies));
   const movedSeries = (anomalies.find((item) => item.code === "A-EXPENSE-MOVED")?.details ?? []).flatMap((item) => (item["series"] ? [String(item["series"])] : []));
   if (movedSeries.length > 0) actions.push(`Series de killbill cuyo gasto se pasó en fogarr a un hogar compartido: ${[...new Set(movedSeries)].join(", ")}. killbill sigue creando sus gastos en el hogar personal: termínalas allí para no tenerlos en los dos sitios.`);
   // Quien ya se puso una contraseña en fogarr no necesita el enlace.
@@ -98,6 +101,19 @@ function manualActions(plan: ImportPlan, anomalies: readonly Anomaly[], keptPass
   if (plan.info.indefiniteBudgets.length > 0) actions.push(`Revisar los presupuestos que quedan como regla indefinida (${plan.info.indefiniteBudgets.length}).`);
   actions.push("Cada usuario debe instalar la aplicación y emparejar su móvil desde /account/devices.");
   return actions;
+}
+
+/** Qué hacer con los gastos de series que ha creado fogarr. */
+function occurrenceActions(anomalies: readonly Anomaly[]): string[] {
+  const list = (code: string) => {
+    const found = anomalies.find((item) => item.code === code);
+    return (found?.details ?? []).map((item) => `${String(item["date"])} de la serie ${String(item["series"])} en ${String(item["household"])}`).join("; ");
+  };
+  const [clash, extra] = [list("B-OCCURRENCE"), list("A-OCCURRENCE-EXTRA")];
+  return [
+    ...(clash ? [`Gastos recurrentes que están en los dos sitios y no son iguales (o alguien tocó el de fogarr): ${clash}. Borra el de fogarr, y al relanzar llegará el de killbill.`] : []),
+    ...(extra ? [`Gastos recurrentes que ha creado fogarr y killbill no tiene: ${extra}. En un hogar compartido, V-1 no pasa hasta que killbill cree el suyo o se borre el de fogarr.`] : []),
+  ];
 }
 
 function byGravity(a: Anomaly, b: Anomaly): number {
@@ -122,6 +138,7 @@ const KEPT_CODE: Readonly<Record<KeptField["table"], string>> = {
   core_household: "A-HOUSEHOLD-KEPT",
   expenses_category: "A-CATEGORY-KEPT",
   expenses_tag: "A-TAG-KEPT",
+  expenses_recurring_series: "A-SERIES-KEPT",
   lists_list: "A-LIST-KEPT",
   lists_item: "A-LIST-KEPT",
 };
@@ -140,6 +157,7 @@ function addKeptFields(anomalies: Anomaly[], load: LoadResult): void {
   addToAnomaly(anomalies, "A-CATEGORY-RETURNED", load.returnedCategories);
   addToAnomaly(anomalies, "A-TAG-DROPPED", load.untaggedExpenses);
   addToAnomaly(anomalies, "A-TAG-MERGED", load.replacedTags);
+  addToAnomaly(anomalies, "A-OCCURRENCE-REPLACED", load.replacedOccurrences);
 }
 
 export async function runImport(options: ImportOptions, deps: RunDeps): Promise<ImportReport> {
@@ -222,6 +240,10 @@ export async function runImport(options: ImportOptions, deps: RunDeps): Promise<
     const home = facts.existingLists.get(row.id);
     if (home !== undefined && home !== row["householdId"]) clashes.add("B-LIST-MOVED", row.id, { fogarr: home, killbill: String(row["householdId"]) });
   }
+  // Un gasto de una serie que han creado los dos y no es el mismo: elegir por la persona perdería uno.
+  const { conflicts, extra } = matchOccurrences(plan.tables, facts.occurrences, new Set(facts.previousState?.ids["expenses_expense"] ?? []));
+  for (const { id, killbill, householdId, seriesId, date, reason } of conflicts) clashes.add("B-OCCURRENCE", id, { killbill, household: householdId, series: seriesId, date, reason });
+  for (const item of extra) clashes.add("A-OCCURRENCE-EXTRA", item.id, { household: item.householdId, series: item.seriesId, date: item.occurrenceDate });
   anomalies.push(...clashes.list());
   const stale = staleRows(facts.previousState?.ids, plan);
   if (stale) anomalies.push(stale);
@@ -232,7 +254,7 @@ export async function runImport(options: ImportOptions, deps: RunDeps): Promise<
     if (free !== null && free < needed) anomalies.push({ code: "B-DISK-SPACE", severity: "blocker", count: 1, ids: ["FOGARR_DATA_DIR"], details: [{ freeBytes: free, neededBytes: needed }] });
   }
   anomalies.sort(byGravity);
-  if (hasBlockers(anomalies)) return finish(EXIT.BLOCKERS, { source, anomalies, files, sourceCounts: plan.sourceCounts, info: plan.info });
+  if (hasBlockers(anomalies)) return finish(EXIT.BLOCKERS, { source, anomalies, files, sourceCounts: plan.sourceCounts, info: plan.info, manualActions: occurrenceActions(anomalies) });
 
   // Fases 3 a 5: una única transacción. En simulación termina SIEMPRE en ROLLBACK.
   const result = await deps.target.withTransaction(async (tx) => {

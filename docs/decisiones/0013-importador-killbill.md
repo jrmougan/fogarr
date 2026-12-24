@@ -54,6 +54,11 @@ ellos en el mismo cambio.
    nuevos en fogarr en un hogar importado, la importación se detiene. Detalle en `07`, 8.3, y en
    [`docs/cambios/2026-12-24-importador-borrados-y-esquema.md`](../cambios/2026-12-24-importador-borrados-y-esquema.md).
 
+12. **Las series recurrentes al repetir la importación** (decisión del mantenedor, 2026-12-24): la misma regla que en la
+   9. El importe va con su reparto y la regla con sus fechas, para que nunca se mezclen los dos lados. Los gastos ya creados los
+   sigue mandando killbill, y el que crean los dos queda una vez. Detalle en `07`, 8.3, y en
+   [`docs/cambios/2026-12-24-importador-respeta-series.md`](../cambios/2026-12-24-importador-respeta-series.md).
+
 ## 3. Contradicciones encontradas y cómo se resolvieron
 
 | Dónde | Contradicción | Resolución |

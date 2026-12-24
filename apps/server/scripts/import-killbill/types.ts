@@ -1,5 +1,7 @@
 // Tipos del importador de killbill (docs/spec/07-migracion-desde-killbill.md).
 
+import type { TargetOccurrence } from "./series";
+
 export const EXIT = {
   OK: 0,
   BLOCKERS: 1,
@@ -284,6 +286,8 @@ export interface TargetFacts {
   existingUsers: Set<string>;
   /** `<hogar>|<gasto>` pasados a un hogar compartido en fogarr (`expenses_shared_expense`). */
   movedExpenses: Set<string>;
+  /** Gastos de series que ya están en fogarr, también los que ha creado su trabajo. */
+  occurrences: TargetOccurrence[];
   /** Hogares de fogarr a la espera de borrarse (RF-NUC-28). */
   closingHouseholds: string[];
   /** Estado de una importación anterior (`core_instance_setting` `import.killbill`). */

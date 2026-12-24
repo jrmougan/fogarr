@@ -17,7 +17,7 @@ enterarse a tiempo de que se acaba y de que la lectura de tickets falla, y elegi
 
 ## Alcance
 
-API revisión 52, migración `expenses/0015`, servidor, web y MCP. Decisiones conservadoras (por confirmar):
+API revisión 52, migración `expenses/0015`, servidor, web y MCP. Decisiones conservadoras (confirmadas por el mantenedor el 2026-12-24):
 
 Series:
 

@@ -19,7 +19,7 @@ import bcrypt from "bcryptjs";
 import { createApiClient } from "@fogarr/api/client";
 import { contract } from "@fogarr/api/contract";
 import { defaultEnabledModules } from "@fogarr/core/kernel";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadEnv } from "@/core/config";
 import { getRootDb } from "@/core/db/root";
 import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, withoutSyncGuard, type FreshDatabase } from "@/core/testing/integration";
@@ -676,7 +676,7 @@ describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → Postg
       try {
         await admin.query(`USE \`${dbName}\``);
         await admin.query("SET FOREIGN_KEY_CHECKS = 0");
-        for (const table of ["Couple", "Membership", "Category", "Expense", "Split", "Account", "LedgerTransaction", "LedgerEntry", "ShoppingList", "ShoppingListItem", "Tag", "ExpenseTag"]) {
+        for (const table of ["Couple", "Membership", "Category", "Expense", "Split", "Account", "LedgerTransaction", "LedgerEntry", "ShoppingList", "ShoppingListItem", "Tag", "ExpenseTag", "RecurringSeries"]) {
           await admin.query("DELETE FROM ??", [table]);
           for (const row of killbill[table] ?? []) await admin.query("INSERT INTO ?? SET ?", [table, row]);
         }
@@ -729,6 +729,165 @@ describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → Postg
         expect(report.anomalies.find((item) => item.code === "A-PROFILE-KEPT")?.ids).toEqual(["u_carl", "mp_carl"]);
         await reimportAgain(report);
       }
+    });
+
+    describe("series recurrentes", () => {
+      const PISO = "/api/v1/households/c_pisokb/expenses";
+      const PISO_MEMBERS = ["u_ana", "u_carl", "u_dani"];
+      let saved: RawDataset;
+      let next = { day: "05", month: "2027-01" };
+      const codesOf = (report: ImportReport, code: string) => report.anomalies.find((entry) => entry.code === code)?.ids;
+      const series = (id: string) => integrationDb().selectFrom("expenses_recurring_series").selectAll().where("id", "=", id).executeTakeFirstOrThrow();
+      const parts = async (id: string) =>
+        (await integrationDb().selectFrom("expenses_recurring_split").select(["memberId", "amountCents"]).where("seriesId", "=", id).orderBy("memberId").execute()).map((row) => `${row.memberId}:${row.amountCents}`);
+      const expensesOf = (id: string) => integrationDb().selectFrom("expenses_expense").select(["id", "amountCents", "occurrenceDate"]).where("seriesId", "=", id).orderBy("date").execute();
+      const materialize = async (day: string) => {
+        const job = registry.manifests.find((item) => item.descriptor.id === "expenses")?.jobs?.find((item) => item.name === "expenses.recurring.materialize");
+        await (await job?.handler())?.(null, { id: "prueba", attempt: 1, signal: new AbortController().signal, now: new Date(`${day}T09:00:00.000Z`) });
+      };
+      /** Una serie de killbill con su gasto plantilla del 5 de diciembre. Sin `shares`, personal de Ana. */
+      function kbSeries(id: string, description: string, shares: readonly number[] | null, extra: Partial<RawRow> = {}): RawDataset {
+        const [payer, home] = shares ? ["u_carl", "c_pisokb"] : ["u_ana", null];
+        const amount = shares ? shares.reduce((sum, share) => sum + share, 0) : 2000;
+        const template = expense(`e_${id}`, amount, payer, home, "2026-12-05 12:00:00", { seriesId: id, description, splitStrategy: shares ? "CUSTOM" : null });
+        const { date } = expense("x", 1, payer, home, `${next.month}-${next.day} 12:00:00`);
+        const row = { ...(data["RecurringSeries"]?.[0] as RawRow), id, description, amount, visibility: shares ? "SHARED" : "PERSONAL", coupleId: home, ownerId: payer, paidById: payer, templateId: `e_${id}`, nextRunDate: date, ...extra } as RawRow;
+        return { RecurringSeries: [row], Expense: [template], Split: (shares ?? []).map((share, index) => split(`e_${id}`, PISO_MEMBERS[index] as string, share)) };
+      }
+      /** Pone (o cambia) esas filas en killbill. */
+      const put = (...items: RawDataset[]) => (current: RawDataset): RawDataset => {
+        const result = { ...current };
+        for (const item of items) for (const [table, rows] of Object.entries(item)) result[table] = [...(result[table] ?? []).filter((row) => !rows.some((other) => other["id"] === row["id"])), ...rows];
+        return result;
+      };
+      /** Edita una serie como lo hace la web: con todo su contenido y la versión que ha leído. */
+      async function edit(cookie: string, id: string, changes: Record<string, unknown>): Promise<void> {
+        const loaded = (await (await request("GET", `${PISO}/recurring/${id}`, cookie)).json()) as Record<string, unknown> & { splits: Array<{ memberId: string; amountCents: number }> };
+        const { description, amountCents, categoryId, paidByMemberId, notes, tagIds, unit, every, endDate, updatedAt, splits } = loaded;
+        const same = { strategy: "CUSTOM", participants: splits.map((part) => ({ memberId: part.memberId, value: part.amountCents })) };
+        await ok(request("PUT", `${PISO}/recurring/${id}`, cookie, { description, amountCents, categoryId, paidByMemberId, notes, tagIds, unit, every, endDate, split: same, expectedUpdatedAt: updatedAt, ...changes }));
+      }
+
+      beforeAll(() => {
+        saved = killbill;
+      });
+      afterEach(async () => {
+        // killbill y fogarr, como estaban: las pruebas siguientes cuentan lo conservado y los saldos.
+        const db = integrationDb();
+        await changeKillbill(() => saved);
+        const added = (await db.selectFrom("expenses_recurring_series").select("id").where("id", "like", "s\\_%").execute()).map((row) => row.id);
+        await db.deleteFrom("expenses_expense").where((eb) => eb.or([eb("seriesId", "in", [...added, ""]), eb.and([eb("seriesId", "=", "rs_alq"), eb("id", "not in", ["e_alq", "e_alq2"])])])).execute();
+        await db.deleteFrom("expenses_recurring_series").where("id", "in", [...added, ""]).execute();
+        next = { day: "05", month: "2027-01" };
+        await reimport();
+      });
+
+      it("RF-GAS-59 CA2 · RF-GAS-52: lo cambiado en una serie en fogarr se conserva campo a campo; el importe va con su reparto, la regla con sus fechas, y una pausada o terminada no revive", async () => {
+        const carl = await sessionOf("carl");
+        const ids = ["s_importe", "s_regla", "s_pausa", "s_fin", "s_libre", "s_nota"];
+        const all = (amounts: readonly number[], extra: Partial<RawRow> = {}) => put(...ids.map((id) => kbSeries(id, `Serie ${amounts[0]}`, amounts, extra)));
+        await changeKillbill(all([1000, 600, 400]));
+        await reimport();
+        expect(await series("s_libre")).toMatchObject({ amountCents: 2000, status: "ACTIVE", nextRunDate: "2027-01-05" });
+
+        await edit(carl, "s_importe", { amountCents: 2400, split: { strategy: "CUSTOM", participants: [{ memberId: "mp_ana", value: 1400 }, { memberId: "mp_carl", value: 1000 }] } });
+        await edit(carl, "s_regla", { every: 2, endDate: "2027-09-05" });
+        await edit(carl, "s_nota", { notes: "Se paga por banco" });
+        await ok(request("POST", `${PISO}/recurring/s_pausa/pause`, carl));
+        await ok(request("POST", `${PISO}/recurring/s_fin/end`, carl));
+
+        // En killbill cambian todas: nombre, importe, reparto y próxima fecha.
+        for (const [shares, month, name] of [[[1500, 900, 600], "2027-02", "Serie 1500"], [[1, 2, 3000], "2027-03", "Serie 1"]] as const) {
+          next = { day: "05", month };
+          await changeKillbill(all(shares));
+          const report = await reimport();
+          const total = shares.reduce<number>((sum, share) => sum + share, 0);
+          const theirs = [`mp_ana:${shares[0]}`, `mp_carl:${shares[1]}`, `mp_dani:${shares[2]}`];
+          expect(await series("s_libre")).toMatchObject({ description: name, amountCents: total, nextRunDate: `${month}-05`, status: "ACTIVE" });
+          expect(await parts("s_libre")).toEqual(theirs);
+          // El importe, con su reparto; el nombre y la próxima fecha, que nadie tocó, llegan.
+          expect(await series("s_importe")).toMatchObject({ description: name, amountCents: 2400, nextRunDate: `${month}-05` });
+          expect(await parts("s_importe")).toEqual(["mp_ana:1400", "mp_carl:1000"]);
+          expect(await series("s_regla")).toMatchObject({ description: name, amountCents: total, unit: "MONTH", every: 2, startDate: "2027-01-05", firstDate: "2026-12-05", nextRunDate: "2027-01-05", endDate: "2027-09-05" });
+          expect(await parts("s_regla")).toEqual(theirs);
+          expect(await series("s_pausa")).toMatchObject({ status: "PAUSED", amountCents: total });
+          expect(await series("s_fin")).toMatchObject({ status: "ENDED", amountCents: total });
+          expect(await series("s_nota")).toMatchObject({ notes: "Se paga por banco", amountCents: total });
+          expect(kept(report).filter((entry) => entry.startsWith("s_"))).toEqual(["s_fin.status", "s_importe.split", "s_nota.notes", "s_pausa.status", "s_regla.schedule"]);
+          expect([...(codesOf(report, "A-SERIES-KEPT") ?? [])].sort()).toEqual(["s_fin", "s_importe", "s_nota", "s_pausa", "s_regla"]);
+          expect(renderReportMarkdown(report)).toContain("- Serie s_importe: importe y reparto");
+          await reimportAgain(report);
+        }
+        // Lo que se termina en killbill, si en fogarr nadie tocó su estado, también termina.
+        await changeKillbill(put(kbSeries("s_importe", "Serie 1", [1, 2, 3000], { isActive: 0 })));
+        await reimport();
+        expect(await series("s_importe")).toMatchObject({ status: "ENDED", amountCents: 2400 });
+      });
+
+      it("RF-GAS-59 CA2 (sin huellas): una serie escrita en fogarr conserva todo lo que difiere y lo avisa; en la que nadie escribió llega lo de killbill", async () => {
+        const db = integrationDb();
+        const carl = await sessionOf("carl");
+        await changeKillbill(put(kbSeries("s_pausa", "Gimnasio", [1000, 600, 400]), kbSeries("s_libre", "Internet", [1000, 600, 400])));
+        await reimport();
+        const state = await db.selectFrom("core_instance_setting").select("value").where("key", "=", "import.killbill").executeTakeFirstOrThrow();
+        const old = state.value as unknown as ImportState;
+        expect(JSON.stringify(old.baseline?.["expenses_recurring_series"])).not.toMatch(/Gimnasio|2000/);
+        const { expenses_recurring_series: _, ...baseline } = old.baseline ?? {};
+        await db.updateTable("core_instance_setting").set({ value: JSON.stringify({ ...old, baseline }) }).where("key", "=", "import.killbill").execute();
+        await ok(request("POST", `${PISO}/recurring/s_pausa/pause`, carl));
+        await changeKillbill(put(kbSeries("s_pausa", "Gimnasio", [1500, 900, 600]), kbSeries("s_libre", "Internet", [1500, 900, 600])));
+        const report = await reimport();
+        expect(await series("s_pausa")).toMatchObject({ status: "PAUSED", amountCents: 2000 });
+        expect(await parts("s_pausa")).toEqual(["mp_ana:1000", "mp_carl:600", "mp_dani:400"]);
+        expect(await series("s_libre")).toMatchObject({ status: "ACTIVE", amountCents: 3000 });
+        expect(kept(report).filter((entry) => entry.startsWith("s_"))).toEqual(["s_pausa.split?", "s_pausa.status?"]);
+        expect(codesOf(report, "A-KEPT-UNSURE")).toEqual(["s_pausa"]);
+        await reimportAgain(report);
+      });
+
+      it("RF-GAS-59 CA2 · RF-GAS-51 CA3: el gasto que crean los dos queda una vez, el de killbill; el que solo ha creado fogarr detiene V-1; con otro importe, se para y lo dice", async () => {
+        const ana = await sessionOf("ana");
+        next = { day: "01", month: "2027-01" };
+        await changeKillbill(put(kbSeries("s_red", "Internet", null)));
+        await reimport();
+        await materialize("2027-01-01");
+        const [mine] = (await expensesOf("rs_alq")).slice(-1);
+        const [red] = (await expensesOf("s_red")).slice(-1);
+        expect([mine?.occurrenceDate, red?.occurrenceDate]).toEqual(["2027-01-01", "2027-01-01"]);
+
+        // killbill aún no ha creado los suyos: en el hogar compartido los saldos no cuadran.
+        const early = await importWith();
+        expect(early.exitCode).toBe(EXIT.VERIFICATION_FAILED);
+        expect(early.verification?.checks.filter((check) => !check.ok).map((check) => check.code)).toEqual(["V-1"]);
+        expect([...(codesOf(early, "A-OCCURRENCE-EXTRA") ?? [])].sort()).toEqual([mine?.id, red?.id].sort());
+        expect(early.manualActions.join("\n")).toContain("2027-01-01 de la serie rs_alq en c_pisokb");
+
+        // killbill crea el del trastero, igual: queda el suyo y la serie no retrocede.
+        const january = (id: string, amount: number, payer: string, home: string | null, seriesId: string) => expense(id, amount, payer, home, "2027-01-01 12:00:00", { seriesId, splitStrategy: home ? "CUSTOM" : null });
+        await changeKillbill(put({ Expense: [january("e_alq3", 1000, "u_carl", "c_pisokb", "rs_alq")], Split: [split("e_alq3", "u_ana", 500), split("e_alq3", "u_carl", 300), split("e_alq3", "u_dani", 200)] }));
+        const report = await reimport();
+        expect((await expensesOf("rs_alq")).map((row) => row.id)).toEqual(["e_alq", "e_alq2", "e_alq3"]);
+        expect(codesOf(report, "A-OCCURRENCE-REPLACED")).toEqual(["e_alq3"]);
+        expect(await series("rs_alq")).toMatchObject({ nextRunDate: "2027-02-01", status: "ACTIVE" });
+        expect((await expensesOf("s_red")).map((row) => row.id)).toEqual(["e_s_red", red?.id]);
+        expect(kept(report).filter((entry) => entry.startsWith("rs_") || entry.startsWith("s_"))).toEqual([]);
+        await reimportAgain(report);
+        await materialize("2027-01-01");
+        expect(await expensesOf("rs_alq")).toHaveLength(3);
+
+        // El de internet, en killbill, con otro importe: no se elige por nadie ni se escribe nada.
+        await changeKillbill(put({ Expense: [january("e_red2", 2500, "u_ana", null, "s_red")] }));
+        const stopped = await importWith();
+        expect(stopped.exitCode).toBe(EXIT.BLOCKERS);
+        expect(stopped.anomalies.find((entry) => entry.code === "B-OCCURRENCE")?.details).toEqual([{ killbill: "e_red2", household: "p_u_ana", series: "s_red", date: "2027-01-01", reason: "distinto" }]);
+        expect(stopped.manualActions.join("\n")).toContain("Borra el de fogarr");
+        expect((await expensesOf("s_red")).map((row) => row.amountCents)).toEqual([2000, 2000]);
+        await ok(request("DELETE", `/api/v1/households/p_u_ana/expenses/expenses/${red?.id}`, ana));
+        await reimport();
+        expect((await expensesOf("s_red")).map((row) => [row.id, row.amountCents])).toEqual([["e_s_red", 2000], ["e_red2", 2500]]);
+        await materialize("2027-01-01");
+        expect(await expensesOf("s_red")).toHaveLength(2);
+      });
     });
 
     it("un pago confirmado en fogarr y pendiente en killbill no se deshace en silencio: V-1 detiene la importación y no se escribe nada", async () => {
