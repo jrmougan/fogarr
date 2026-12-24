@@ -110,6 +110,9 @@ export async function startNoticeMailHarness(prefix: string) {
     return (await loadHouseholdContext({ kind: "user", userId: who.id, deviceId: null }, householdId, { descriptors: registry.descriptors, disabledModules: [], now })).ctx;
   }
 
+  /** La lista con la que nace el hogar: un aviso de una que no existe no lo ve nadie. */
+  const listOf = async (where: Pick<Home, "id">): Promise<string> => (await db().selectFrom("lists_list").select("id").where("householdId", "=", where.id).executeTakeFirstOrThrow()).id;
+
   /** Un aviso de Listas, o el que se diga, a unos miembros. */
   async function notice(from: Person, where: Home, to: readonly Person[], input: Partial<NotifyInput> = {}, now = new Date()): Promise<void> {
     await notify(await contextOf(from, where.id, now), {
@@ -117,7 +120,7 @@ export async function startNoticeMailHarness(prefix: string) {
       titleKey: "core.notifications.reminderDue.title",
       bodyKey: "core.notifications.memberJoined.body",
       params: { title: "Compra del sábado", name: { member: memberOf(where, from) } },
-      ref: { moduleId: "lists", entityType: "list", entityId: "lista_1" },
+      ref: { moduleId: "lists", entityType: "list", entityId: await listOf(where) },
       recipients: to.map((who) => memberOf(where, who)),
       ...input,
     });
@@ -141,6 +144,7 @@ export async function startNoticeMailHarness(prefix: string) {
     person,
     home,
     memberOf,
+    listOf,
     phone,
     contextOf,
     notice,
