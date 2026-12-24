@@ -973,8 +973,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   También lo cambiado en fogarr de miembros, perfil, hogar, categorías, etiquetas y listas, campo a campo (`fogarr-changes.ts`, con huellas en el
   estado `import.killbill`; qué manda en cada dato, `07` §8.3): un campo nuevo que una persona pueda cambiar en esas tablas y que
   escriba el importador se añade ahí. Lo borrado en fogarr no vuelve, tampoco cuentas, hogares ni un gasto pasado a compartido
-  (`exclusions.ts`: `buildPlan` lo deja fuera; `docs/cambios/2026-12-24-importador-borrados-y-esquema.md`, con decisiones por
-  confirmar): de quien borró su cuenta solo se guarda el id. La visibilidad de una lista que ya existe NO se escribe nunca.
+  (`exclusions.ts`: `buildPlan` lo deja fuera; `docs/cambios/2026-12-24-importador-borrados-y-esquema.md`, decisiones
+  confirmadas el 2026-12-24): de quien borró su cuenta solo se guarda el id. La visibilidad de una lista que ya existe NO se escribe nunca.
   De una serie recurrente, igual (`docs/cambios/2026-12-24-importador-respeta-series.md`, con decisiones por confirmar): el importe va con
   sus partes y la regla con sus fechas, y que el trabajo adelante `nextRunDate` no es un cambio (`import-killbill/series.ts`). El gasto que
   crean los dos queda una vez, el de killbill; si no es igual, `B-OCCURRENCE`.
