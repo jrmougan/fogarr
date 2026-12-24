@@ -44,7 +44,8 @@ export async function getOverview(ctx: HouseholdContext, input: In["overview"]["
   const scope = { ...(propertyId === undefined ? {} : { propertyId }), limit: OVERVIEW_BLOCK_SIZE };
   const chores = await pendingChores(ctx, t, { until: today });
   return {
-    overdueTasks: await dueTasks(ctx, { ...scope, to: addToPlainDate(today, { days: -1 }) }),
+    // Lo urgente delante: con muchas vencidas, el recorte del bloque lo dejaría fuera (RF-MAN-27).
+    overdueTasks: await dueTasks(ctx, { ...scope, to: addToPlainDate(today, { days: -1 }), urgentFirst: true }),
     upcomingTasks: await dueTasks(ctx, { ...scope, from: today, to: addToPlainDate(today, { days: UPCOMING_DAYS }) }),
     chores: { items: chores.slice(0, OVERVIEW_BLOCK_SIZE), total: chores.length },
     expiringWarranties: await expiringWarranties(ctx, { ...scope, until: addToPlainDate(today, { days: warrantySoonDays }) }),

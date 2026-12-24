@@ -39,7 +39,7 @@ function DateDialog({ kind, task, today, pending, error, onConfirm, onCancel }: 
 
 function TaskDetail({ household, task, onRemoved }: { household: HouseholdView; task: Task; onRemoved(): void }) {
   const t = useTranslations();
-  const { date } = useFormat();
+  const { date, duration } = useFormat();
   const today = useToday(household.timezone);
   const memberName = useMemberName(household.id);
   const recurrenceText = useRecurrenceText();
@@ -112,7 +112,7 @@ function TaskDetail({ household, task, onRemoved }: { household: HouseholdView; 
           <DataRow label={t("maintenance.common.property")}>{task.propertyName}</DataRow>
           <DataRow label={t("maintenance.tasks.recurrence")}>{recurrenceText(task.recurrence)}</DataRow>
           <DataRow label={t("maintenance.form.assignee")}>{assigneeText(task)}</DataRow>
-          <DataRow label={t("maintenance.form.minutes")}>{task.estimatedMinutes ? t("maintenance.tasks.minutes", { minutes: task.estimatedMinutes }) : null}</DataRow>
+          <DataRow label={t("maintenance.form.minutes")}>{task.estimatedMinutes ? duration(task.estimatedMinutes) : null}</DataRow>
           <DataRow label={t("maintenance.form.professional")}>{task.requiresProfessional ? t("maintenance.common.yes") : null}</DataRow>
           <DataRow label={t("maintenance.work.contact")}>{task.contact ? <ContactLine household={household} contact={task.contact} /> : null}</DataRow>
           <DataRow label={t("maintenance.form.instructions")}>{task.description}</DataRow>

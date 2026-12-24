@@ -358,6 +358,8 @@ export const taskListInputSchema = z.object({
   status: z.enum(TASK_LIST_STATUSES).optional(),
   /** Previstas ese día o antes. */
   dueBefore: plainDateSchema.optional(),
+  /** @since 54 Solo las de esa prioridad (RF-MAN-27). */
+  priority: z.enum(MAINTENANCE_PRIORITIES).optional(),
 });
 export type TaskListInput = z.input<typeof taskListInputSchema>;
 

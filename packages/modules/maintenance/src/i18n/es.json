@@ -12,6 +12,9 @@
       "tasks": "Tareas",
       "chores": "Tareas del hogar"
     },
+    "quickAction": {
+      "newTask": "Nueva tarea"
+    },
     "perm": {
       "propertyRead": "Ver viviendas",
       "propertyCreate": "Crear viviendas",
@@ -562,8 +565,8 @@
         "done": "Hechas"
       },
       "highPriority": "Prioridad alta",
+      "urgentOverdue": "Urgente y vencida",
       "lastTimes": "Últimas veces",
-      "minutes": "{minutes} min",
       "missing": "Esta tarea ya no existe",
       "neverDone": "Todavía no se ha hecho ninguna vez",
       "newDate": "Nueva fecha",

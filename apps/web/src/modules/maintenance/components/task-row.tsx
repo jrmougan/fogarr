@@ -25,6 +25,16 @@ export function TaskDueText({ task, today }: { task: Pick<TaskSummary, "status" 
   );
 }
 
+/** ¿De prioridad alta y vencida? Es lo que se destaca (RF-MAN-27 a). */
+export const isUrgent = (task: Pick<TaskSummary, "priority" | "nextDueDate">, today: PlainDate): boolean => task.priority === "HIGH" && task.nextDueDate !== null && isOverdue(task.nextDueDate, today);
+
+/** «Prioridad alta» o, si además ha vencido, «Urgente y vencida». */
+export function PriorityBadge({ task, today }: { task: Pick<TaskSummary, "priority" | "nextDueDate">; today: PlainDate }) {
+  const t = useTranslations();
+  if (task.priority !== "HIGH") return null;
+  return <Badge tone="danger">{t(isUrgent(task, today) ? "maintenance.tasks.urgentOverdue" : "maintenance.tasks.highPriority")}</Badge>;
+}
+
 /** Fila de una tarea (RF-MAN-26): se completa desde ella, o abre la hoja si hay algo que apuntar. */
 export function TaskRow({
   household,
@@ -43,6 +53,7 @@ export function TaskRow({
   run: TaskActions;
 }) {
   const t = useTranslations();
+  const { duration } = useFormat();
   const recurrenceText = useRecurrenceText();
   const assigneeText = useTaskAssigneeText(memberName);
   const place = [task.assetName, task.roomName, showProperty ? task.propertyName : null].filter(Boolean).join(" · ");
@@ -54,12 +65,12 @@ export function TaskRow({
           <Link to="/h/$householdId/maintenance/tasks/$taskId" params={{ householdId: household.id, taskId: task.id }} className="min-w-0 break-words hover:underline">
             {task.title}
           </Link>
-          {task.priority === "HIGH" ? <Badge tone="danger">{t("maintenance.tasks.highPriority")}</Badge> : null}
+          <PriorityBadge task={task} today={today} />
         </p>
         <TaskDueText task={task} today={today} />
         {place ? <p className="text-sm break-words text-muted">{place}</p> : null}
         <p className="text-sm text-muted">
-          {[recurrenceText(task.recurrence), assigneeText(task), ...(task.estimatedMinutes ? [t("maintenance.tasks.minutes", { minutes: task.estimatedMinutes })] : [])].join(" · ")}
+          {[recurrenceText(task.recurrence), assigneeText(task), ...(task.estimatedMinutes ? [duration(task.estimatedMinutes)] : [])].join(" · ")}
         </p>
       </div>
       {markable ? (
