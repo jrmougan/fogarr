@@ -82,7 +82,9 @@ CREATE TABLE "lists_recurrence" (
     CONSTRAINT "lists_recurrence_pkey" PRIMARY KEY ("id"),
     CONSTRAINT "lists_recurrence_householdId_listId_key" UNIQUE ("householdId", "listId"),
     CONSTRAINT "lists_recurrence_every_check" CHECK ("every" BETWEEN 1 AND 52),
-    CONSTRAINT "lists_recurrence_template_check" CHECK (("mode" = 'APPEND_TEMPLATE' AND ("templateId" IS NOT NULL OR "isPaused")) OR ("mode" = 'RESET' AND "templateId" IS NULL))
+    -- No exige aquí que una regla activa tenga plantilla (lo hace el servicio): al borrar el hogar, la
+    -- plantilla puede caer antes que la regla, y el CHECK impediría el borrado.
+    CONSTRAINT "lists_recurrence_template_check" CHECK ("mode" = 'APPEND_TEMPLATE' OR "templateId" IS NULL)
 );
 CREATE INDEX "lists_recurrence_householdId_nextRunDate_idx" ON "lists_recurrence" ("householdId", "nextRunDate") WHERE NOT "isPaused";
 CREATE INDEX "lists_recurrence_templateId_idx" ON "lists_recurrence" ("templateId");

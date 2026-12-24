@@ -37,6 +37,8 @@ const overrides: RowOverrides = {
   expenses_split_charge: (ids) => ({ guardianMemberId: ids["core_member"]?.[1] }),
   lists_item: () => ({ isChecked: true }),
   lists_list: () => ({ visibility: "PRIVATE" }),
+  // Con su plantilla y sin pausar: al caer la plantilla, la regla no puede impedir el borrado.
+  lists_recurrence: () => ({ mode: "APPEND_TEMPLATE" }),
   maintenance_task: () => ({ nextDueDate: DAY, anchorDate: DAY, seriesDate: DAY }),
   maintenance_task_template: () => ({ isSystem: false, title: "Plantilla" }),
   pets_care_log: () => ({ slot: "08:00" }),

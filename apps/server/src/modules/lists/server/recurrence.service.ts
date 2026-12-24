@@ -194,7 +194,7 @@ async function resetChecked(tx: TenantDb, now: Date, list: ListRow): Promise<str
 
 /** Los básicos que no estén pendientes. `null`: no caben en la lista, así que esta vez no se añade ninguno. */
 async function appendTemplate(scope: HouseholdJobScope, tx: TenantDb, list: ListRow, templateId: string | null): Promise<{ itemIds: string[]; sectionIds: string[] } | null> {
-  if (templateId === null) return null; // La base de datos no lo admite sin pausa.
+  if (templateId === null) return null; // Sin plantilla, la regla está en pausa (`deleteTemplate`).
   try {
     return await addTemplateItems({ now: scope.now, memberId: null }, tx, list, templateId);
   } catch (error) {
