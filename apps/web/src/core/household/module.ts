@@ -108,6 +108,32 @@ export const SECONDARY_ROUTES: Readonly<Record<string, HouseholdRoute>> = {
   "maintenance.contracts": "/h/$householdId/maintenance/contracts",
 };
 
+/** Destino de una acción del botón «+». */
+export interface QuickActionTarget {
+  to: HouseholdRoute;
+  search?: Readonly<Record<string, string | number>>;
+}
+
+/**
+ * Pantalla de la web de cada acción rápida (RF-NUC-66), por su `id` del descriptor; es la de su
+ * `href`. Como en `SECONDARY_ROUTES`, una acción sin destino aquí no se pinta.
+ */
+export const QUICK_ACTION_ROUTES: Readonly<Record<string, QuickActionTarget>> = {
+  "expenses.newExpense": { to: "/h/$householdId/expenses/new" },
+  "expenses.scanReceipt": { to: "/h/$householdId/expenses/new", search: { scan: 1 } },
+  "lists.addItem": { to: "/h/$householdId/lists/add" },
+  "vehicles.newRefuel": { to: "/h/$householdId/vehicles/refuel" },
+  "maintenance.newTask": { to: "/h/$householdId/maintenance/tasks/new" },
+};
+
+/** Página de ajustes de cada módulo que los tiene (RF-NUC-59): la de `settings.href`. */
+export const MODULE_SETTINGS_ROUTES: Readonly<Record<string, HouseholdRoute>> = {
+  expenses: "/h/$householdId/expenses/settings",
+  pets: "/h/$householdId/pets/settings",
+  vehicles: "/h/$householdId/vehicles/settings",
+  maintenance: "/h/$householdId/maintenance/settings",
+};
+
 export interface ModuleNavItem {
   /** `id` de la entrada en el descriptor, p. ej. "vehicles.list". */
   id: string;

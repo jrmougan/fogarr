@@ -72,6 +72,8 @@ interface ExpenseFormProps {
    * «Ticket detectado», sin volver a leer. «Descartar» la descarta también en el servidor.
    */
   storedScan?: ReceiptScan | null;
+  /** «Escanear ticket» del botón «+» (RF-NUC-66): lleva la vista y el foco al ticket. */
+  focusReceipt?: boolean;
 }
 
 /**
@@ -132,7 +134,7 @@ export function ExpenseForm(props: ExpenseFormProps) {
   );
 }
 
-function LoadedForm({ household, expense: openedExpense, replaces, edits: openedSeries, onSaved, onSeriesSaved, onCancel, onReload, data, storedScan = null }: ExpenseFormProps & { data: FormData }) {
+function LoadedForm({ household, expense: openedExpense, replaces, edits: openedSeries, onSaved, onSeriesSaved, onCancel, onReload, data, storedScan = null, focusReceipt = false }: ExpenseFormProps & { data: FormData }) {
   const t = useTranslations();
   const { decimal, date: formatDate } = useMoney();
   const ruleLabel = useRecurrenceLabel();
@@ -458,6 +460,7 @@ function LoadedForm({ household, expense: openedExpense, replaces, edits: opened
         householdId={household.id}
         currency={data.currency}
         ocrEnabled={data.ocrEnabled}
+        focusPhoto={focusReceipt}
         editing={expense !== undefined}
         scanner={scanner}
         review={review}

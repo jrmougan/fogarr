@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeDescriptor } from "@fogarr/core/testing";
 import { webRegistry } from "@/modules/registry";
-import { dashboardWidgets, defineWebRegistry, type CoreWidget, type HouseholdView } from ".";
+import { dashboardWidgets, defineWebRegistry, personalDashboard, type CoreWidget, type HouseholdView } from ".";
 
 const allPermissions = webRegistry.descriptors.flatMap((descriptor) => descriptor.permissions.map((permission) => permission.key));
 const widget = async () => () => null;
@@ -63,5 +63,35 @@ describe("RF-NUC-64 (c), RF-NUC-64 (d): qué widgets pinta el panel y en qué or
     const registry = defineWebRegistry([{ descriptor, widgets: { "pets.web": widget, "pets.both": widget }, messages: noMessages }]);
     const view = household({ modules: ["pets"] });
     expect(dashboardWidgets(view, registry, [{ ...core[0]!, clients: ["app"] }]).map((item) => item.id)).toEqual(["pets.web", "pets.both"]);
+  });
+});
+
+describe("RF-NUC-65 (web, panel): el orden y lo oculto de cada miembro", () => {
+  const shown = (view: HouseholdView) => personalDashboard(view, webRegistry, core).filter((item) => !item.hidden).map((item) => item.id);
+  const saved = (order: string[], hidden: string[] = []) => ({ preferences: { dashboard: { order, hidden }, bar: null } });
+  const small: Partial<HouseholdView> = { modules: ["lists", "vehicles"] };
+
+  it("RF-NUC-65 (web, panel): sin preferencias, el panel de siempre", () => {
+    expect(shown(household())).toEqual(ids(household()));
+    expect(shown(household({ preferences: { dashboard: null, bar: null } }))).toEqual(ids(household()));
+  });
+
+  it("RF-NUC-65 (web, panel): aplica el orden y quita lo oculto", () => {
+    const view = household({ ...small, ...saved(["core.activity", "vehicles.upcoming", "lists.overview"], ["vehicles.upcoming"]) });
+    expect(shown(view)).toEqual(["core.activity", "lists.overview"]);
+  });
+
+  it("RF-NUC-65 (web, panel): lo que no se puede ver no sale aunque esté guardado, y vuelve a su sitio", () => {
+    const mine = saved(["vehicles.upcoming", "core.activity", "lists.overview"]);
+    expect(shown(household({ ...small, ...mine, modules: ["lists"] }))).toEqual(["core.activity", "lists.overview"]);
+    const noVehicles = household().permissions.filter((permission) => !permission.startsWith("vehicles."));
+    expect(shown(household({ ...small, ...mine, permissions: noVehicles }))).toEqual(["core.activity", "lists.overview"]);
+    expect(personalDashboard(household({ ...small, ...mine }), webRegistry, [{ ...core[0]!, visible: () => false }]).map((item) => item.id)).toEqual(["vehicles.upcoming", "lists.overview"]);
+    expect(shown(household({ ...small, ...mine }))).toEqual(["vehicles.upcoming", "core.activity", "lists.overview"]);
+  });
+
+  it("RF-NUC-65 (web, panel): un widget que no estaba al personalizar sale en su sitio de siempre", () => {
+    // Se activa Vehículos después de haber puesto la actividad delante.
+    expect(shown(household({ ...small, ...saved(["core.activity", "lists.overview"]) }))).toEqual(["core.activity", "lists.overview", "vehicles.upcoming"]);
   });
 });

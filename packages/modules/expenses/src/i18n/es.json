@@ -17,6 +17,10 @@
       "settlements": "Pagos",
       "export": "Exportar"
     },
+    "quickAction": {
+      "newExpense": "Nuevo gasto",
+      "scanReceipt": "Escanear ticket"
+    },
     "perm": {
       "expenseRead": "Ver gastos",
       "expenseCreate": "Crear gastos",

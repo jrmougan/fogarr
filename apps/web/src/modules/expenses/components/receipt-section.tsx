@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useTranslations } from "use-intl";
 import { useUploadAttachment } from "@fogarr/core/client";
 import type { Member } from "@fogarr/core/contract";
@@ -41,6 +41,8 @@ export interface ReceiptSectionProps {
   /** Reparto «Por líneas»: la diferencia con el importe se prorratea (RF-GAS-27). */
   itemized: boolean;
   onUseLinesTotal(): void;
+  /** Al abrir, el ticket a la vista y el foco en su botón: basta un toque (el navegador no abre la cámara sin él). */
+  focusPhoto?: boolean;
 }
 
 /**
@@ -55,6 +57,14 @@ export function ReceiptSection(props: ReceiptSectionProps) {
   const upload = useUploadAttachment();
   const camera = useRef<HTMLInputElement>(null);
   const gallery = useRef<HTMLInputElement>(null);
+  const photoButton = useRef<HTMLButtonElement>(null);
+  const { focusPhoto = false, ocrEnabled } = props;
+  // Con `ocrEnabled`: si se sabe después de abrir, el botón cambia por el de escanear.
+  useEffect(() => {
+    if (!focusPhoto) return;
+    photoButton.current?.focus({ preventScroll: true });
+    photoButton.current?.scrollIntoView?.({ block: "center" });
+  }, [focusPhoto, ocrEnabled]);
   const [bulk, setBulk] = useState<string[] | null>(null);
 
   async function choose(event: ChangeEvent<HTMLInputElement>): Promise<void> {
@@ -121,7 +131,7 @@ export function ReceiptSection(props: ReceiptSectionProps) {
           <div className="flex flex-wrap gap-2">
             {props.ocrEnabled ? (
               <>
-                <Button variant="secondary" onClick={() => camera.current?.click()} data-testid="receipt-scan">
+                <Button ref={photoButton} variant="secondary" onClick={() => camera.current?.click()} data-testid="receipt-scan">
                   {t("expenses.receipt.scan")}
                 </Button>
                 {props.editing ? (
@@ -131,7 +141,7 @@ export function ReceiptSection(props: ReceiptSectionProps) {
                 ) : null}
               </>
             ) : (
-              <Button variant="secondary" onClick={() => gallery.current?.click()} data-testid="receipt-attach">
+              <Button ref={photoButton} variant="secondary" onClick={() => gallery.current?.click()} data-testid="receipt-attach">
                 {t("expenses.receipt.attach")}
               </Button>
             )}

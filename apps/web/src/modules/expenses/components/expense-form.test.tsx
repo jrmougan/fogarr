@@ -583,6 +583,17 @@ describe("formulario web de un gasto", () => {
     expect(patches[1]).toMatchObject({ description: "Luz (otra vez)", expectedUpdatedAt: "2026-12-02T09:30:00.000Z" });
   });
 
+  it("RF-NUC-66: «Escanear ticket» abre el alta con el foco en el botón de escanear; sin él, el foco no se mueve", async () => {
+    const page = (scan: boolean) => <ExpenseNewPage household={household} scan={scan} onDone={() => undefined} onHousehold={() => undefined} />;
+    const view = await renderWithApp(page(true), { fetch: fakeServer().fetch });
+    const button = await screen.findByTestId("receipt-scan");
+    await waitFor(() => expect(document.activeElement).toBe(button));
+    view.unmount();
+    await renderWithApp(page(false), { fetch: fakeServer().fetch });
+    await screen.findByTestId("receipt-scan");
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("RF-GAS-09: con el hogar «Saldando cuentas» el alta y la edición no pintan el formulario: avisan y solo dejan volver", async () => {
     const user = userEvent.setup();
     const settling: HouseholdView = { ...household, status: "SETTLING" };

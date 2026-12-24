@@ -8,6 +8,9 @@
       "list": "Vehículos",
       "settings": "Ajustes de Vehículos"
     },
+    "quickAction": {
+      "newRefuel": "Nuevo repostaje"
+    },
     "perm": {
       "vehicleRead": "Ver vehículos",
       "vehicleCreate": "Crear vehículos",
@@ -739,6 +742,7 @@
       "empty": "Apunta aquí cada repostaje para saber cuánto gasta y cuánto cuesta",
       "missing": "Este repostaje ya no existe",
       "noVehicle": "Ningún vehículo del garaje lleva repostajes. Actívalos en su ficha, en «Tipo y secciones»",
+      "choose": "¿Qué vehículo has repostado?",
       "saved": "Repostaje guardado",
       "energy": "Energía",
       "quantity": "Cantidad ({unit})",

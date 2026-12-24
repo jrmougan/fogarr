@@ -3,7 +3,7 @@ import { createElement, lazy, Suspense, useState, type ComponentType, type LazyE
 import { useTranslations } from "use-intl";
 import {
   can,
-  dashboardWidgets,
+  personalDashboard,
   type CoreWidget,
   type DashboardWidget,
   type HouseholdView,
@@ -13,6 +13,7 @@ import {
 } from "@/core/household";
 import { Button, Card } from "@/ui";
 import { CORE_WIDGETS } from "./core-widgets";
+import { InternalLink } from "./internal-link";
 import { WidgetBoundary, WidgetError, WidgetLoading } from "./widget-frame";
 
 // Un componente perezoso por cargador: `lazy()` no puede crearse en cada render.
@@ -54,7 +55,8 @@ function WidgetSlot({ widget, householdId }: { widget: DashboardWidget; househol
 
 /**
  * Panel del hogar (RF-NUC-64): los widgets que declaran los descriptores de los módulos
- * activos más los del núcleo, en su orden, con los componentes que aporta el registro web.
+ * activos más los del núcleo, en el orden que haya elegido el miembro y sin los que haya ocultado
+ * (RF-NUC-65), con los componentes que aporta el registro web.
  * `small` ocupa media anchura y `wide` la anchura completa. Sin ningún módulo activo se
  * explica y se enlaza a «Módulos» (a quien puede activarlos).
  */
@@ -69,11 +71,22 @@ export function DashboardPage({
   coreWidgets?: readonly CoreWidget[];
 }) {
   const t = useTranslations();
-  const widgets = dashboardWidgets(household, registry, coreWidgets);
+  const available = personalDashboard(household, registry, coreWidgets);
+  const widgets = available.filter((widget) => !widget.hidden);
+  const customize = (
+    <Button asChild variant="secondary" className="self-start">
+      <InternalLink href={`/h/${household.id}/customize`}>{t("core.dashboard.customize")}</InternalLink>
+    </Button>
+  );
+  const allHidden = available.length > 0 && widgets.length === 0;
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-xl font-bold">{t("core.nav.home")}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-xl font-bold">{t("core.nav.home")}</h1>
+        {/* Con todo oculto, el enlace va en la tarjeta que lo explica: uno solo en la página. */}
+        {allHidden ? null : customize}
+      </div>
       {household.modules.length === 0 ? (
         <Card title={t("core.dashboard.noModules")}>
           <p className="text-sm text-muted" data-testid="dashboard-empty">
@@ -86,6 +99,12 @@ export function DashboardPage({
               </Link>
             </Button>
           ) : null}
+        </Card>
+      ) : null}
+      {allHidden ? (
+        <Card>
+          <p data-testid="dashboard-all-hidden">{t("core.dashboard.allHidden")}</p>
+          {customize}
         </Card>
       ) : null}
       <div className="grid grid-cols-2 gap-3" data-testid="dashboard">

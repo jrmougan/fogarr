@@ -33,6 +33,7 @@ export { CostField } from "./cost-field";
 export { documentsLostWith, ExpenseDocumentsNotice } from "./expense-documents-notice";
 export { CORE_WIDGETS } from "./core-widgets";
 export { telHref } from "./contact-draft";
+export { CustomizePage } from "./customize-page";
 export { DashboardPage } from "./dashboard-page";
 export { DocumentForm, type DocumentFormProps } from "./document-form";
 export { DocumentList, type DocumentListProps } from "./document-list";
