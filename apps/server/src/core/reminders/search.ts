@@ -1,5 +1,6 @@
 import type { HouseholdContext } from "@/core/kernel";
 import { comparePlainDate } from "@fogarr/core/lib/dates";
+import { loadVisibilityRules } from "@/core/entity-visibility";
 import { remindersConfig } from "./config";
 import { present, visible, type ReminderTextOptions } from "./reminders.service";
 import { withAssignees } from "./store";
@@ -17,7 +18,7 @@ export async function searchReminders(ctx: HouseholdContext, matches: (title: st
   const hidden = new Set(
     (remindersConfig().descriptors ?? []).flatMap((descriptor) => descriptor.entities.filter((entity) => entity.privateReminderTitles || entity.searchableReminders === false).map((entity) => `${descriptor.id}:${entity.type}`)),
   );
-  const rows = await visible(ctx).where("status", "=", "PENDING").execute();
+  const rows = await visible(ctx, await loadVisibilityRules()).where("status", "=", "PENDING").execute();
   const reminders = await present(ctx, await withAssignees(ctx.db, rows), options);
   return reminders
     .filter((reminder) => !(reminder.ref && hidden.has(`${reminder.ref.moduleId}:${reminder.ref.entityType}`)) && matches(reminder.title))

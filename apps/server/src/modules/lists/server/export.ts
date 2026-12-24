@@ -13,7 +13,7 @@ export const listsExporter = tableExporter({
       as: "lists",
       entity: "list",
       columns: [
-        "id", "type", "name", "description", "icon", "color", "visibility", "ownerMemberId", "dueDate", "sortOrder", "archivedAt",
+        "id", "type", "name", "description", "icon", "color", "visibility", "ownerMemberId", "sharedWithMemberIds", "dueDate", "sortOrder", "archivedAt",
         "createdByMemberId", "createdAt", "updatedAt",
       ],
       omit: { revision: "contador interno para detectar cambios" },

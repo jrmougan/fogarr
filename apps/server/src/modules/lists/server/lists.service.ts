@@ -207,6 +207,11 @@ export async function updateList(ctx: HouseholdContext, input: ListUpdateInput &
   });
 }
 
+/** Cambia con quién se comparte una lista restringida (RF-LIS-26 CA2). */
+export async function setListMembers(_ctx: HouseholdContext, _input: { listId: string; memberIds: string[] }): Promise<List> {
+  throw new Error("Sin implementar");
+}
+
 /** Archiva (RF-LIS-03 CA2): sale del índice y queda de solo lectura. Repetirlo no cambia nada. */
 export async function archiveList(ctx: HouseholdContext, input: { listId: string }): Promise<List> {
   requirePermission(ctx, "lists.list.update");

@@ -7,8 +7,7 @@ import type { ServerModuleManifest } from "@/core/kernel";
 
 const manifest: ServerModuleManifest = {
   descriptor: listsDescriptor,
-  // Faltan las del apartado 4 que llegan con «organizar»: plantillas, recurrencia y miembros de lista.
-  tables: ["lists_list", "lists_item", "lists_section", "lists_aisle", "lists_item_history"],
+  tables: ["lists_list", "lists_item", "lists_section", "lists_aisle", "lists_item_history", "lists_template", "lists_template_item", "lists_recurrence"],
   router: () => import("./api/router").then((m) => m.listsRouter),
   resolvers: {
     list: () => import("./server/resolvers").then((m) => m.resolveLists),
@@ -18,10 +17,15 @@ const manifest: ServerModuleManifest = {
   // RF-LIS-28: una foto borrada en el núcleo se suelta de su elemento.
   consumes: [
     { event: "core.member.left", handler: () => import("./server/on-member-left").then((m) => m.onMemberLeft) },
+    // RF-LIS-23 CA3: dar por hecho el recordatorio de una tarea la marca.
+    { event: "core.reminder.completed", handler: () => import("./server/on-reminder-completed").then((m) => m.onReminderCompleted) },
     { event: "core.attachment.deleted", handler: () => import("./server/item-photos").then((m) => m.onAttachmentDeleted) },
   ],
-  // TODO(lists): `consumes` de recordatorios y el trabajo de la recurrencia (docs/spec/03-listas.md, apartado 9).
-  jobs: [defineJob({ name: "lists.history.prune", cron: "45 4 * * *", handler: () => import("./server/history.service").then((m) => m.pruneHistory) })],
+  jobs: [
+    defineJob({ name: "lists.history.prune", cron: "45 4 * * *", handler: () => import("./server/history.service").then((m) => m.pruneHistory) }),
+    // RF-LIS-22: las listas que toca repetir, a las 06:00 de cada hogar.
+    defineJob({ name: "lists.recurrence.run", cron: "*/15 * * * *", handler: () => import("./server/recurrence.service").then((m) => m.runDueRecurrences) }),
+  ],
   providers: {
     sync: () => import("./server/sync").then((m) => m.listsSyncProvider),
     // RF-LIS-02: lo anotado de una lista que pasó a privada deja de verse en la actividad.

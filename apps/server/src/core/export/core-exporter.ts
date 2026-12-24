@@ -1,7 +1,8 @@
 import { isAllocatedCost } from "@fogarr/core/kernel";
 import type { HouseholdExportScope } from "@/core/kernel";
 import type { WritableTable } from "@/core/db";
-import { loadActivityVisibility, whereActivityVisible } from "@/core/activity";
+import { whereActivityVisible } from "@/core/activity";
+import { loadVisibilityRules } from "@/core/entity-visibility";
 import { attachmentsForExport, type AttachmentReference } from "@/core/attachments";
 import type { JsonDocument } from "./json";
 import { exportTable, readTable, type TableExport } from "./tables";
@@ -241,7 +242,7 @@ export async function writeCore(scope: HouseholdExportScope, document: JsonDocum
   );
   // La misma regla que `core.activity.list`: ni lo anotado de una lista que pasó a privada, ni lo
   // de una borrada siendo privada; lo de una borrada a la vista de todos se conserva.
-  const rules = await loadActivityVisibility();
+  const rules = await loadVisibilityRules();
   const visibleActivity: TableExport = { ...activity, where: (eb, { memberId }) => whereActivityVisible(eb, rules, memberId) };
   await document.collection(
     activity.as,

@@ -16,7 +16,7 @@ import type { ListRow } from "./lists.repo";
 // TODO(lists): purgar las privadas archivadas de quien se fue (ajustes, ADMIN) es v1.
 
 /** Lo que hace falta para saber a quién se entrega cada cambio. */
-const LIST_FACTS = ["id", "visibility", "ownerMemberId", "createdByMemberId"] as const;
+const LIST_FACTS = ["id", "visibility", "ownerMemberId", "createdByMemberId", "sharedWithMemberIds"] as const;
 type ListFacts = Pick<ListRow, (typeof LIST_FACTS)[number]>;
 
 export const onMemberLeft: EventHandler = async (delivery) => {

@@ -1,41 +1,11 @@
 import type { ExpressionBuilder } from "kysely";
-import type { ModuleId } from "@fogarr/core/kernel";
 import type { TenantDatabase } from "@/core/db";
-import type { EntityVisibility, VisibilityProvider } from "@/core/kernel";
+import type { VisibilityRule } from "@/core/entity-visibility";
 
 // Qué entradas de la actividad ve un miembro cuando un módulo tiene entidades que no ve todo el
-// hogar (una lista privada). El núcleo no sabe de quién es cada entidad: se lo pregunta al módulo
-// (`providers.visibility`). Es el ÚNICO mecanismo: todo lo que enseñe `core_activity` a alguien
+// hogar (una lista privada). Quién ve cada una lo dice `@/core/entity-visibility`; aquí, además, qué
+// pasa con lo anotado de una que ya no existe. Todo lo que enseñe `core_activity` a alguien
 // pasa por `whereActivityVisible`.
-
-export interface ActivityConfig {
-  /** Los `providers.visibility` del registro, por módulo. */
-  visibility: ReadonlyArray<{ moduleId: ModuleId; provider: () => Promise<VisibilityProvider> }>;
-}
-
-let current: ActivityConfig | null = null;
-
-/** La llama `src/bootstrap.ts` una vez. El núcleo no importa módulos. */
-export function configureActivity(config: ActivityConfig): void {
-  current = config;
-}
-
-export interface ActivityVisibilityRule extends EntityVisibility {
-  moduleId: ModuleId;
-  entityType: string;
-}
-
-/** Reglas de todos los módulos, también de los desactivados: su actividad se sigue viendo (RF-NUC-58). */
-export async function loadActivityVisibility(): Promise<ActivityVisibilityRule[]> {
-  // Sin configurar no se enseña todo: se falla.
-  if (!current) throw new Error("La actividad no está configurada (falta `configureActivity` en el arranque)");
-  const loaded = await Promise.all(
-    current.visibility.map(async ({ moduleId, provider }) =>
-      Object.entries(await provider()).map(([entityType, rule]) => ({ ...rule, moduleId, entityType })),
-    ),
-  );
-  return loaded.flat();
-}
 
 /**
  * Condición SQL sobre `core_activity`: deja fuera lo que se refiere a una entidad que `memberId`
@@ -47,17 +17,17 @@ export async function loadActivityVisibility(): Promise<ActivityVisibilityRule[]
  */
 export function whereActivityVisible(
   eb: ExpressionBuilder<TenantDatabase, "core_activity">,
-  rules: readonly ActivityVisibilityRule[],
+  rules: readonly VisibilityRule[],
   memberId: string,
 ) {
   return eb.and(
-    rules.map(({ moduleId, entityType, visibleIds, deletedEvent }) =>
+    rules.map(({ moduleId, entityType, entity }) =>
       eb.or([
         eb("core_activity.refModule", "is", null),
         eb("core_activity.refModule", "<>", moduleId),
         eb("core_activity.refType", "<>", entityType),
-        eb("core_activity.refId", "in", visibleIds(eb, memberId)),
-        ...(deletedEvent === undefined
+        ...(entity ? [eb("core_activity.refId", "in", entity.visibleIds(eb, memberId))] : []),
+        ...(entity?.deletedEvent === undefined
           ? []
           : [
               eb.exists(
@@ -67,7 +37,7 @@ export function whereActivityVisible(
                   .where("deletion.refModule", "=", moduleId)
                   .where("deletion.refType", "=", entityType)
                   .whereRef("deletion.refId", "=", "core_activity.refId")
-                  .where("deletion.event", "=", deletedEvent),
+                  .where("deletion.event", "=", entity.deletedEvent),
               ),
             ]),
       ]),

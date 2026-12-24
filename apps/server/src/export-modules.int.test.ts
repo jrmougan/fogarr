@@ -202,7 +202,7 @@ describe.skipIf(!integrationDatabaseAvailable())("exportación de los módulos d
     for (const list of hidden) for (const trace of [list.id, list.name, ...list.itemIds]) expect(text, list.name).not.toContain(trace);
 
     // La condición SQL y la regla del dominio dicen lo mismo, para los dos miembros.
-    const all = await integrationDb().selectFrom("lists_list").select(["id", "visibility", "ownerMemberId", "createdByMemberId"]).where("householdId", "=", home.householdId).execute();
+    const all = await integrationDb().selectFrom("lists_list").select(["id", "visibility", "ownerMemberId", "createdByMemberId", "sharedWithMemberIds"]).where("householdId", "=", home.householdId).execute();
     for (const memberId of [me, mateId]) {
       const exported = await runExport("lists", home, memberId);
       expect(ids(exported.collections["lists"])).toEqual(all.filter((row) => canAccessList(memberId, row)).map((row) => row.id).sort());

@@ -47,7 +47,13 @@
       "INVALID_SECTION": "Esa sección no es de esta lista",
       "SECTION_LIMIT_REACHED": "La lista ya tiene el máximo de secciones",
       "AISLE_LIMIT_REACHED": "El hogar ya tiene el máximo de pasillos propios",
-      "INVALID_PHOTO": "Esa foto no se puede usar aquí: súbela otra vez"
+      "INVALID_PHOTO": "Esa foto no se puede usar aquí: súbela otra vez",
+      "INVALID_MEMBERS": "No se puede compartir con esa persona",
+      "NOT_RESTRICTED": "Solo se eligen personas en una lista compartida con algunas",
+      "TEMPLATE_NOT_FOUND": "Esa plantilla ya no existe",
+      "TEMPLATE_TYPE_MISMATCH": "Esa plantilla es de otro tipo de lista",
+      "TEMPLATE_LIMIT_REACHED": "El hogar ya tiene el máximo de plantillas: borra alguna",
+      "TEMPLATE_EXPOSES_LIST": "La plantilla la verá todo el hogar: confírmalo antes de guardarla"
     },
     "activity": {
       "field": {
@@ -69,6 +75,9 @@
         "restored": "Se restauró la lista «{name}»",
         "deleted": "Se borró la lista «{name}»",
         "checkedCleared": "{count, plural, one {Se vació # elemento marcado de «{name}»} other {Se vaciaron # elementos marcados de «{name}»}}"
+      },
+      "recurrence": {
+        "executed": "{count, plural, one {Se repitió la lista «{name}»: # elemento} other {Se repitió la lista «{name}»: # elementos}}"
       }
     },
     "defaults": {
@@ -360,6 +369,16 @@
       "delete": "Borrar pasillo",
       "deleteTitle": "¿Borrar el pasillo «{name}»?",
       "deleteBody": "Sus artículos no se borran: se verán en «Sin pasillo»."
+    },
+    "notifications": {
+      "itemAssigned": {
+        "title": "{listName}",
+        "body": "{actorName} te ha asignado elementos"
+      },
+      "listShared": {
+        "title": "{listName}",
+        "body": "{actorName} te ha añadido a esta lista"
+      }
     }
   }
 }

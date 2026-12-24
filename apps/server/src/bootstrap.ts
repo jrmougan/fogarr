@@ -4,7 +4,8 @@
 import type { JobDef } from "@/core/kernel";
 import { configureOcr, insecureUrlWarning, isLocalUrl, oidcAutoRegisterWarning, publicConfigOf, SERVER_VERSION, setupCodeOf, toAuthEnv, toMailEnv, toOcrEnv, toRuntimeEnv, type Env } from "@/core/config";
 import { resolveApiKeyAccess } from "@/core/api-keys";
-import { activityPruneJob, configureActivity } from "@/core/activity";
+import { activityPruneJob } from "@/core/activity";
+import { configureEntityVisibility } from "@/core/entity-visibility";
 import { configureAdmin, manualBackupJob, workerHeartbeatJob } from "@/core/admin";
 import { configureCalendar } from "@/core/calendar";
 import { attachmentsPurgeJob, configureAttachments, LocalStorage } from "@/core/attachments";
@@ -139,8 +140,10 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     descriptors: registry.descriptors,
     resolver: (moduleId, entityType) => registry.get(moduleId)?.resolvers[entityType],
   });
-  // Actividad: los módulos dicen qué entidades suyas no ve todo el hogar (una lista privada).
-  configureActivity({
+  // Los módulos dicen quién ve las entidades suyas que no ve todo el hogar (una lista privada): lo
+  // aplican la actividad, los recordatorios, los avisos y los turnos.
+  configureEntityVisibility({
+    descriptors: registry.descriptors,
     visibility: registry.manifests.flatMap(({ descriptor, providers }) =>
       providers?.visibility ? [{ moduleId: descriptor.id, provider: providers.visibility }] : [],
     ),

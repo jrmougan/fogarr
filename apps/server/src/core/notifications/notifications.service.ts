@@ -5,6 +5,7 @@ import { createId } from "@fogarr/core/lib/ids";
 import { instantFromDb, jsonb, keysetPage, tenantDb, toPage, type DB, type TenantDb } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
 import { entityReadersFrom, readableDocumentIds, unreadableEntities } from "@/core/document-access";
+import { loadVisibilityRules, membersWhoSee, whereRefVisible, type VisibilityRule } from "@/core/entity-visibility";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission, requireWritingActor } from "@/core/permissions";
 import { isMailActive } from "@/core/mail";
@@ -204,6 +205,8 @@ export async function notifyFrom(source: NotifySource, input: NotifyInput): Prom
     const excluded = new Set(denied.map((row) => row.memberId));
     recipients = recipients.filter((id) => !excluded.has(id));
   }
+  // Ni quien no ve la entidad de la que se avisa (una lista privada), aunque esté asignado.
+  recipients = await membersWhoSee(db, input.ref ?? null, recipients);
   if (recipients.length === 0) return;
 
   const channels = await channelsOf(source, input, members, recipients);
@@ -356,7 +359,7 @@ export function pathOf(householdId: string, ref: EntityRef | null): string | nul
 const hiddenModulesOf = (ctx: HouseholdContext) => MODULE_IDS.filter((moduleId) => !ctx.canAccessModule(moduleId));
 
 /** Mis notificaciones visibles en el hogar: ÚNICO filtro de todas las lecturas y del marcado. */
-function mine(ctx: HouseholdContext, db: TenantDb = ctx.db) {
+function mine(ctx: HouseholdContext, rules: readonly VisibilityRule[], db: TenantDb = ctx.db) {
   let query = db.selectFrom("core_notification").where("recipientMemberId", "=", ctx.member.id);
   for (const hidden of hiddenModulesOf(ctx)) {
     query = query.where("type", "not like", `${hidden}.%`).where((eb) => eb.or([eb("refModule", "is", null), eb("refModule", "<>", hidden)]));
@@ -364,6 +367,8 @@ function mine(ctx: HouseholdContext, db: TenantDb = ctx.db) {
   for (const { moduleId, entityType } of unreadableEntities(ctx)) {
     query = query.where((eb) => eb.or([eb("refModule", "is", null), eb("refModule", "<>", moduleId), eb("refType", "<>", entityType)]));
   }
+  // Dejar de ver la entidad (una lista que pasa a privada) también quita sus avisos.
+  query = query.where((eb) => whereRefVisible(eb, rules, ctx.member.id));
   // El aviso de un documento solo lo ve quien HOY puede leerlo (RF-NUC-75 d): perder el permiso
   // también lo quita de la bandeja.
   return query.where((eb) =>
@@ -449,7 +454,7 @@ export async function renderNotifications(
  */
 export async function listNotifications(ctx: HouseholdContext, input: NotificationListInput, options: ReadNotificationsOptions): Promise<Page<Notification>> {
   requirePermission(ctx, "core.notification.read");
-  let query = mine(ctx).select(COLUMNS);
+  let query = mine(ctx, await loadVisibilityRules()).select(COLUMNS);
   if (input.unread) query = query.where("readAt", "is", null);
   const rows = await keysetPage(query, {
     table: "core_notification",
@@ -465,13 +470,13 @@ export async function listNotifications(ctx: HouseholdContext, input: Notificati
 /** Una notificación MÍA (`contract.core.notifications.get`); la de otra persona, 404. */
 export async function getNotification(ctx: HouseholdContext, notificationId: string, options: ReadNotificationsOptions): Promise<Notification> {
   requirePermission(ctx, "core.notification.read");
-  const row = await mine(ctx).select(COLUMNS).where("id", "=", notificationId).executeTakeFirst();
+  const row = await mine(ctx, await loadVisibilityRules()).select(COLUMNS).where("id", "=", notificationId).executeTakeFirst();
   if (!row) throw new NotFoundError("Notificación no encontrada");
   return (await renderNotifications(ctx.db, ctx.householdId, [row], options))(row);
 }
 
 async function unreadOf(ctx: HouseholdContext, db: TenantDb = ctx.db): Promise<number> {
-  const row = await mine(ctx, db)
+  const row = await mine(ctx, await loadVisibilityRules(), db)
     .select((eb) => eb.fn.countAll().as("count"))
     .where("readAt", "is", null)
     .executeTakeFirst();
@@ -493,15 +498,16 @@ export async function markNotificationsRead(ctx: HouseholdContext, input: Notifi
   // El permiso acaba en `read`, pero esto escribe: una clave de solo lectura no puede (RF-NUC-141).
   requireWritingActor(ctx.actor);
   requirePermission(ctx, "core.notification.read");
+  const rules = await loadVisibilityRules();
   return ctx.db.transaction(async (tx) => {
     let ids: string[];
     if (input.ids) {
       const wanted = [...new Set(input.ids)];
-      const found = await mine(ctx, tx).select(["id", "readAt"]).where("id", "in", wanted).execute();
+      const found = await mine(ctx, rules, tx).select(["id", "readAt"]).where("id", "in", wanted).execute();
       if (found.length !== wanted.length) throw new NotFoundError("Notificación no encontrada");
       ids = found.filter((row) => row.readAt === null).map((row) => row.id);
     } else {
-      ids = (await mine(ctx, tx).select("id").where("readAt", "is", null).execute()).map((row) => row.id);
+      ids = (await mine(ctx, rules, tx).select("id").where("readAt", "is", null).execute()).map((row) => row.id);
     }
     let marked = 0;
     if (ids.length > 0) {
@@ -525,12 +531,13 @@ export interface VisibilityRow {
   type: string;
   refModule: string | null;
   refType: string | null;
+  refId: string | null;
 }
 
 /**
  * De unas notificaciones de cualquier hogar, las que su destinatario VE hoy: la misma regla
  * que la bandeja (módulo conocido, no retirado de la instancia, activo en el hogar, sin
- * acceso `NONE` del miembro y con el permiso de lectura de la entidad, si lo declara). Lee con el Kysely sin acotar: la usan el selector de hogares y
+ * acceso `NONE` del miembro y con el permiso de lectura de la entidad, si lo declara, y viéndola, si no la ve todo el hogar). Lee con el Kysely sin acotar: la usan el selector de hogares y
  * la entrega push, que no tienen contexto de hogar.
  */
 export async function visibleNotifications<T extends VisibilityRow>(rows: readonly T[]): Promise<T[]> {
@@ -568,7 +575,26 @@ export async function visibleNotifications<T extends VisibilityRow>(rows: readon
     if (row.refModule === null || row.refType === null || readers.has(readersKey(row))) continue;
     readers.set(readersKey(row), await entityReadersFrom(tenantDb(root, row.householdId), row.refModule, row.refType, { disabledModules: config.disabledModules }));
   }
-  return visible.filter((row) => readers.get(readersKey(row))?.includes(row.recipientMemberId) ?? true);
+  const readable = visible.filter((row) => readers.get(readersKey(row))?.includes(row.recipientMemberId) ?? true);
+  return seenByRecipient(readable);
+}
+
+/** Quita las de una entidad que su destinatario no ve: una consulta por entidad, y ninguna si la ve todo el hogar. */
+async function seenByRecipient<T extends VisibilityRow>(rows: readonly T[]): Promise<T[]> {
+  const root = getRootDb();
+  const byEntity = new Map<string, T[]>();
+  for (const row of rows) {
+    const key = `${row.householdId}:${row.refModule}:${row.refType}:${row.refId}`;
+    byEntity.set(key, [...(byEntity.get(key) ?? []), row]);
+  }
+  const hidden = new Set<T>();
+  for (const group of byEntity.values()) {
+    const { householdId, refModule, refType, refId } = group[0] as T;
+    if (refModule === null || refType === null || refId === null || !isModuleId(refModule)) continue;
+    const seen = await membersWhoSee(tenantDb(root, householdId), { moduleId: refModule, entityType: refType, entityId: refId }, [...new Set(group.map((row) => row.recipientMemberId))]);
+    for (const row of group) if (!seen.includes(row.recipientMemberId)) hidden.add(row);
+  }
+  return rows.filter((row) => !hidden.has(row));
 }
 
 /** Nombre traducible del módulo propietario de un aviso (el título del aviso push genérico), o `null` si es del núcleo. */
@@ -590,7 +616,7 @@ export async function householdsWithUnread(userId: string): Promise<Set<string>>
     .where("m.userId", "=", userId)
     .where("m.status", "=", "ACTIVE")
     .where("n.readAt", "is", null)
-    .select(["n.householdId", "n.recipientMemberId", "n.type", "n.refModule", "n.refType"])
+    .select(["n.householdId", "n.recipientMemberId", "n.type", "n.refModule", "n.refType", "n.refId"])
     .distinct()
     .execute();
   return new Set((await visibleNotifications(rows)).map((row) => row.householdId));

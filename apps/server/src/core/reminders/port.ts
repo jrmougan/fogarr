@@ -2,6 +2,7 @@ import { MANUAL_REMINDER_KIND, NotFoundError, PolicyError, ValidationError, type
 import type { PlainDate } from "@fogarr/core/lib/dates";
 import type { TenantDb } from "@/core/db";
 import { readableDocumentsAmong } from "@/core/document-access";
+import { isSeenBy } from "@/core/entity-visibility";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { ReminderError, remindersConfig } from "./config";
@@ -67,6 +68,11 @@ export type ReminderInput = {
    * hayan pasado (por defecto, ahora). El módulo que crea él mismo la ocurrencia siguiente conserva así su aviso.
    */
   noticeSince?: Date | undefined;
+  /**
+   * Lo que se dio por hecho se ha deshecho en el módulo (una tarea desmarcada): si el de esa clave está
+   * cerrado, vuelve a haber uno pendiente también con la misma fecha. El cerrado queda en el historial.
+   */
+  isUndone?: boolean | undefined;
   /** Un módulo usa siempre `titleKey`: cada destinatario lo lee en su idioma. */
 } & ReminderTitle;
 
@@ -141,7 +147,7 @@ export async function upsertFrom(source: ReminderSource, input: ReminderInput): 
       // Ya hecho u omitido. Con la misma fecha no hay nada que declarar: volver a hacerlo (un
       // trabajo de reconciliación) no lo resucita. Con otra es el siguiente ciclo: se queda
       // con la clave y el cerrado pasa al historial.
-      if (sameDue(dueOf(current), fields.due)) return current;
+      if (!input.isUndone && sameDue(dueOf(current), fields.due)) return current;
       await tx.updateTable("core_reminder").set({ dedupeKey: null, updatedAt: now }).where("id", "=", current.id).execute();
     }
     return insertReminder(
@@ -309,6 +315,7 @@ export async function listFor(ctx: HouseholdContext, ref: EntityRef): Promise<Re
   requirePermission(ctx, "core.calendar.read");
   if (ctx.household.status === "ARCHIVED" || (ref.moduleId !== "core" && !ctx.canAccessModule(ref.moduleId))) return [];
   if (ref.moduleId === "core" && ref.entityType === "document" && (await readableDocumentsAmong(ctx.db, ctx, [ref.entityId])).size === 0) return [];
+  if (!(await isSeenBy(ctx.db, ref, ctx.member.id))) return [];
   const ofEntity = () => baseQuery(ctx.db).where("refModule", "=", ref.moduleId).where("refType", "=", ref.entityType).where("refId", "=", ref.entityId);
   const unconfirmed = await ofEntity().where("status", "=", "UNCONFIRMED").orderBy("dueAt").orderBy("id").execute();
   const pending = await ofEntity().where("status", "=", "PENDING").orderBy("dueDate").orderBy("dueAt").orderBy("id").execute();

@@ -22,7 +22,10 @@ export function whereListVisible(eb: ExpressionBuilder<TenantDatabase, "lists_li
   return eb.or([
     eb("lists_list.visibility", "=", "HOUSEHOLD"),
     eb.and([eb("lists_list.visibility", "=", "PRIVATE"), eb("lists_list.ownerMemberId", "=", memberId)]),
-    eb.and([eb("lists_list.visibility", "=", "RESTRICTED"), eb("lists_list.createdByMemberId", "=", memberId)]),
+    eb.and([
+      eb("lists_list.visibility", "=", "RESTRICTED"),
+      eb.or([eb("lists_list.createdByMemberId", "=", memberId), eb(eb.val(memberId), "=", eb.fn.any("lists_list.sharedWithMemberIds"))]),
+    ]),
   ]);
 }
 
@@ -38,6 +41,7 @@ export function visibleListIds(eb: ExpressionBuilder<TenantDatabase, "lists_item
 export const listsVisibility: VisibilityProvider = {
   list: {
     visibleIds: (eb, memberId) => eb.selectFrom("lists_list").select("lists_list.id").where((list) => whereListVisible(list as never, memberId)),
+    householdIds: (eb) => eb.selectFrom("lists_list").select("lists_list.id").where("lists_list.visibility", "=", "HOUSEHOLD"),
     deletedEvent: "lists.list.deleted",
   },
   listItem: {
@@ -47,6 +51,8 @@ export const listsVisibility: VisibilityProvider = {
         .innerJoin("lists_list", "lists_list.id", "lists_item.listId")
         .select("lists_item.id")
         .where((list) => whereListVisible(list as never, memberId)),
+    householdIds: (eb) =>
+      eb.selectFrom("lists_item").innerJoin("lists_list", "lists_list.id", "lists_item.listId").select("lists_item.id").where("lists_list.visibility", "=", "HOUSEHOLD"),
   },
 };
 

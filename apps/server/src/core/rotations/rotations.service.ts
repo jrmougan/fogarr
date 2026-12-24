@@ -72,7 +72,7 @@ async function toRotations(db: TenantDb, records: readonly RotationRecord[], now
   const rotations: Rotation[] = [];
   for (const record of records) {
     if (record.ref === null) continue;
-    const eligible = await eligibilityOf(db, record.memberIds, record.ref.moduleId);
+    const eligible = await eligibilityOf(db, record.memberIds, record.ref);
     rotations.push({
       id: record.id,
       ref: record.ref,

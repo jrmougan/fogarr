@@ -1,9 +1,11 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Notification } from "@fogarr/core/contract";
 import { REMINDERS_SCOPE } from "@fogarr/core/contract";
+import { isModuleId, type EntityRef } from "@fogarr/core/kernel";
 import { tenantDb } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
 import { documentReadersFrom } from "@/core/document-access";
+import { isOpenToHousehold } from "@/core/entity-visibility";
 import { defineJob } from "@/core/jobs";
 import { logger, type JobDef } from "@/core/kernel";
 import { isMailActive, MailError, mailSettings, mailTranslator, sendMail, webUrl, type MailContent, type MailItem } from "@/core/mail";
@@ -201,6 +203,9 @@ async function stillWorthSending(rows: readonly ClaimedRow[], { householdId, rec
   );
 }
 
+const entityOf = ({ refModule, refType, refId }: NotificationRow): EntityRef | null =>
+  refModule !== null && refType !== null && refId !== null && isModuleId(refModule) ? { moduleId: refModule, entityType: refType, entityId: refId } : null;
+
 async function contentOf(rows: readonly ClaimedRow[], group: Group, recipient: Recipient): Promise<{ locale: ReturnType<typeof mailTranslator>["locale"]; content: MailContent }> {
   const { locale, t } = mailTranslator(recipient.locale);
   const { householdId } = group;
@@ -225,13 +230,15 @@ async function contentOf(rows: readonly ClaimedRow[], group: Group, recipient: R
   const { household } = recipient;
   const { descriptors } = notificationsConfig();
   const newestFirst = rows.toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-  const named = newestFirst.filter((row) => mayNameInMail(descriptors, row)).slice(0, MAX_ITEMS);
+  const nameable = new Set<ClaimedRow>();
+  for (const row of newestFirst) if (mayNameInMail(descriptors, row) && (await isOpenToHousehold(tenantDb(getRootDb(), householdId), entityOf(row)))) nameable.add(row);
+  const named = newestFirst.filter((row) => nameable.has(row)).slice(0, MAX_ITEMS);
   const items: MailItem[] = named.map((row) => {
     const notice = render(row);
     return { title: notice.title, body: notice.body, url: urlOf(notice) };
   });
   // Lo privado, sin nombrarlo y sin su ruta, que diría de qué es. Varios se cuentan, no se repiten.
-  if (items.length < MAX_ITEMS && newestFirst.some((row) => !mayNameInMail(descriptors, row))) items.push({ title: t("core.mail.notice.genericBody"), url: inbox });
+  if (items.length < MAX_ITEMS && newestFirst.some((row) => !nameable.has(row))) items.push({ title: t("core.mail.notice.genericBody"), url: inbox });
   const footer = {
     footer: [t("core.mail.notice.footer", { household })],
     footerLink: { label: t("core.mail.notice.preferences"), url: webUrl("/account/notifications") },

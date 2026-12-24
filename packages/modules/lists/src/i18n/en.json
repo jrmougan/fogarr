@@ -6,6 +6,29 @@
     },
     "defaults": {
       "shoppingListName": "Shopping"
+    },
+    "errors": {
+      "INVALID_MEMBERS": "You can't share it with that person",
+      "NOT_RESTRICTED": "You can only choose people for a list shared with some",
+      "TEMPLATE_NOT_FOUND": "That template no longer exists",
+      "TEMPLATE_TYPE_MISMATCH": "That template is for another type of list",
+      "TEMPLATE_LIMIT_REACHED": "The household already has the maximum number of templates: delete one",
+      "TEMPLATE_EXPOSES_LIST": "The whole household will see the template: confirm before saving it"
+    },
+    "activity": {
+      "recurrence": {
+        "executed": "{count, plural, one {The list “{name}” was repeated: # item} other {The list “{name}” was repeated: # items}}"
+      }
+    },
+    "notifications": {
+      "itemAssigned": {
+        "title": "{listName}",
+        "body": "{actorName} assigned you items"
+      },
+      "listShared": {
+        "title": "{listName}",
+        "body": "{actorName} added you to this list"
+      }
     }
   }
 }

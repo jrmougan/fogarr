@@ -6,6 +6,29 @@
     },
     "defaults": {
       "shoppingListName": "Compra"
+    },
+    "errors": {
+      "INVALID_MEMBERS": "Non se pode compartir con esa persoa",
+      "NOT_RESTRICTED": "Só se elixen persoas nunha lista compartida con algunhas",
+      "TEMPLATE_NOT_FOUND": "Ese modelo xa non existe",
+      "TEMPLATE_TYPE_MISMATCH": "Ese modelo é doutro tipo de lista",
+      "TEMPLATE_LIMIT_REACHED": "O fogar xa ten o máximo de modelos: borra algún",
+      "TEMPLATE_EXPOSES_LIST": "O modelo verao todo o fogar: confírmao antes de gardalo"
+    },
+    "activity": {
+      "recurrence": {
+        "executed": "{count, plural, one {Repetiuse a lista «{name}»: # elemento} other {Repetiuse a lista «{name}»: # elementos}}"
+      }
+    },
+    "notifications": {
+      "itemAssigned": {
+        "title": "{listName}",
+        "body": "{actorName} asignouche elementos"
+      },
+      "listShared": {
+        "title": "{listName}",
+        "body": "{actorName} engadiute a esta lista"
+      }
     }
   }
 }

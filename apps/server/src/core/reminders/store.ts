@@ -26,6 +26,7 @@ import {
 import { createId } from "@fogarr/core/lib/ids";
 import type { PlainDate } from "@fogarr/core/lib/dates";
 import { jsonb, type TenantDb } from "@/core/db";
+import { isOpenToHousehold } from "@/core/entity-visibility";
 import { emitFrom } from "@/core/events";
 import type { Actor } from "@/core/kernel";
 import { withoutMember } from "@fogarr/core/lib/rotation";
@@ -291,7 +292,7 @@ async function assigneesFor(tx: TenantDb, fields: Pick<ReminderFields, "assignee
   if (rotationId === null) return fields.assigneeMemberIds;
   const rotation = await loadRotation(tx, rotationId);
   if (!rotation) return [];
-  const assignee = await rotationAssignee(tx, rotation, reminderDueOn(fields.due, timeZone), ref?.moduleId ?? null);
+  const assignee = await rotationAssignee(tx, rotation, reminderDueOn(fields.due, timeZone), ref);
   return assignee === null ? [] : [assignee];
 }
 
@@ -490,7 +491,7 @@ function nextFields(current: ReminderRecord, due: ReminderDue): ReminderFields {
 async function moveTurn(tx: TenantDb, current: ReminderRecord, now: Date): Promise<void> {
   if (current.rotationId === null) return;
   const rotation = await loadRotation(tx, current.rotationId, { forUpdate: true });
-  if (rotation) await advanceRotation(tx, rotation, current.ref?.moduleId ?? null, now);
+  if (rotation) await advanceRotation(tx, rotation, current.ref, now);
 }
 
 /** Crea la ocurrencia siguiente de una serie, que hereda la clave de deduplicación. */
@@ -574,7 +575,8 @@ export async function closeReminder(
       ...(next ? { nextReminderId: next.id } : {}),
       ...(options.origin ? { origin: options.origin } : {}),
     },
-    { ref: refOf(current), summaryParams: { title: activityTitle(current) } },
+    // De algo que no ve todo el hogar no queda rastro: al pasarlo al hogar se vería cómo se llamaba.
+    { ref: refOf(current), summaryParams: { title: activityTitle(current) }, audit: await isOpenToHousehold(tx, current.ref) },
   );
   return { reminder: await reload(tx, current.id), next };
 }
@@ -639,7 +641,7 @@ export async function reassignRotationReminders(tx: TenantDb, rotation: Rotation
   const rows = await baseQuery(tx).where("rotationId", "=", rotation.id).where("status", "=", "PENDING").forUpdate().execute();
   const orphaned: ReminderRecord[] = [];
   for (const record of await withAssignees(tx, rows)) {
-    const assignee = await rotationAssignee(tx, rotation, reminderDueOn(dueOf(record), timeZone), record.ref?.moduleId ?? null);
+    const assignee = await rotationAssignee(tx, rotation, reminderDueOn(dueOf(record), timeZone), record.ref);
     const wanted = assignee === null ? [] : [assignee];
     if (sortedKey(wanted) !== sortedKey(record.assigneeMemberIds)) {
       await tx.deleteFrom("core_reminder_assignee").where("reminderId", "=", record.id).execute();

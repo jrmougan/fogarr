@@ -12,6 +12,9 @@ export type ListRow = Selectable<DB["lists_list"]>;
 export type ItemRow = Selectable<DB["lists_item"]>;
 export type SectionRow = Selectable<DB["lists_section"]>;
 export type AisleRow = Selectable<DB["lists_aisle"]>;
+export type TemplateRow = Selectable<DB["lists_template"]>;
+export type TemplateItemRow = Selectable<DB["lists_template_item"]>;
+export type RecurrenceRow = Selectable<DB["lists_recurrence"]>;
 export type HistoryRow = Selectable<DB["lists_item_history"]>;
 
 /** Listas del hogar que ve el miembro, activas o archivadas, en su orden (RF-LIS-05 CA2). */
@@ -87,6 +90,7 @@ export function toListSummary(row: ListRow, counts: ListCounts | undefined): Lis
     pendingAssigneeIds: counts?.pendingAssigneeIds ?? [],
     createdAt: instantFromDb(row.createdAt),
     updatedAt: instantFromDb(row.updatedAt),
+    sharedWithMemberIds: row.sharedWithMemberIds,
   };
 }
 
@@ -111,6 +115,7 @@ export function toListItem(row: ItemRow): ListItem {
     url: row.url,
     estimatedPriceCents: row.estimatedPriceCents,
     photoAttachmentId: row.photoAttachmentId,
+    dueDate: row.dueDate,
   };
 }
 

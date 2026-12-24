@@ -74,7 +74,7 @@ export const listsListTarget: ListTargetProvider = {
     const rows = await ctx.db
       .selectFrom("lists_item")
       .innerJoin("lists_list", "lists_list.id", "lists_item.listId")
-      .select(["lists_item.id", "lists_list.visibility", "lists_list.ownerMemberId", "lists_list.createdByMemberId"])
+      .select(["lists_item.id", "lists_list.visibility", "lists_list.ownerMemberId", "lists_list.createdByMemberId", "lists_list.sharedWithMemberIds"])
       .where("lists_item.id", "in", [...itemIds])
       .where((eb) => whereListVisible(eb as never, ctx.member.id))
       .execute();

@@ -4,7 +4,7 @@ import { LIST_TYPE_CAPABILITIES } from "@fogarr/module-lists/domain/list-types";
 import { normalizeItemName } from "@fogarr/module-lists/domain/normalize";
 import { quantityFromDb } from "@fogarr/module-lists/domain/quantity";
 import { pickSuggestions } from "@fogarr/module-lists/domain/suggestions";
-import { MAX_HISTORY_PER_TYPE, type Suggestion, type SuggestionListInput, type SyncItemHistory } from "@fogarr/module-lists/domain/types";
+import { MAX_HISTORY_PER_TYPE, type HiddenSuggestion, type Suggestion, type SuggestionListInput, type SyncItemHistory } from "@fogarr/module-lists/domain/types";
 import { isVisibleToHousehold } from "@fogarr/module-lists/domain/visibility";
 import { instantFromDb, type TenantDb } from "@/core/db";
 import { forEachHousehold } from "@/core/jobs";
@@ -125,6 +125,16 @@ export async function hideSuggestion(ctx: HouseholdContext, input: { historyId: 
     if (row) await recordChanges(tx, ctx, householdChanges("itemHistory", [row.id], "UPSERT"));
     return { hidden: row !== undefined };
   });
+}
+
+/** Lo que el hogar ha dejado de sugerir (CA5), por nombre. */
+export async function listHiddenSuggestions(_ctx: HouseholdContext): Promise<Page<HiddenSuggestion>> {
+  throw new Error("Sin implementar");
+}
+
+/** Vuelve a sugerirlo a todo el hogar. */
+export async function restoreSuggestion(_ctx: HouseholdContext, _input: { historyId: string }): Promise<{ restored: boolean }> {
+  throw new Error("Sin implementar");
 }
 
 export function toItemHistory(row: HistoryRow): SyncItemHistory {

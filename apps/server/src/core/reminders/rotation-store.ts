@@ -1,8 +1,9 @@
-import { isModuleId, ValidationError, type EntityRef } from "@fogarr/core/kernel";
+import { isModuleId, ValidationError, type EntityRef, type ModuleId } from "@fogarr/core/kernel";
 import type { PlainDate } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
 import { assigneeFor, nextAssignee, type RotationEligibility, type RotationMode, type RotationState } from "@fogarr/core/lib/rotation";
 import type { TenantDb } from "@/core/db";
+import { membersWhoSee } from "@/core/entity-visibility";
 
 // Filas de `core_rotation` y `core_rotation_member` (RF-NUC-168). ÚNICO sitio que las escribe:
 // el servicio `@/core/rotations`, el de recordatorios (`store.ts`, al crear y cerrar) y la baja
@@ -70,13 +71,15 @@ export async function loadRotations(db: TenantDb, where: { ids?: readonly string
 
 /**
  * Quién puede tener turno ahora: miembros ACTIVOS cuyo acceso al módulo de la entidad no es
- * `NONE` (decisión por confirmar: quien no ve el módulo no puede hacerlo, así que se salta, pero
+ * `NONE` y que ven esa entidad, si no la ve todo el hogar (decisión por confirmar: quien no ve el módulo no puede hacerlo, así que se salta, pero
  * sigue en la lista). Un miembro sin cuenta sí puede tener turno (RF-NUC-168 f).
  */
-export async function eligibilityOf(db: TenantDb, memberIds: readonly string[], moduleId: string | null): Promise<RotationEligibility> {
+export async function eligibilityOf(db: TenantDb, memberIds: readonly string[], of: EntityRef | ModuleId | null): Promise<RotationEligibility> {
   if (memberIds.length === 0) return () => false;
   const active = await db.selectFrom("core_member").select("id").where("id", "in", [...memberIds]).where("status", "=", "ACTIVE").execute();
   const allowed = new Set(active.map((row) => row.id));
+  const ref = typeof of === "string" ? null : of;
+  const moduleId = typeof of === "string" ? of : (ref?.moduleId ?? null);
   if (moduleId !== null && moduleId !== "core") {
     const hidden = await db
       .selectFrom("core_member_module_access")
@@ -87,12 +90,13 @@ export async function eligibilityOf(db: TenantDb, memberIds: readonly string[], 
       .execute();
     for (const row of hidden) allowed.delete(row.memberId);
   }
-  return (memberId) => allowed.has(memberId);
+  const seen = new Set(await membersWhoSee(db, ref, [...allowed]));
+  return (memberId) => seen.has(memberId);
 }
 
 /** A quién le toca la ocurrencia del día `dueOn` de un recordatorio con esta rotación, o nadie. */
-export async function rotationAssignee(db: TenantDb, rotation: RotationRecord, dueOn: PlainDate, moduleId: string | null): Promise<string | null> {
-  return assigneeFor(rotation, dueOn, await eligibilityOf(db, rotation.memberIds, moduleId));
+export async function rotationAssignee(db: TenantDb, rotation: RotationRecord, dueOn: PlainDate, ref: EntityRef | null): Promise<string | null> {
+  return assigneeFor(rotation, dueOn, await eligibilityOf(db, rotation.memberIds, ref));
 }
 
 /**
@@ -100,9 +104,9 @@ export async function rotationAssignee(db: TenantDb, rotation: RotationRecord, d
  * de una ocurrencia pendiente (hecha, omitida o sin confirmar), con la rotación ya bloqueada:
  * como la ocurrencia ya no está pendiente, repetir el cierre no vuelve a llegar aquí.
  */
-export async function advanceRotation(tx: TenantDb, rotation: RotationRecord, moduleId: string | null, now: Date): Promise<RotationRecord> {
+export async function advanceRotation(tx: TenantDb, rotation: RotationRecord, ref: EntityRef | null, now: Date): Promise<RotationRecord> {
   if (rotation.mode !== "OCCURRENCE") return rotation;
-  const eligible = await eligibilityOf(tx, rotation.memberIds, moduleId);
+  const eligible = await eligibilityOf(tx, rotation.memberIds, ref);
   // Desde quien la tenía DE VERDAD: si al guardado se le saltó (sin acceso), el turno no se repite.
   const holder = assigneeFor(rotation, "1970-01-01", eligible) ?? rotation.currentMemberId;
   const next = nextAssignee(rotation.memberIds, holder, eligible);
