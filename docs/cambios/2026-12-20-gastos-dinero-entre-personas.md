@@ -16,7 +16,7 @@ compartido, proponer los pagos al saldar cuentas y que los tutores respondan de 
 
 ## Alcance
 
-API revisión 51, migración `expenses/0014`, web y lectura por MCP. Decisiones conservadoras (por confirmar):
+API revisión 51, migración `expenses/0014`, web y lectura por MCP. Decisiones confirmadas por el usuario (2026-12-24):
 
 Pasar a compartido:
 
@@ -48,6 +48,10 @@ Saldar cuentas:
 12. Volver a «Activo» no cancela las propuestas.
 13. Registrar a mano un pago descuenta lo propuesto entre esas dos personas.
 14. Pasar un gasto que arrastra su serie exige poder gestionar series en el destino.
+
+Límites conocidos y aceptados (2026-12-24): con muchas deudas cruzadas, corregir un gasto y deshacerlo puede dejar una
+diferencia entre el menor y sus tutores (unas 3 de cada 10 000 ediciones al azar); los libros cuadran siempre. Un tutor
+que sale del hogar y vuelve con Gastos desactivado conserva la tutela: el núcleo no guarda que estuvo fuera, y se quita a mano.
 
 ## Fuera de alcance
 

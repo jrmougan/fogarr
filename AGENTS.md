@@ -714,7 +714,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `@/core/households` es el ÚNICO sitio que abre una transacción sobre dos hogares; el rastro
   (`expenses_shared_expense`) hace que repetirlo diga dónde está el gasto. *Saldar cuentas*
   (`closing.service.ts`): consume `core.household.statusChanged` y propone los pagos del plan con
-  `origin = 'CLOSING'`. Falta la aplicación. Sus decisiones están por confirmar en la propuesta.
+  `origin = 'CLOSING'`. Falta la aplicación. Sus decisiones están
+  confirmadas (2026-12-24) en la propuesta.
   **Invariantes en la base de datos** (`docs/cambios/2026-12-11-invariantes-contables-en-la-base-de-datos.md`,
   migración `expenses/0010`): disparadores diferidos rechazan AL COMMIT un gasto cuyas partes no
   suman su importe y un asiento que no suma cero o no tiene entradas; una prueba que escriba

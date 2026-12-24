@@ -220,7 +220,7 @@ Existe en el servidor y en la web (revisión 51; `docs/cambios/2026-12-20-gastos
 - CA2: un miembro con tutores no aparece como deudor en el plan de pagos.
 - CA3: cada asiento guarda la atribución usada, de modo que cambiar los tutores no altera asientos anteriores (`expenses_split_charge`). Al editar un gasto, quien ya participaba conserva los tutores de entonces; quien entra, los de ahora.
 - CA4: lo que el miembro ya debiera lo asumen sus tutores al nombrarlos, a partes iguales, con un asiento propio (`expenses_guardian_transfer`); si había declarado un pago, se asume solo lo que falta. Los pagos y saldos anteriores no cambian, y cambiar después los tutores no vuelve a moverlo. Cada deuda asumida recuerda el gasto o el pago del que sale: corregirlo, borrarlo o anularlo devuelve lo asumido de más a quien lo asumió, y deshacer la corrección deja los mismos saldos. Excepción: quitar al menor del reparto de un gasto y volver a ponerlo es una entrada nueva, que asumen los tutores de ese momento (CA3). Al menor nunca se le debe más de lo que él ha puesto. Un saldo a su favor es siempre suyo.
-- CA5: un tutor que sale del hogar deja de contar para los gastos nuevos. Si no queda ninguno, o el miembro pasa a tener cuenta, vuelve a responder de su parte.
+- CA5: un tutor que sale del hogar deja de contar para los gastos nuevos. Si no queda ninguno, o el miembro pasa a tener cuenta, vuelve a responder de su parte. Límite conocido: quien sale y vuelve mientras Gastos está desactivado sigue siendo tutor hasta que alguien lo quite.
 - CA6: los saldos dicen de quién se responde y cuánto (`guardianMemberIds`, `assumed`), y el gasto, a quién se cargó cada parte (`chargedTo`).
 
 **RF-GAS-20 · Reparto predeterminado del hogar · MVP · NUEVO**
