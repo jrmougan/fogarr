@@ -1,6 +1,6 @@
 # Repetir la importación de killbill respeta las series cambiadas en fogarr
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #114)
 
 ## Por qué
 
