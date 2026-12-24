@@ -128,6 +128,56 @@ test("RF-NUC-66 (web): desde el panel se abre y se usa cada acción, y la hoja s
   expect(problems).toEqual([]);
 });
 
+test("RF-NUC-66, RF-LIS-19, RF-LIS-20, RF-LIS-24 (web): «Añadir a la lista» con frecuentes, secciones y modo compra", async ({ page }, testInfo) => {
+  const home = await createHome(page, `Apuntar ${testInfo.project.name} ${testInfo.retry}`);
+  const lists = `/api/v1${home.replace("/h/", "/households/")}/lists`;
+  const headers = { origin: new URL(page.url()).origin };
+  const create = async (path: string, data: Record<string, unknown>) => {
+    const reply = await page.request.post(`${lists}${path}`, { headers, data });
+    expect(reply.status(), await reply.text()).toBe(201);
+    return (await reply.json()) as { id: string };
+  };
+  const packing = await create("/lists", { name: "Maleta", type: "PACKING" });
+  await create(`/lists/${packing.id}/sections`, { name: "Aseo" });
+  await create("/lists", { name: "Mercado", type: "SHOPPING" });
+
+  await choose(page, "lists.addItem");
+  const input = page.getByLabel("Añadir elemento", { exact: true });
+  const list = page.getByLabel("Lista", { exact: true });
+  const added = page.getByTestId("add-to-list-added");
+  await list.selectOption({ label: "Compra" });
+  await input.fill("2 leche");
+  await input.press("Enter");
+  await expect(added).toContainText("«leche», añadido a «Compra»");
+
+  await test.step("RF-LIS-20: lo ya comprado se ofrece en otra lista de la compra", async () => {
+    await list.selectOption({ label: "Mercado" });
+    await page.getByRole("button", { name: "Frecuentes" }).click();
+    await page.getByTestId("suggestions").getByRole("button", { name: /^Añadir.*leche/ }).click();
+    await expect(added).toContainText("«leche», añadido a «Mercado»");
+  });
+
+  await test.step("RF-LIS-24: en una lista con secciones entra sin sección", async () => {
+    await list.selectOption({ label: "Maleta" });
+    await input.fill("Cargador");
+    await input.press("Enter");
+    await expect(added).toContainText("«Cargador», añadido a «Maleta»");
+    await page.getByTestId("add-to-list-open").click();
+    await expect(page.getByTestId("list-items").getByRole("region", { name: "Sin sección" }).locator('[data-item="Cargador"]')).toBeVisible();
+  });
+
+  await test.step("RF-LIS-19: lo añadido sale en el modo compra, que no lleva el botón «+»", async () => {
+    await page.goto(`${home}/lists/add`);
+    await list.selectOption({ label: "Compra" });
+    await page.getByTestId("add-to-list-open").click();
+    await expect(page.getByTestId("list-detail").getByRole("heading", { level: 1 })).toHaveText("Compra");
+    await page.goto(`${new URL(page.url()).pathname}/shop`);
+    await expect(page.getByTestId("shop-item")).toHaveText(/leche/);
+    await expect(page.getByTestId("nav-quick")).toHaveCount(0);
+    await expect(page.getByTestId("nav-quick-sidebar")).toHaveCount(0);
+  });
+});
+
 test("RF-NUC-66 (web): «Nuevo repostaje» dice que falta un vehículo, con uno va a su alta sin estropear «atrás» y con varios deja elegir", async ({ page }, testInfo) => {
   const home = await createHome(page, `Repostar ${testInfo.project.name} ${testInfo.retry}`);
   await choose(page, "vehicles.newRefuel");

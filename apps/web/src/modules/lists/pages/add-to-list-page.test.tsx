@@ -71,6 +71,7 @@ const item = (listId: string, { id, name, quantity = null, unit = null }: Partia
   updatedAt: "2026-12-01T10:00:00.000Z",
 });
 
+const SUGGESTIONS = [{ id: "s1", name: "Leche", aisleKey: null, unit: "l", lastQuantity: null }];
 const reads: string[] = [];
 async function show({ lists = LISTS, home = household, refuse = () => false }: { lists?: typeof LISTS; home?: HouseholdView; refuse?: () => boolean } = {}) {
   const writes: Array<[string, Record<string, unknown>]> = [];
@@ -85,6 +86,7 @@ async function show({ lists = LISTS, home = household, refuse = () => false }: {
         return Response.json({ item: item("l2", body as Partial<Item>), revision: 2 }, { status: 201 });
       }
       reads.push(path);
+      if (path === "/suggestions") return Response.json({ items: SUGGESTIONS });
       const found = lists.find(({ id }) => path === `/lists/${id}`);
       if (found) return Response.json({ list: found, items: found.id === "l2" ? [item("l2", { id: "i0", name: "Pan" })] : [], sections: [], revision: 1 });
       return Response.json({ items: lists, nextCursor: null });
@@ -144,6 +146,30 @@ describe("RF-NUC-66 (Listas): añadir a la lista desde el botón «+»", () => {
     expect(writes).toEqual([]);
     await userEvent.click(screen.getByRole("button", { name: "Añadir igualmente" }));
     await waitFor(() => expect(writes).toHaveLength(1));
+  });
+
+  it("RF-NUC-66, RF-LIS-20: ofrece los frecuentes del hogar y, al escribir, los que casan, con la cantidad tecleada", async () => {
+    const writes = await show();
+    const field = await input();
+    await userEvent.click(await screen.findByRole("button", { name: "Frecuentes" }));
+    expect(within(screen.getByTestId("suggestions")).getAllByRole("listitem")).toHaveLength(1);
+    await userEvent.type(field, "2 lec");
+    await userEvent.click(within(await screen.findByTestId("suggestions")).getByText("Leche"));
+    await waitFor(() => expect(added()).toEqual(["«Leche», añadido a «Compra»"]));
+    expect(writes).toEqual([["/lists/l2/items", expect.objectContaining({ name: "Leche", quantity: "2", unit: "l" })]]);
+    expect(field.value).toBe("");
+  });
+
+  it("RF-NUC-66: sin red lo dice enseguida, sin enviarlo ni perderlo, y al volver se reintenta", async () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const writes = await show();
+    await userEvent.type(await input(), "sal{Enter}");
+    expect((await screen.findByRole("alert")).textContent).toContain("No se ha añadido «sal» a «Compra»");
+    await userEvent.click(screen.getByRole("button", { name: "Reintentar «sal»" }));
+    expect(writes).toEqual([]);
+    online.mockRestore();
+    await userEvent.click(screen.getByRole("button", { name: "Reintentar «sal»" }));
+    await waitFor(() => expect(added()).toEqual(["«sal», añadido a «Compra»"]));
   });
 
   it("RF-NUC-66: si el servidor lo rechaza dice qué, dónde y por qué; seguir escribiendo no lo borra, y se puede reintentar o quitar", async () => {

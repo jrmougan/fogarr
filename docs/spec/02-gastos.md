@@ -1055,7 +1055,7 @@ Gastos tiene pantallas en los dos clientes, con **la misma jerarquía de rutas**
 | Ruta (bajo `/h/{householdId}`) | Pantalla | Clientes |
 |---|---|---|
 | `/expenses` | Inicio del módulo: saldo, pagos por confirmar, resumen del mes, cronología con filtros. Botón flotante «Nuevo gasto». En la aplicación, además, los gastos pendientes de enviar, con su ticket (§6.6) | web + app |
-| `/expenses/new` | Alta en una sola página (§6.1) | web + app |
+| `/expenses/new` | Alta en una sola página (§6.1). `?household=personal` preselecciona el hogar personal (RF-GAS-03 CA3); `?scan=1`, adonde lleva «Escanear ticket» del botón «+» (RF-NUC-66), abre el alta con el botón de escanear a la vista y con el foco | web + app (`?scan=1`, solo web) |
 | `/expenses/{expenseId}` y `/edit` | Detalle y edición | web + app |
 | `/expenses/balances` | Saldos de todos, plan de pagos, «Pagar» y «Me han pagado» | web + app |
 | `/expenses/settlements`, `/settlements/{id}` | Historial y detalle | web + app |

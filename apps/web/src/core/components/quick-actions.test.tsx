@@ -26,6 +26,7 @@ vi.mock("@tanstack/react-router", () => ({
     </a>
   ),
   useLocation: ({ select }: { select(value: typeof location): string }) => select(location),
+  useMatches: () => false,
   useNavigate: () => () => undefined,
   useRouteContext: () => false,
   useRouter: () => ({ history: { push: () => undefined }, invalidate: async () => undefined }),

@@ -34,6 +34,9 @@ export interface QuickAddProps {
    */
   compact?: boolean;
   inputRef?: RefObject<HTMLInputElement | null>;
+  /** Lo ya tecleado, para quien vuelve a montar el campo (al elegir otra lista) sin perderlo. */
+  initialText?: string;
+  onTextChange?(text: string): void;
 }
 
 function useDebounced(value: string, delay: number): string {
@@ -51,15 +54,20 @@ function useDebounced(value: string, delay: number): string {
  * pendiente con el mismo nombre (CA4). En los tipos que sugieren (RF-LIS-20), al escribir salen
  * los artículos del hogar que casan y, con el campo vacío, el desplegable «Frecuentes».
  */
-export function QuickAdd({ householdId, listId, caps, items, onAdd, canHide = false, compact = false, inputRef }: QuickAddProps) {
+export function QuickAdd({ householdId, listId, caps, items, onAdd, canHide = false, compact = false, inputRef, initialText = "", onTextChange }: QuickAddProps) {
   const t = useTranslations();
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initialText);
   const [duplicate, setDuplicate] = useState<string | null>(null);
   const [frequentOpen, setFrequentOpen] = useState(false);
   const [hiding, setHiding] = useState<Suggestion | null>(null);
   const ownRef = useRef<HTMLInputElement>(null);
   const input = inputRef ?? ownRef;
   const frequentButton = useRef<HTMLButtonElement>(null);
+
+  function change(next: string): void {
+    setText(next);
+    onTextChange?.(next);
+  }
 
   // «2 lec» busca «lec»: la cantidad escrita se aplica a la sugerencia que se toque.
   const parsed = parseQuickAddFor(caps, text);
@@ -80,7 +88,7 @@ export function QuickAdd({ householdId, listId, caps, items, onAdd, canHide = fa
       return;
     }
     if (onAdd({ name: parsed.name.slice(0, ITEM_NAME_MAX), quantity: parsed.quantity, unit: parsed.unit }) === false) return;
-    setText("");
+    change("");
     setDuplicate(null);
     input.current?.focus();
   }
@@ -93,7 +101,7 @@ export function QuickAdd({ householdId, listId, caps, items, onAdd, canHide = fa
   /** Sin pasillo: el servidor pone el habitual de ese artículo (RF-LIS-20 CA1 y CA3). */
   function addSuggestion(suggestion: Suggestion): void {
     if (onAdd({ name: suggestion.name, quantity: typing ? parsed.quantity : null, unit: caps.unit ? ((typing ? parsed.unit : null) ?? suggestion.unit) : null }) === false) return;
-    setText("");
+    change("");
     setDuplicate(null);
     // Desde «Frecuentes» el foco no va al campo: abriría el teclado encima de lo que se está tocando.
     (typing ? input : frequentButton).current?.focus({ preventScroll: true });
@@ -149,7 +157,7 @@ export function QuickAdd({ householdId, listId, caps, items, onAdd, canHide = fa
             placeholder={t("lists.detail.quickAddPlaceholder")}
             aria-describedby={compact ? undefined : "quick-add-hint"}
             onChange={(event) => {
-              setText(event.target.value);
+              change(event.target.value);
               setDuplicate(null);
             }}
             className="min-h-11 min-w-0 flex-1 rounded-card border border-border bg-background px-3 text-base text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"

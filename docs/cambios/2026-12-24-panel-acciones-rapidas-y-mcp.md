@@ -49,7 +49,6 @@ otra pantalla cuesta tres toques y un asistente conectado por MCP tiene herramie
 
 - La aplicación: leer `preferences`, el botón «+» y sus pantallas.
 - OAuth para MCP (`RF-NUC-150`).
-- Anotar `/lists/add` en `03-listas.md` y `?scan=1` en `02-gastos.md`: los editan a la vez otros cambios en curso.
 
 ## Tareas
 

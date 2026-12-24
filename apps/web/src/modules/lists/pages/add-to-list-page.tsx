@@ -1,14 +1,13 @@
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 import { newItemId, useAddItem, useLists, useListSnapshot } from "@fogarr/module-lists/client/use-lists";
 import { capabilitiesOf } from "@fogarr/module-lists/domain/list-types";
-import { findPendingDuplicate } from "@fogarr/module-lists/domain/normalize";
-import { parseQuickAddFor } from "@fogarr/module-lists/domain/quick-add";
-import { ITEM_NAME_MAX, type ListSummary } from "@fogarr/module-lists/domain/types";
+import type { ListSummary } from "@fogarr/module-lists/domain/types";
 import { failureText } from "@/core/api";
 import { can, useQuickActionRepeat, type HouseholdView } from "@/core/household";
-import { Button, Card, Icon, SelectField, TextField } from "@/ui";
+import { Button, Card, Icon, SelectField } from "@/ui";
+import { QuickAdd, type QuickAddValue } from "../components/quick-add";
 import { canWriteHousehold } from "../components/read-only";
 
 /** Confirmaciones que se quedan a la vista. */
@@ -42,6 +41,7 @@ function FailedItem({ household, failure, onAdded, onFailed, onDismiss }: { hous
 
   async function retry(): Promise<void> {
     if (add.isPending) return;
+    if (!navigator.onLine) return onFailed({ item, list, reason: t("core.server.unreachable") });
     try {
       // Con el mismo id: si la primera vez llegó a guardarse, no se duplica.
       await add.mutateAsync(item);
@@ -76,66 +76,31 @@ function AddForm({ household, list, text, onText, onAdded, onFailed }: { househo
   const t = useTranslations();
   const add = useAddItem(household.id, list.id, household.member.id);
   const snapshot = useListSnapshot(household.id, list.id);
-  const input = useRef<HTMLInputElement>(null);
-  const [duplicate, setDuplicate] = useState<string | null>(null);
 
-  async function submit(force: boolean): Promise<void> {
-    const parsed = parseQuickAddFor(capabilitiesOf(list.type), text);
-    if (!parsed.name) return;
-    const existing = findPendingDuplicate(snapshot.data?.items ?? [], parsed.name);
-    if (existing && !force) {
-      setDuplicate(existing.name);
-      return;
-    }
-    const item: NewItem = { id: newItemId(), name: parsed.name.slice(0, ITEM_NAME_MAX), quantity: parsed.quantity, unit: parsed.unit };
-    // El campo queda libre ya: se pueden encadenar varios sin esperar a cada respuesta.
-    onText("");
-    setDuplicate(null);
-    input.current?.focus();
-    try {
-      await add.mutateAsync(item);
-      onAdded(item, list);
-    } catch (error) {
-      onFailed({ item, list, reason: failureText(error, t) });
-    }
+  // Se pueden encadenar varios sin esperar a cada respuesta. En una lista con secciones entra sin sección.
+  function submit(value: QuickAddValue): void {
+    const item: NewItem = { id: newItemId(), ...value };
+    // Sin red, TanStack Query lo dejaría en espera sin decir nada: se dice ya y se puede reintentar.
+    if (!navigator.onLine) return onFailed({ item, list, reason: t("core.server.unreachable") });
+    add.mutateAsync(item).then(
+      () => onAdded(item, list),
+      (error: unknown) => onFailed({ item, list, reason: failureText(error, t) }),
+    );
   }
 
   return (
-    <form
-      onSubmit={(event: FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
-        void submit(duplicate !== null);
-      }}
-      className="flex flex-col gap-3"
-      data-testid="add-to-list-form"
-    >
-      <TextField
-        ref={input}
-        label={t("lists.detail.quickAdd")}
-        hint={t("lists.detail.quickAddHint")}
-        placeholder={t("lists.detail.quickAddPlaceholder")}
-        value={text}
-        maxLength={ITEM_NAME_MAX + 20}
-        autoComplete="off"
-        enterKeyHint="enter"
-        onChange={(event) => {
-          onText(event.target.value);
-          setDuplicate(null);
-        }}
+    <div data-testid="add-to-list-form">
+      <QuickAdd
+        householdId={household.id}
+        listId={list.id}
+        caps={capabilitiesOf(list.type)}
+        items={snapshot.data?.items ?? []}
+        canHide={can(household, "lists.item.update")}
+        initialText={text}
+        onTextChange={onText}
+        onAdd={submit}
       />
-      {duplicate ? (
-        <output className="flex flex-wrap items-center gap-2 text-sm">
-          {t("lists.detail.duplicate", { name: duplicate })}
-          <button type="button" className="min-h-11 font-semibold text-primary underline" onClick={() => void submit(true)}>
-            {t("lists.detail.addAnyway")}
-          </button>
-        </output>
-      ) : null}
-      <Button type="submit" className="self-start" disabled={text.trim().length === 0}>
-        <Icon name="Plus" />
-        {t("lists.detail.add")}
-      </Button>
-    </form>
+    </div>
   );
 }
 
