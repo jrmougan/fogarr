@@ -5,7 +5,8 @@ import { fillSignIn, ownPage } from "../support/person";
 // «Organizar» (docs/spec/03-listas.md): listas para algunas personas, plantillas, fechas, repetición y volver a
 // sugerir, a 360 px, con un hogar NUEVO por prueba y proyecto. Lo que no es el objeto de la prueba se prepara por la API.
 
-test.use({ viewport: { width: 360, height: 640 } });
+// La zona del hogar es la del navegador, y `day` cuenta en esa.
+test.use({ viewport: { width: 360, height: 640 }, timezoneId: "Europe/Madrid" });
 
 const problems: string[] = [];
 test.beforeEach(({ page }) => {
