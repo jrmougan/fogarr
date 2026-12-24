@@ -53,7 +53,7 @@ al reabrir un hogar archivado.
 | Restaurar una copia hecha durante el plazo | Vuelve a tener 7 días enteros. Si no, se borraría nada más arrancar |
 | Restaurar una copia anterior | El hogar vuelve abierto, como en la copia |
 | Exportación | No se puede pedir ni descargar. Una a medias espera, y sigue si se recupera |
-| Importador de killbill | `B-HOUSEHOLD-REMOVAL`: no escribe nada. Hay que recuperar el hogar, esperar o dejarlo fuera |
+| Importador de killbill | Lo deja como está e importa lo demás (`A-HOUSEHOLD-REMOVAL`) |
 | Servidor parado al vencer | Se borra en la siguiente pasada. Hasta entonces se puede recuperar |
 
 ## Decisiones confirmadas (2026-12-24)

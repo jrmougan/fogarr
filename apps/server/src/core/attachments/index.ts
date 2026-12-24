@@ -40,4 +40,4 @@ export {
   TEMPORARY_RETENTION_MS,
   type PurgeResult,
 } from "./purge";
-export { LocalStorage, StorageKeyError, type StorageDriver } from "./storage";
+export { LocalStorage, StorageKeyError, type StorageDriver, thumbKeyOf } from "./storage";

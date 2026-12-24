@@ -208,7 +208,8 @@ export interface SourceListItem {
   id: string;
   listId: string;
   name: string;
-  quantity: number | null;
+  /** Texto del número: entero hasta 20261006110001 y con decimales después. */
+  quantity: string | null;
   unit: string | null;
   note: string | null;
   aisle: string | null;
@@ -279,7 +280,11 @@ export interface TargetFacts {
   existingCategories: Map<string, string>;
   /** ¿Hay dispositivos emparejados en la instancia? (A-DEVICES-PAIRED) */
   devicesPaired: boolean;
-  /** Hogares de fogarr a la espera de borrarse (B-HOUSEHOLD-REMOVAL). */
+  /** Usuarios que existen en fogarr. */
+  existingUsers: Set<string>;
+  /** `<hogar>|<gasto>` pasados a un hogar compartido en fogarr (`expenses_shared_expense`). */
+  movedExpenses: Set<string>;
+  /** Hogares de fogarr a la espera de borrarse (RF-NUC-28). */
   closingHouseholds: string[];
   /** Estado de una importación anterior (`core_instance_setting` `import.killbill`). */
   previousState: ImportState | null;
@@ -301,6 +306,8 @@ export interface ImportState {
    * cambiar en fogarr (`fogarr-changes.ts`). No está en lo importado antes del 2026-12-23.
    */
   baseline?: Partial<Record<string, Record<string, FieldBaseline>>>;
+  /** Etiquetas de killbill que no se crearon → la de fogarr que llevan sus gastos. Si esa se borra, no vuelven. */
+  replacedTags?: Record<string, string>;
   sealed?: boolean;
   sealedAt?: string;
 }

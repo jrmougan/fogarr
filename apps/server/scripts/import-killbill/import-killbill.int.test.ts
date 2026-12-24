@@ -23,6 +23,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadEnv } from "@/core/config";
 import { getRootDb } from "@/core/db/root";
 import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, withoutSyncGuard, type FreshDatabase } from "@/core/testing/integration";
+import { removeDueHouseholds } from "@/core/household-removal";
 import { createPasswordReset } from "@/core/users";
 import { registry } from "@/modules/registry";
 import { createApp } from "../../src/app";
@@ -33,8 +34,9 @@ import { receiptAttachmentId } from "./files";
 import { importKillbillCommand } from "./index";
 import { parseImportOptions } from "./options";
 import { createReceiptTarget } from "./receipts";
+import { renderReportMarkdown } from "./report";
 import { runImport, type ImportReport } from "./run";
-import { createMysqlSource } from "./source";
+import { createMysqlSource, KNOWN_KILLBILL_MIGRATIONS } from "./source";
 import { createPostgresTarget } from "./target";
 import { EXIT, type ImportState } from "./types";
 import { verifyLedger } from "../verify-ledger";
@@ -51,6 +53,11 @@ function mysqlAvailable(): boolean {
 
 const ORIGIN = "https://fogarr.test";
 const SESSION = "__Secure-fogarr_session";
+/** Migraciones de killbill posteriores a ese esquema: nombre y SQL, en orden. */
+const MIGRATIONS = readFileSync(fileURLToPath(new URL("./fixtures/killbill-migrations.sql", import.meta.url)), "utf8")
+  .split("-- migration: ")
+  .slice(1)
+  .map((part) => ({ name: part.slice(0, part.indexOf("\n")).trim(), sql: part.slice(part.indexOf("\n")) }));
 const SCHEMA = readFileSync(fileURLToPath(new URL("./fixtures/killbill-schema.sql", import.meta.url)), "utf8");
 
 type Mysql = typeof import("mysql2/promise");
@@ -653,7 +660,7 @@ describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → Postg
       app.request(url, { method, headers: { "content-type": "application/json", origin: ORIGIN, "x-forwarded-for": `198.18.0.${(ip += 1)}`, cookie }, ...(method === "GET" ? {} : { body: JSON.stringify(body) }) });
     /** Sesión de alguien, con la contraseña que le han dejado las pruebas anteriores. */
     async function sessionOf(name: string): Promise<string> {
-      const password = { ana: TEST_PASSWORD, carl: "killbill-tercera-1", hugo: "fogarr-de-hugo-1", dani: "killbill-tercera-1" }[name];
+      const password = { ana: TEST_PASSWORD, carl: "killbill-tercera-1", hugo: "fogarr-de-hugo-1", dani: "killbill-tercera-1", bea: "fogarr-de-bea-1" }[name];
       const response = await request("POST", "/api/auth/sign-in/email", "", { email: `${name}@example.test`, password });
       expect(response.status, name).toBe(200);
       return response.headers.getSetCookie().find((value) => value.startsWith(`${SESSION}=`))?.split(";")[0] ?? "";
@@ -669,7 +676,7 @@ describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → Postg
       try {
         await admin.query(`USE \`${dbName}\``);
         await admin.query("SET FOREIGN_KEY_CHECKS = 0");
-        for (const table of ["Couple", "Membership", "Category", "Expense", "Split", "Account", "LedgerTransaction", "LedgerEntry", "ShoppingList", "ShoppingListItem"]) {
+        for (const table of ["Couple", "Membership", "Category", "Expense", "Split", "Account", "LedgerTransaction", "LedgerEntry", "ShoppingList", "ShoppingListItem", "Tag", "ExpenseTag"]) {
           await admin.query("DELETE FROM ??", [table]);
           for (const row of killbill[table] ?? []) await admin.query("INSERT INTO ?? SET ?", [table, row]);
         }
@@ -696,6 +703,9 @@ describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → Postg
       expect(Object.entries(tables).filter(([, load]) => load.created + load.updated + load.replaced > 0)).toEqual([]);
       expect(again.load?.keptFields).toEqual(before.load?.keptFields);
       expect(again.load?.keptOwners).toEqual(before.load?.keptOwners);
+      expect(again.load?.untaggedExpenses).toEqual(before.load?.untaggedExpenses);
+      const stale = (report: ImportReport) => report.anomalies.find((entry) => entry.code === "A-STALE")?.ids ?? [];
+      expect(stale(again).filter((id) => !stale(before).includes(id))).toEqual([]);
     }
     const member = (id: string) => integrationDb().selectFrom("core_member").selectAll().where("id", "=", id).executeTakeFirstOrThrow();
     const account = (id: string) => integrationDb().selectFrom("core_user").select(["name", "image", "locale"]).where("id", "=", id).executeTakeFirstOrThrow();
@@ -992,7 +1002,7 @@ describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → Postg
       await reimportAgain(report);
     });
 
-    it("RF-NUC-28: un hogar a la espera de borrarse detiene la importación, también si se cierra cuando ya ha empezado; no se escribe nada y, si se recupera, sigue", async () => {
+    it("RF-NUC-28: un hogar que se cierra cuando la importación ya ha empezado la detiene sin escribir nada; al relanzarla, ese se queda como está, lo demás se importa y, si se recupera, sigue", async () => {
       const close = (removalDueAt: Date | null) =>
         integrationDb().updateTable("core_household").set({ removalRequestedAt: removalDueAt && new Date(), removalDueAt }).where("id", "=", "c_pisokb").execute();
       const written = async () => ({
@@ -1014,16 +1024,208 @@ describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → Postg
       }
       expect(await written()).toEqual(before);
 
-      // Ya cerrado, ni empieza.
-      const blocked = await importWith();
-      expect(blocked.exitCode).toBe(EXIT.BLOCKERS);
-      expect(blocked.anomalies.find((entry) => entry.code === "B-HOUSEHOLD-REMOVAL")?.ids).toEqual(["c_pisokb"]);
-      expect(await written()).toEqual(before);
+      // Ya cerrado, se deja como está y lo demás llega.
+      await changeKillbill(edit("Couple", { c_pareja: { name: "Casa a tiempo" } }));
+      const waiting = await reimport();
+      expect(waiting.anomalies.find((entry) => entry.code === "A-HOUSEHOLD-REMOVAL")?.ids).toEqual(["c_pisokb"]);
+      expect((await written()).expense).toEqual(before.expense);
+      expect((await integrationDb().selectFrom("core_household").select("name").where("id", "=", "c_pareja").executeTakeFirstOrThrow()).name).toBe("Casa a tiempo");
 
       await close(null);
       await reimport();
       expect((await written()).expense.description).toBe("Cambiado en killbill");
     });
+
+    // ------------------------------------------------ Etiquetas, cuentas y hogares borrados, gastos trasladados
+    const PAREJA = "/api/v1/households/c_pareja";
+    const tag = (id: string, name: string, coupleId: string | null, ownerId: string | null = null): RawRow => ({ id, name, color: "#10b981", coupleId, ownerId, createdAt: "2026-12-05 10:00:00.000", updatedAt: "2026-12-05 10:00:00.000" });
+    const tagsOf = async (expenseId: string) => (await integrationDb().selectFrom("expenses_expense_tag").select("tagId").where("expenseId", "=", expenseId).orderBy("tagId").execute()).map((row) => row.tagId);
+    const tagNames = async (householdId: string) => (await integrationDb().selectFrom("expenses_tag").select(["id", "name"]).where("householdId", "=", householdId).orderBy("id").execute()).map((row) => `${row.id}:${row.name}`);
+    const codesOf = (report: ImportReport, code: string) => report.anomalies.find((entry) => entry.code === code)?.ids;
+    const savedState = async () => (await integrationDb().selectFrom("core_instance_setting").select("value").where("key", "=", "import.killbill").executeTakeFirstOrThrow()).value as unknown as ImportState;
+
+    it("RF-GAS-59 CA2 (etiquetas): la renombrada en fogarr se queda; la borrada no vuelve y sus gastos llegan sin ella; la que se llama como otra usa esa", async () => {
+      const ana = await sessionOf("ana");
+      await changeKillbill((current) => edit("Tag", {}, [tag("tg_uno", "Uno", "c_pareja"), tag("tg_dos", "Dos", "c_pareja")])({
+        ...current,
+        ExpenseTag: [...(current["ExpenseTag"] ?? []), { expenseId: "e_old", tagId: "tg_uno" }, { expenseId: "e_old", tagId: "tg_dos" }],
+      }));
+      await reimport();
+      expect(await tagsOf("e_old")).toEqual(["tg_dos", "tg_uno"]);
+
+      await ok(request("PATCH", `${PAREJA}/expenses/tags/tg_uno`, ana, { name: "Primera" }));
+      await ok(request("DELETE", `${PAREJA}/expenses/tags/tg_dos`, ana));
+      const mine = (await (await request("POST", `${PAREJA}/expenses/tags`, ana, { name: "Tres" })).json()) as { id: string };
+      await changeKillbill((current) => edit("Tag", { tg_uno: { name: "Uno kb", color: "#111111" }, tg_dos: { name: "Dos kb" } }, [tag("tg_tres", "Tres", "c_pareja")])({
+        ...current,
+        ExpenseTag: [...(current["ExpenseTag"] ?? []), { expenseId: "e_nocat", tagId: "tg_tres" }, { expenseId: "e_nocat", tagId: "tg_dos" }],
+      }));
+      const report = await reimport();
+      expect(await tagNames("c_pareja")).toEqual(["tg_cafe1:Café", "tg_uno:Primera", `${mine.id}:Tres`].sort());
+      expect((await integrationDb().selectFrom("expenses_tag").select("color").where("id", "=", "tg_uno").executeTakeFirstOrThrow()).color).toBe("#111111");
+      expect(await tagsOf("e_old")).toEqual(["tg_uno"]);
+      expect(await tagsOf("e_nocat")).toEqual([mine.id]);
+      expect(codesOf(report, "A-TAG-KEPT")).toEqual(["tg_uno"]);
+      expect(codesOf(report, "A-TAG-DROPPED")).toEqual(["e_nocat", "e_old"]);
+      expect(codesOf(report, "A-DELETED-KEPT")).toContain("tg_dos");
+      expect(report.load?.replacedTags).toEqual(["tg_tres"]);
+      await reimportAgain(report);
+
+      // Renombrada, sus gastos la siguen llevando; borrada, no vuelve la de killbill con el mismo nombre.
+      await ok(request("PATCH", `${PAREJA}/expenses/tags/${mine.id}`, ana, { name: "Tercera" }));
+      await reimport();
+      expect(await tagsOf("e_nocat")).toEqual([mine.id]);
+      await ok(request("DELETE", `${PAREJA}/expenses/tags/${mine.id}`, ana));
+      const last = await reimport();
+      expect(await tagNames("c_pareja")).toEqual(["tg_cafe1:Café", "tg_uno:Primera"]);
+      expect(await tagsOf("e_nocat")).toEqual([]);
+      expect(codesOf(last, "A-DELETED-KEPT")).toContain("tg_tres");
+      await reimportAgain(last);
+    });
+
+    it("RF-GAS-59 CA2 · RF-GAS-08: un gasto personal pasado a compartido en fogarr no vuelve al personal ni se duplica; hacia un hogar importado, V-1 detiene la importación", async () => {
+      const db = integrationDb();
+      const ana = await sessionOf("ana");
+      const { id: home } = (await (await request("POST", "/api/v1/households", ana, { name: "Solo en fogarr", type: "GROUP" })).json()) as { id: string };
+      await ok(request("POST", "/api/v1/households/p_u_ana/expenses/expenses/e_pers1/share", ana, { targetHouseholdId: home }));
+      const everywhere = () => db.selectFrom("expenses_expense").select(["id", "householdId"]).where("amountCents", "=", 900).where("householdId", "in", ["p_u_ana", home]).execute();
+      const tombstones = () => db.selectFrom("expenses_import_tombstone").select(["id", "importFingerprint"]).where("householdId", "=", "p_u_ana").orderBy("id").execute();
+      const [before, marks] = [await everywhere(), await tombstones()];
+      expect(before.map((row) => row.householdId)).toEqual([home]);
+      const report = await reimport();
+      expect(await everywhere()).toEqual(before);
+      expect(await tombstones()).toEqual(marks);
+      expect(codesOf(report, "A-EXPENSE-MOVED")).toEqual(["e_pers1"]);
+      await reimportAgain(report);
+
+      // Hacia un hogar que sí se importa es un gasto hecho en fogarr: V-1 se detiene, y nada se escribe.
+      await ok(request("POST", `${HOME}/status`, ana, { status: "ACTIVE" }));
+      await ok(request("POST", "/api/v1/households/p_u_ana/expenses/expenses/e_pers2/share", ana, { targetHouseholdId: "c_pisokb" }));
+      const stopped = await importWith();
+      expect(stopped.exitCode).toBe(EXIT.VERIFICATION_FAILED);
+      expect(stopped.verification?.checks.filter((check) => !check.ok).map((check) => check.code)).toEqual(["V-1"]);
+      expect(await db.selectFrom("expenses_expense").select("id").where("id", "=", "e_pers2").execute()).toEqual([]);
+      const moved = await db.selectFrom("expenses_shared_expense").select("targetExpenseId").where("expenseId", "=", "e_pers2").executeTakeFirstOrThrow();
+      await ok(request("DELETE", `${HOME}/expenses/expenses/${moved.targetExpenseId}`, ana));
+      expect(codesOf(await reimport(), "A-EXPENSE-MOVED")).toEqual(["e_pers1", "e_pers2"]);
+    });
+
+    it("RF-GAS-59 CA2 · RF-NUC-17: quien borró su cuenta no vuelve, ni su hogar personal, ni su nombre; sus gastos de killbill siguen llegando y cuadran", async () => {
+      const db = integrationDb();
+      await ok(request("DELETE", "/api/v1/me", await sessionOf("bea"), { password: "fogarr-de-bea-1", memberName: "anonymize" }));
+      const card = await member("mb_1");
+      expect(card).toMatchObject({ userId: null, displayName: "Antiguo miembro", status: "LEFT" });
+      // En killbill sigue: vuelve a su casa, cambia de nombre, paga un gasto, apunta uno suyo y entra en otro hogar.
+      await changeKillbill((current) => {
+        const next = memberships({ mb_1: { status: "ACTIVE", leftAt: null } }, [membership("mn_bea", "c_nuevo", "u_bea", "OWNER", "2026-12-05 10:00:00"), membership("mn_ana", "c_nuevo", "u_ana", "MEMBER", "2026-12-06 10:00:00")])(current);
+        return {
+          ...next,
+          Couple: [...(next["Couple"] ?? []), { ...(next["Couple"]?.find((row) => row["id"] === "c_pisokb") as RawRow), id: "c_nuevo", name: "Nuevo", code: "codigo-9", createdById: "u_bea" }],
+          Expense: [...(next["Expense"] ?? []), expense("e_bea", 1001, "u_bea", "c_pareja", "2026-12-06 12:00:00", { splitStrategy: null }), expense("e_beap", 700, "u_bea", null, "2026-12-06 12:00:00", { splitStrategy: null }), expense("e_nuevoh", 500, "u_ana", "c_nuevo", "2026-12-07 12:00:00")],
+          Split: [...(next["Split"] ?? []), split("e_nuevoh", "u_ana", 250), split("e_nuevoh", "u_bea", 250)],
+          ShoppingList: [...(next["ShoppingList"] ?? []), { ...(next["ShoppingList"]?.[0] as RawRow), id: "sl_nuevo", name: "Del nuevo", groupId: "c_nuevo", createdById: "u_bea" }],
+        };
+      }, { u_bea: { name: "Beatriz Nueva" } });
+      const report = await reimport();
+
+      expect(await db.selectFrom("core_user").select("id").where("id", "=", "u_bea").execute()).toEqual([]);
+      expect(await db.selectFrom("core_account").select("id").where("userId", "=", "u_bea").execute()).toEqual([]);
+      expect(await db.selectFrom("core_household").select("id").where("id", "=", "p_u_bea").execute()).toEqual([]);
+      expect(await db.selectFrom("expenses_expense").select("id").where("id", "=", "e_beap").execute()).toEqual([]);
+      expect(await member("mb_1")).toEqual(card);
+      expect(await member("mn_bea")).toMatchObject({ userId: null, displayName: "Antiguo miembro", status: "LEFT", avatar: null });
+      // Su hogar nuevo no se queda sin propietario.
+      expect(await member("mn_ana")).toMatchObject({ role: "OWNER", status: "ACTIVE" });
+      expect(await db.selectFrom("expenses_split").select(["memberId", "amountCents"]).where("expenseId", "=", "e_bea").orderBy("memberId").execute()).toHaveLength(2);
+      const balance = report.balances.find((row) => row.memberId === "mb_1");
+      expect(balance).toMatchObject({ ok: true, targetLedger: balance?.sourceFormula });
+      expect(balance?.sourceFormula).not.toBe(0);
+      expect(codesOf(report, "A-ACCOUNT-DELETED")).toEqual(["u_bea"]);
+      expect(codesOf(report, "A-HOUSEHOLD-DELETED")).toEqual(["p_u_bea"]);
+
+      // Ni el informe ni lo que se guarda llevan su nombre ni sus huellas: solo que ese id se importó.
+      expect(renderReportMarkdown(report) + JSON.stringify(report)).not.toContain("Beatriz");
+      const saved = await savedState();
+      expect(saved.ids["core_user"]).toContain("u_bea");
+      expect(saved.ids["core_account"]).not.toContain("cred_u_bea");
+      expect(Object.keys({ ...saved.baseline?.["core_user"], ...saved.baseline?.["core_member"] })).not.toEqual(expect.arrayContaining(["u_bea"]));
+      for (const id of ["mb_1", "mn_bea"]) expect(saved.baseline?.["core_member"]).not.toHaveProperty(id);
+      await reimportAgain(report);
+    });
+
+    it("RF-GAS-59 CA2 · RF-NUC-28: un hogar a la espera de borrarse se deja como está y se retoma si se recupera; una vez borrado, no vuelve", async () => {
+      const db = integrationDb();
+      const ana = await sessionOf("ana");
+      const household = () => db.selectFrom("core_household").select(["name", "removalDueAt"]).where("id", "=", "c_nuevo").executeTakeFirst();
+      const remove = () => ok(request("DELETE", "/api/v1/households/c_nuevo", ana, { confirmName: "Nuevo", password: TEST_PASSWORD }));
+      await remove();
+      await changeKillbill((current) => edit("Couple", { c_nuevo: { name: "Renombrado" } })(edit("Expense", {}, [expense("e_tarde", 300, "u_ana", "c_nuevo", "2026-12-08 12:00:00")])({ ...current, Split: [...(current["Split"] ?? []), split("e_tarde", "u_ana", 300)] })));
+      const waiting = await reimport();
+      expect(codesOf(waiting, "A-HOUSEHOLD-REMOVAL")).toEqual(["c_nuevo"]);
+      expect((await household())?.name).toBe("Nuevo");
+      expect((await household())?.removalDueAt).not.toBeNull();
+      expect(await db.selectFrom("expenses_expense").select("id").where("householdId", "=", "c_nuevo").execute()).toEqual([{ id: "e_nuevoh" }]);
+      await reimportAgain(waiting);
+
+      // Recuperado, sigue donde estaba: llega lo de killbill, sin dudas sobre quién cambió qué.
+      await ok(request("POST", "/api/v1/household-removals/c_nuevo/restore", ana));
+      const restored = await reimport();
+      await changeKillbill(edit("Couple", { c_nuevo: { name: "Nuevo" } }));
+      expect((await household())?.name).toBe("Renombrado");
+      expect(await db.selectFrom("expenses_expense").select("id").where("householdId", "=", "c_nuevo").orderBy("id").execute()).toEqual([{ id: "e_nuevoh" }, { id: "e_tarde" }]);
+      expect(codesOf(restored, "A-HOUSEHOLD-KEPT")).not.toContain("c_nuevo");
+      await reimport();
+
+      await remove();
+      await removeDueHouseholds({ now: new Date(Date.now() + 8 * 86_400_000) });
+      expect(await household()).toBeUndefined();
+      const report = await reimport();
+      expect(await household()).toBeUndefined();
+      expect(await db.selectFrom("expenses_expense").select("id").where("id", "in", ["e_nuevoh", "e_tarde"]).execute()).toEqual([]);
+      expect(await list("sl_nuevo")).toBeUndefined();
+      expect(codesOf(report, "A-HOUSEHOLD-DELETED")).toEqual(["c_nuevo", "p_u_bea"]);
+      const saved = await savedState();
+      expect(saved.ids["core_household"]).toContain("c_nuevo");
+      expect(saved.ids["expenses_expense"]).not.toContain("e_nuevoh");
+      expect(JSON.stringify(saved.baseline)).not.toContain("c_nuevo");
+      await reimportAgain(report);
+    });
+
+    it("RF-GAS-59 · RF-LIS-33 (versiones de killbill): importa con cada versión admitida, con cantidades decimales, y se niega con una desconocida o a medias", async () => {
+      expect(MIGRATIONS.map((migration) => migration.name)).toEqual(KNOWN_KILLBILL_MIGRATIONS.slice(1));
+      // killbill exige quitar las etiquetas personales repetidas antes de `scope_check_constraints`.
+      await changeKillbill((current) => edit("Tag", { tg_viaje2: null })({ ...current, ExpenseTag: (current["ExpenseTag"] ?? []).filter((row) => row["tagId"] !== "tg_viaje2") }));
+      await reimport();
+      const admin = await mysql.createConnection({ uri: MYSQL_URL as string, multipleStatements: true, allowPublicKeyRetrieval: true });
+      const record = (name: string, finished: boolean) => admin.query("INSERT INTO _prisma_migrations SET ?", [{ id: randomUUID(), checksum: "0".repeat(64), migration_name: name, finished_at: finished ? "2026-12-01 10:00:00.000" : null, applied_steps_count: 1 }]);
+      try {
+        await admin.query(`USE \`${dbName}\``);
+        for (const { name, sql } of MIGRATIONS) {
+          await admin.query(sql);
+          await record(name, true);
+          const report = await reimport();
+          expect(report.source?.lastMigration).toBe(name);
+          expect(Object.values(report.load?.tables ?? {}).filter((load) => load.created + load.updated > 0), name).toEqual([]);
+        }
+        await admin.query("UPDATE ShoppingListItem SET quantity = CASE id WHEN 'it_8' THEN 1.5 ELSE 0.333333 END WHERE id IN ('it_8', 'it_9')");
+        await admin.query("INSERT INTO AccessToken SET ?", [{ id: "at_1", userId: "u_ana", name: "Mi clave", tokenHash: "f".repeat(64), tokenPrefix: "kb_prueba" }]);
+        const decimal = await reimport();
+        expect((await item("it_8"))?.quantity).toBe("1.500");
+        expect((await item("it_9"))?.quantity).toBe("0.333");
+        expect(JSON.stringify(decimal)).not.toContain("kb_prueba");
+        await reimportAgain(decimal);
+
+        for (const [name, finished] of [["20261010000000_desconocida", true], ["20270101000000_a_medias", false]] as const) {
+          await record(name, finished);
+          const refused = await cli(["--source-file", sourceFile, "--skip-uploads", "--dry-run", "--report-dir", reportDir]);
+          expect(refused.code, name).toBe(EXIT.CONFIG);
+          expect(refused.output).toContain(name);
+          await admin.query("DELETE FROM _prisma_migrations WHERE migration_name = ?", [name]);
+        }
+      } finally {
+        await admin.end();
+      }
+    }, 60_000);
   });
 
   it("--finalize sella la migración y después la herramienta se niega a ejecutarse (código 3)", async () => {

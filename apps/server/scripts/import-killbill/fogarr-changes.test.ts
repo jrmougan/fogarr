@@ -1,6 +1,6 @@
 // Fusión campo a campo de lo cambiado en fogarr (docs/spec/07-migracion-desde-killbill.md, 8.3), sin bases de datos.
 import { describe, expect, it } from "vitest";
-import { deletedInFogarr, keepOwners, mergeRow, type Merged } from "./fogarr-changes";
+import { deletedInFogarr, keepOwners, mergeRow, settleTagNames, type Merged } from "./fogarr-changes";
 import type { Row } from "./plan";
 import type { ImportState } from "./types";
 
@@ -140,5 +140,47 @@ describe("keepOwners", () => {
     const expelled = run([gone, back], [gone, member({ id: "m2", status: "REMOVED", leftAt: LATER })], [gone, member({ id: "m2" })]);
     expect(expelled.held).toEqual([]);
     expect(expelled.merged.get("m2")?.row).toMatchObject({ status: "REMOVED" });
+  });
+});
+
+describe("keepOwners sin el propietario de killbill, que borró su cuenta en fogarr", () => {
+  const former = member({ id: "m0", userId: null, role: "OWNER", status: "LEFT", leftAt: LEFT_AT, joinedAt: OLD });
+  const rows = [former, member({ id: "m1", userId: null, joinedAt: OLD }), member({ id: "m2", userId: "u2", role: "LIMITED", joinedAt: OLD }), member({ id: "m3", userId: "u3", role: "ADMIN", joinedAt: LATER }), member({ id: "m4", userId: "u4", joinedAt: LEFT_AT })];
+  const mergedOf = () => new Map(rows.map((row) => [row.id, mergeRow("core_member", row, undefined, null)]));
+
+  it("RF-NUC-17 · RF-NUC-35: en un hogar nuevo lo es quien lleve más tiempo, con cuenta y sin acceso limitado", () => {
+    const merged = mergedOf();
+    expect(keepOwners(merged, [], rows, new Set())).toEqual(["m3"]);
+    expect(merged.get("m3")?.row["role"]).toBe("OWNER");
+    // Una cuenta desactivada o de invitado, solo si no hay nadie más.
+    expect(keepOwners(mergedOf(), [], rows, new Set(), new Set(["u3"]))).toEqual(["m4"]);
+  });
+
+  it("RF-NUC-17 · RF-NUC-35: si en fogarr ya manda alguien, nadie asciende", () => {
+    const merged = mergedOf();
+    expect(keepOwners(merged, [member({ id: "solo_fogarr", role: "OWNER" })], rows, new Set())).toEqual([]);
+    expect(merged.get("m3")?.row["role"]).toBe("ADMIN");
+  });
+});
+
+describe("settleTagNames", () => {
+  const tag = (id: string, name: string, householdId = "h1"): Row => ({ id, householdId, name, nameNormalized: name.toLowerCase(), color: null, updatedAt: OLD });
+  const mergedOf = (...rows: Row[]) => new Map(rows.map((row): [string, Merged] => [row.id, { row: { ...row }, kept: [], baseline: {} }]));
+
+  it("RF-GAS-59 CA2 (etiquetas): una nueva que se llama como otra de fogarr no se crea y la sustituye esa; en otro hogar, sí", () => {
+    const merged = mergedOf(tag("t2", "Viaje"), tag("t3", "Viaje", "h2"));
+    expect([...settleTagNames(merged, [tag("mia", "viaje")])]).toEqual([["t2", "mia"]]);
+    expect([...merged.keys()]).toEqual(["t3"]);
+  });
+
+  it("RF-GAS-59 CA2 (etiquetas): la que ya está conserva su nombre si el que le toca lo tiene otra, y lo recuerda como de fogarr", () => {
+    const merged = mergedOf(tag("t1", "Cenas"));
+    expect(settleTagNames(merged, [tag("t1", "Café"), tag("mia", "Cenas")]).size).toBe(0);
+    expect(merged.get("t1")?.row).toMatchObject({ name: "Café", nameNormalized: "café" });
+    expect(merged.get("t1")?.kept).toMatchObject([{ table: "expenses_tag", id: "t1", field: "name" }]);
+    // Con el nombre libre, llega el de killbill.
+    const free = mergedOf(tag("t1", "Cenas"));
+    settleTagNames(free, [tag("t1", "Café")]);
+    expect(free.get("t1")?.row["name"]).toBe("Cenas");
   });
 });

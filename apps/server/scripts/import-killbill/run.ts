@@ -3,6 +3,7 @@
 import { AnomalyLog, hasBlockers } from "./anomalies";
 import { analyzeReceipts, type FileAnalysis } from "./files";
 import type { ImportOptions } from "./options";
+import { exclusionsOf } from "./exclusions";
 import { buildPlan, LOAD_ORDER, type ImportPlan, type PlanInfo, type SourceCount } from "./plan";
 import { runPreflight } from "./preflight";
 import type { KeptField } from "./fogarr-changes";
@@ -68,8 +69,10 @@ export function staleRows(previous: Record<string, string[]> | undefined, plan: 
   if (!previous) return null;
   const log = new AnomalyLog();
   for (const table of LOAD_ORDER) {
+    // Los vínculos se sustituyen enteros con su gasto: el que falta ya no está tampoco en fogarr.
+    if (table === "expenses_expense_tag") continue;
     const now = new Set(plan.tables[table].map((row) => row.id));
-    for (const id of previous[table] ?? []) if (!now.has(id)) log.add("A-STALE", `${table}:${id}`, { table, id });
+    for (const id of previous[table] ?? []) if (!now.has(id) && !plan.skipped[table]?.has(id)) log.add("A-STALE", `${table}:${id}`, { table, id });
   }
   return log.list()[0] ?? null;
 }
@@ -85,6 +88,9 @@ function manualActions(plan: ImportPlan, anomalies: readonly Anomaly[], keptPass
   if (ids("A-OWNER-KEPT").length > 0) actions.push(`Decidir quién es propietario: lo son estos miembros porque su hogar se quedaba sin ninguno al juntar lo de fogarr y lo de killbill: ${ids("A-OWNER-KEPT").join(", ")}.`);
   if (ids("A-KEPT-UNSURE").length > 0) actions.push(`Revisar a mano los datos conservados sin saber si se cambiaron en fogarr: ${ids("A-KEPT-UNSURE").join(", ")}.`);
   if (ids("A-CATEGORY-RETURNED").length > 0) actions.push(`Categorías borradas en fogarr que han vuelto porque las usan gastos de killbill: ${ids("A-CATEGORY-RETURNED").join(", ")}.`);
+  if (ids("A-HOUSEHOLD-REMOVAL").length > 0) actions.push(`Hogares cerrados en fogarr a la espera de borrarse, que no se han importado: ${ids("A-HOUSEHOLD-REMOVAL").join(", ")}. Si alguno se recupera, hay que volver a lanzar la importación.`);
+  const movedSeries = (anomalies.find((item) => item.code === "A-EXPENSE-MOVED")?.details ?? []).flatMap((item) => (item["series"] ? [String(item["series"])] : []));
+  if (movedSeries.length > 0) actions.push(`Series de killbill cuyo gasto se pasó en fogarr a un hogar compartido: ${[...new Set(movedSeries)].join(", ")}. killbill sigue creando sus gastos en el hogar personal: termínalas allí para no tenerlos en los dos sitios.`);
   // Quien ya se puso una contraseña en fogarr no necesita el enlace.
   const withoutPassword = ids("A-NO-PASSWORD").filter((id) => !keptPasswords.includes(id));
   if (withoutPassword.length > 0) actions.push(`Generar enlaces de restablecimiento (fogarr user reset-password) para: ${withoutPassword.join(", ")}.`);
@@ -115,6 +121,7 @@ const KEPT_CODE: Readonly<Record<KeptField["table"], string>> = {
   core_member: "A-PROFILE-KEPT",
   core_household: "A-HOUSEHOLD-KEPT",
   expenses_category: "A-CATEGORY-KEPT",
+  expenses_tag: "A-TAG-KEPT",
   lists_list: "A-LIST-KEPT",
   lists_item: "A-LIST-KEPT",
 };
@@ -131,6 +138,8 @@ function addKeptFields(anomalies: Anomaly[], load: LoadResult): void {
   for (const { table, id, listId } of load.deletedInFogarr) log.addAll("A-DELETED-KEPT", listId ?? id, { id, table });
   anomalies.push(...log.list());
   addToAnomaly(anomalies, "A-CATEGORY-RETURNED", load.returnedCategories);
+  addToAnomaly(anomalies, "A-TAG-DROPPED", load.untaggedExpenses);
+  addToAnomaly(anomalies, "A-TAG-MERGED", load.replacedTags);
 }
 
 export async function runImport(options: ImportOptions, deps: RunDeps): Promise<ImportReport> {
@@ -180,13 +189,14 @@ export async function runImport(options: ImportOptions, deps: RunDeps): Promise<
   const source = snapshot.fingerprint;
 
   // Fase 1: control previo. Con bloqueantes no se escribe nada.
-  let preflight = runPreflight(snapshot, facts, { acceptSourceDrift: options.acceptSourceDrift });
+  const exclude = exclusionsOf(snapshot, facts);
+  let preflight = runPreflight(snapshot, facts, { acceptSourceDrift: options.acceptSourceDrift, deletedUsers: exclude.users });
   // En un ensayo por subconjunto el administrador de la instancia puede quedar fuera.
   if (options.onlyHouseholds) preflight = preflight.filter((item) => item.code !== "B-NO-ADMIN");
   if (hasBlockers(preflight)) return finish(EXIT.BLOCKERS, { source, anomalies: preflight });
 
   // Fase 2: plan en memoria.
-  const plan = buildPlan(snapshot, facts, { timezone: options.timezone, now: startedAt, onlyHouseholds: options.onlyHouseholds, modulesFor: deps.modulesFor });
+  const plan = buildPlan(snapshot, facts, { timezone: options.timezone, now: startedAt, onlyHouseholds: options.onlyHouseholds, modulesFor: deps.modulesFor, exclude });
   const files = options.skipUploads ? analyzeReceipts(plan.info.receipts, null) : analyzeReceipts(plan.info.receipts, options.uploads);
   const anomalies: Anomaly[] = [...preflight, ...plan.anomalies, ...files.anomalies];
   if (facts.devicesPaired) anomalies.push({ code: "A-DEVICES-PAIRED", severity: "warning", count: plan.households.size, ids: [...plan.households.keys()] });
@@ -213,8 +223,6 @@ export async function runImport(options: ImportOptions, deps: RunDeps): Promise<
     if (home !== undefined && home !== row["householdId"]) clashes.add("B-LIST-MOVED", row.id, { fogarr: home, killbill: String(row["householdId"]) });
   }
   anomalies.push(...clashes.list());
-  // Escribir en un hogar cerrado sería trabajo perdido, y abrirlo no le toca al importador (RF-NUC-28).
-  addToAnomaly(anomalies, "B-HOUSEHOLD-REMOVAL", facts.closingHouseholds.filter((id) => plan.households.has(id)));
   const stale = staleRows(facts.previousState?.ids, plan);
   if (stale) anomalies.push(stale);
   // Fase 6, antes de escribir nada: espacio libre para los adjuntos (apartado 6, «Volumen»).
@@ -239,7 +247,7 @@ export async function runImport(options: ImportOptions, deps: RunDeps): Promise<
         source,
         counts: Object.fromEntries(LOAD_ORDER.map((table) => [table, plan.tables[table].length])),
         ids,
-      });
+      }, plan);
     }
     return { commit, value: { load, verification, committed: commit } };
   });

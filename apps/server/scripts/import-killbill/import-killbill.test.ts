@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { hasBlockers } from "./anomalies";
+import { exclusionsOf } from "./exclusions";
 import { killbillEqualShares, ledgerDrift, sourceFormulaBalances } from "./balances";
 import { analyzeReceipts, receiptAttachmentId, receiptFileName, sniffImage } from "./files";
 import { baseDataset, expense, LAST_MIGRATION, RECEIPT_BROKEN, RECEIPT_JPEG, RECEIPT_PNG, ledgerBalanceRows, line, membership, type RawDataset, type RawRow, split, TEST_NOW, testDataset, user, withKillbillLedger } from "./fixtures/dataset";
@@ -22,7 +23,7 @@ import { runPreflight } from "./preflight";
 import { receiptJobs, reportedReceiptExpenses, type ReceiptCopyResult, type ReceiptTarget } from "./receipts";
 import { consoleSummary, redact, renderReportMarkdown } from "./report";
 import { runImport, staleRows } from "./run";
-import { toSnapshot, UnknownSourceVersionError } from "./source";
+import { KNOWN_KILLBILL_MIGRATIONS, knownVersion, toSnapshot, UnknownSourceVersionError } from "./source";
 import type { ImportTarget, VerificationResult } from "./target";
 import { EXIT, type ImportSource, type SourceSnapshot, type TargetFacts } from "./types";
 import { decimalToScale3, parseCents, parseInstant } from "./values";
@@ -41,7 +42,9 @@ function facts(overrides: Partial<TargetFacts> = {}): TargetFacts {
     existingEmails: new Map(),
     existingMembers: new Map(),
     existingLists: new Map(),
+    existingUsers: new Set(),
     existingHouseholds: new Set(),
+    movedExpenses: new Set(),
     existingCategories: new Map(),
     devicesPaired: false,
     closingHouseholds: [],
@@ -71,6 +74,137 @@ function edit(table: string, change: (rows: RawRow[]) => RawRow[], data: RawData
 }
 
 // ---------------------------------------------------------------------------------------
+
+/** Estado de una importación anterior completa del dataset. */
+function imported(data: RawDataset = testDataset()): TargetFacts["previousState"] {
+  return { toolVersion: 1, importedAt: "", source: { lastMigration: LAST_MIGRATION, counts: {}, maxUpdatedAt: {} }, counts: {}, ids: Object.fromEntries(Object.entries(plan(data).tables).map(([table, rows]) => [table, rows.map((row) => row.id)])) };
+}
+/** Lo que hay en fogarr tras importarlo y borrar `gone` (cuentas y hogares). */
+function without(gone: readonly string[], extra: Partial<TargetFacts> = {}): TargetFacts {
+  const previousState = imported();
+  const left = (table: string) => new Set((previousState?.ids[table] ?? []).filter((id) => !gone.includes(id)));
+  return facts({ previousState, existingUsers: left("core_user"), existingHouseholds: left("core_household"), ...extra });
+}
+function replan(data: RawDataset, target: TargetFacts, onlyHouseholds: string[] | null = null): ImportPlan {
+  const snapshot = snapshotOf(data);
+  return buildPlan(snapshot, target, { timezone: "Europe/Madrid", now: TEST_NOW, onlyHouseholds, modulesFor: MODULES, exclude: exclusionsOf(snapshot, target) });
+}
+const ofHousehold = (p: ImportPlan, id: string) => Object.entries(p.tables).flatMap(([table, rows]) => rows.filter((row) => row["householdId"] === id || row.id === id).map((row) => `${table}:${row.id}`));
+
+describe("lo borrado, cerrado o trasladado en fogarr (8.3)", () => {
+  it("RF-GAS-59 CA2: sin nada borrado, el plan es el de siempre", () => {
+    expect(replan(testDataset(), without([])).tables).toEqual(plan().tables);
+  });
+
+  it("RF-GAS-59 CA2 · RF-NUC-17: quien borró su cuenta no vuelve ni recupera sus fichas; sus gastos compartidos siguen y cada parte cuadra", () => {
+    const data = edit("Expense", (rows) => [...rows, expense("e_mas", 900, "u_carl", "c_pisokb", "2026-12-05 12:00:00", { splitStrategy: null })]);
+    const p = replan(data, without(["u_carl", "p_u_carl"]));
+    expect(p.tables.core_user.map((row) => row.id)).not.toContain("u_carl");
+    expect(p.tables.core_account.filter((row) => row["userId"] === "u_carl")).toEqual([]);
+    expect(ofHousehold(p, "p_u_carl")).toEqual([]);
+    expect(p.formerMembers).toEqual(new Set(["mp_carl", "mv_carl"]));
+    expect(rowOf(p, "core_member", "mp_carl")).toMatchObject({ userId: null, displayName: "Antiguo miembro", avatar: null, status: "LEFT" });
+    // Nadie asciende aquí por su ausencia (lo decide `keepOwners`), y el reparto sin partes es el de killbill, con él.
+    expect(rowOf(p, "core_member", "mp_ana")["role"]).toBe("ADMIN");
+    const parts = (q: ImportPlan) => q.tables.expenses_split.filter((row) => row["expenseId"] === "e_mas").map((row) => [row["memberId"], row["amountCents"]]);
+    expect(parts(p)).toEqual(parts(plan(data)));
+    expect(parts(p).length).toBeGreaterThan(1);
+    expect(p.tables.core_household.filter((row) => row["createdByUserId"] === "u_carl")).toEqual([]);
+    expect(anomaly(p, "A-ACCOUNT-DELETED")?.ids).toEqual(["u_carl"]);
+    expect(anomaly(p, "A-HOUSEHOLD-DELETED")?.ids).toEqual(["p_u_carl"]);
+    // Nada suyo queda apuntado, salvo el id; y no sale como desaparecido de killbill.
+    expect(p.forget["core_account"]).toEqual(new Set(["cred_u_carl"]));
+    expect(p.forget["core_user"]).toBeUndefined();
+    expect(staleRows(imported()?.ids, p)?.ids.filter((id) => id.includes("carl")) ?? []).toEqual([]);
+    // Ni su nombre en ninguna fila.
+    expect(JSON.stringify(p.tables)).not.toContain('"Carlos"');
+  });
+
+  it("RF-GAS-59 CA2 · RF-NUC-17: si borró la cuenta y se registró de nuevo con el mismo correo, no bloquea la importación", () => {
+    const existingEmails = new Map([["carl@example.test", "otra"]]);
+    const target = without(["u_carl", "p_u_carl"], { existingEmails });
+    const deletedUsers = exclusionsOf(snapshotOf(), target).users;
+    expect(codes(runPreflight(snapshotOf(), target))).toContain("B-TARGET-USER");
+    expect(codes(runPreflight(snapshotOf(), target, { acceptSourceDrift: false, deletedUsers }))).not.toContain("B-TARGET-USER");
+  });
+
+  it("RF-GAS-59 CA2 · RF-NUC-28: de un hogar borrado o a la espera de borrarse no se importa nada; solo del borrado se olvida lo apuntado", () => {
+    for (const [target, code, forgets] of [
+      [without(["c_pareja"]), "A-HOUSEHOLD-DELETED", true],
+      [without([], { closingHouseholds: ["c_pareja"] }), "A-HOUSEHOLD-REMOVAL", false],
+    ] as const) {
+      const p = replan(testDataset(), target);
+      expect(ofHousehold(p, "c_pareja")).toEqual([]);
+      expect(p.tables.expenses_split.filter((row) => ["e_old", "e_catpers", "e_nocat", "e_strategy"].includes(String(row["expenseId"])))).toEqual([]);
+      expect(ofHousehold(p, "c_pisokb")).toEqual(ofHousehold(plan(), "c_pisokb"));
+      expect(anomaly(p, code)?.ids).toEqual(["c_pareja"]);
+      expect(p.forget["expenses_expense"]?.has("e_old") ?? false).toBe(forgets);
+      expect(staleRows(imported()?.ids, p)).toBeNull();
+    }
+  });
+
+  it("RF-GAS-59 CA2 · RF-NUC-17: un hogar nuevo de killbill en el que solo queda gente que borró su cuenta no se importa; con alguien más, o si ya estaba, sí", () => {
+    const only = (members: RawRow[]) => {
+      const base = baseDataset();
+      return edit("Membership", (rows) => [...rows, ...members], { ...base, Couple: [...(base["Couple"] ?? []), { ...(base["Couple"]?.[1] as RawRow), id: "c_solo", name: "Solo de Carlos", code: "codigo-8" }], Expense: [...(base["Expense"] ?? []), expense("e_solo", 100, "u_carl", "c_solo", "2026-12-05 12:00:00", { splitStrategy: null })] });
+    };
+    const carl = membership("ms_carl", "c_solo", "u_carl", "OWNER", "2026-12-01 10:00:00");
+    const alone = replan(only([carl, membership("ms_ana", "c_solo", "u_ana", "MEMBER", "2026-12-02 10:00:00", { status: "LEFT", leftAt: "2026-12-03 10:00:00.000" })]), without(["u_carl", "p_u_carl"]));
+    expect(ofHousehold(alone, "c_solo")).toEqual([]);
+    expect(anomaly(alone, "A-HOUSEHOLD-ORPHAN")?.ids).toEqual(["c_solo"]);
+    expect(ofHousehold(replan(only([carl, membership("ms_ana", "c_solo", "u_ana", "MEMBER", "2026-12-02 10:00:00")]), without(["u_carl", "p_u_carl"])), "c_solo")).toContain("expenses_expense:e_solo");
+    const there = without(["u_carl", "p_u_carl"]);
+    there.existingHouseholds.add("c_solo");
+    expect(ofHousehold(replan(only([carl]), there), "c_solo")).toContain("expenses_expense:e_solo");
+  });
+
+  it("RF-GAS-59 CA2: un hogar o una cuenta que nunca se importaron no se dan por borrados", () => {
+    const { users, deletedHouseholds } = exclusionsOf(snapshotOf(), facts());
+    expect([...users, ...deletedHouseholds]).toEqual([]);
+  });
+
+  it("RF-GAS-59 CA2 · RF-GAS-08: un gasto personal pasado a compartido en fogarr no vuelve, con sus partes, etiquetas y serie", () => {
+    const base = baseDataset();
+    const serie = { ...(base["RecurringSeries"]?.[0] as RawRow), id: "rs_pers", coupleId: null, ownerId: "u_ana", paidById: "u_ana", visibility: "PERSONAL", splitStrategy: "EQUAL", templateId: "e_pers1" };
+    const data = edit("Expense", (rows) => rows.map((row) => (row["id"] === "e_pers1" ? { ...row, seriesId: "rs_pers" } : row)), { ...base, RecurringSeries: [...(base["RecurringSeries"] ?? []), serie] });
+    const target = without([], { previousState: imported(data), movedExpenses: new Set(["p_u_ana|e_pers1"]) });
+    const p = replan(data, target);
+    expect(p.tables.expenses_expense.map((row) => row.id)).not.toContain("e_pers1");
+    expect(p.tables.expenses_expense.map((row) => row.id)).toContain("e_pers2");
+    for (const table of ["expenses_split", "expenses_expense_tag"] as const) expect(p.tables[table].filter((row) => row["expenseId"] === "e_pers1")).toEqual([]);
+    expect(p.tables.expenses_recurring_series.map((row) => row.id)).toEqual(["rs_alq"]);
+    expect(anomaly(p, "A-EXPENSE-MOVED")?.ids).toEqual(["e_pers1"]);
+    // El mismo id en otro hogar no es ese gasto.
+    expect(replan(data, without([], { movedExpenses: new Set(["c_pareja|e_pers1"]) })).tables.expenses_expense.map((row) => row.id)).toContain("e_pers1");
+  });
+});
+
+describe("versiones de killbill (8.2)", () => {
+  const rows = (names: readonly string[]) => names.map((name) => ({ name, finished: true }));
+  const old = "20260201143107_link_expenses_to_settlements";
+
+  it("RF-GAS-59 (versiones de killbill): admite cada versión conocida y ninguna otra", () => {
+    KNOWN_KILLBILL_MIGRATIONS.forEach((name, index) => expect(knownVersion(rows([old, ...KNOWN_KILLBILL_MIGRATIONS.slice(0, index + 1)]))).toBe(name));
+    const refused = (list: Array<{ name: string; finished: boolean }>) => expect(() => knownVersion(list)).toThrow(UnknownSourceVersionError);
+    refused([]);
+    refused(rows([old]));
+    refused(rows(["20260705000000_rama_propia", ...KNOWN_KILLBILL_MIGRATIONS]));
+    refused(rows([...KNOWN_KILLBILL_MIGRATIONS, "20990101000000_futura"]));
+    // Desconocida con fecha intermedia, a medias, y una intermedia que falta.
+    refused(rows([...KNOWN_KILLBILL_MIGRATIONS, "20261010000000_rama"]));
+    refused([...rows(KNOWN_KILLBILL_MIGRATIONS.slice(0, 2)), { name: KNOWN_KILLBILL_MIGRATIONS[2], finished: false }]);
+    refused(rows(KNOWN_KILLBILL_MIGRATIONS.filter((_, index) => index !== 2)));
+  });
+
+  it("RF-LIS-33 (cantidades decimales): llegan con tres decimales; la que no cabe se queda sin cantidad y con aviso", () => {
+    const quantities: Record<string, RawRow[string]> = { it_1: 1.5, it_2: "0.25", it_3: 0.0001, it_5: 100_001, it_6: "1e-7" };
+    const p = plan(edit("ShoppingListItem", (items) => items.map((row) => (String(row["id"]) in quantities ? { ...row, quantity: quantities[String(row["id"])] ?? null } : row))));
+    expect(rowOf(p, "lists_item", "it_1")["quantity"]).toBe("1.500");
+    expect(rowOf(p, "lists_item", "it_2")["quantity"]).toBe("0.250");
+    for (const id of ["it_3", "it_5", "it_6"]) expect(rowOf(p, "lists_item", id)["quantity"], id).toBeNull();
+    expect(anomaly(p, "A-ITEM-QUANTITY")?.ids).toEqual(["it_3", "it_5", "it_6", "it_12"]);
+  });
+});
 
 describe("valores (3.4)", () => {
   it("parseCents acepta enteros y rechaza fracciones de céntimo sin redondear", () => {
@@ -699,7 +833,7 @@ function fakes(snapshot: SourceSnapshot, options: { verificationOk?: boolean; se
       const result = await work({
         async load() {
           log.push("load");
-          return { keptPasswords: options.keptPasswords ?? [], keptFields: options.keptFields ?? [], keptOwners: options.keptOwners ?? [], deletedInFogarr: [], returnedCategories: [], tables: { expenses_expense: { created: 1, updated: 0, unchanged: 0, replaced: 0 } }, modulesCreated: 0, activityCreated: 0, ledger: { accountsCreated: 0, transactionsCreated: 0, transactionsReplaced: 0, transactionsUnchanged: 0, transactionsRemoved: 0 }, syncReset: 0 };
+          return { keptPasswords: options.keptPasswords ?? [], keptFields: options.keptFields ?? [], keptOwners: options.keptOwners ?? [], deletedInFogarr: [], returnedCategories: [], untaggedExpenses: [], replacedTags: [], tables: { expenses_expense: { created: 1, updated: 0, unchanged: 0, replaced: 0 } }, modulesCreated: 0, activityCreated: 0, ledger: { accountsCreated: 0, transactionsCreated: 0, transactionsReplaced: 0, transactionsUnchanged: 0, transactionsRemoved: 0 }, syncReset: 0 };
         },
         async verify() {
           log.push("verify");
@@ -890,19 +1024,16 @@ describe("runImport (8.2 y 8.3)", () => {
     expect(renderReportMarkdown(none)).not.toContain("Se conserva lo de fogarr");
   });
 
-  it("RF-NUC-28: con uno de sus hogares a la espera de borrarse en fogarr no escribe nada (B-HOUSEHOLD-REMOVAL); si espera otro, sigue", async () => {
-    const blocked = fakes(snapshotOf());
-    const real = blocked.deps.target.facts.bind(blocked.deps.target);
-    const id = [...buildPlan(snapshotOf(), facts(), { timezone: "Europe/Madrid", now: new Date(), onlyHouseholds: null, modulesFor: () => [] }).households.keys()][0] ?? "";
-    expect(id).not.toBe("");
-    blocked.deps.target.facts = async () => ({ ...(await real()), closingHouseholds: [id, "otro"] });
-    const report = await runImport(parseImportOptions(args), blocked.deps);
-    expect(report.exitCode).toBe(EXIT.BLOCKERS);
-    expect(report.anomalies.find((item) => item.code === "B-HOUSEHOLD-REMOVAL")?.ids).toEqual([id]);
-    expect(blocked.log).toEqual(["read"]);
-    const free = fakes(snapshotOf());
-    free.deps.target.facts = async () => ({ ...(await real()), closingHouseholds: ["otro"] });
-    expect((await runImport(parseImportOptions(args), free.deps)).exitCode).toBe(EXIT.OK);
+  it("RF-NUC-28: un hogar a la espera de borrarse en fogarr se deja como está y lo demás se importa; si espera otro ajeno, ni se menciona", async () => {
+    const { deps, log } = fakes(snapshotOf());
+    const real = deps.target.facts.bind(deps.target);
+    deps.target.facts = async () => ({ ...(await real()), closingHouseholds: ["c_pareja", "otro"] });
+    const report = await runImport(parseImportOptions(args), deps);
+    expect(report.exitCode).toBe(EXIT.OK);
+    expect(log).toContain("commit");
+    expect(anomaly(report, "A-HOUSEHOLD-REMOVAL")?.ids).toEqual(["c_pareja"]);
+    expect(report.sourceCounts["Couple"]?.omitted).toEqual({ "hogar a la espera de borrarse en fogarr": 1 });
+    expect(report.manualActions.join("\n")).toContain("c_pareja");
   });
 
   it("--finalize sella y después la herramienta se niega a ejecutarse (código 3)", async () => {

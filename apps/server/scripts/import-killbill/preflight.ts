@@ -26,6 +26,8 @@ export function normalizeEmail(email: string): string {
 
 export interface PreflightOptions {
   acceptSourceDrift: boolean;
+  /** Cuentas borradas en fogarr: su correo puede ser ya el de una cuenta nueva, y no se importan. */
+  deletedUsers?: ReadonlySet<string>;
 }
 
 export function runPreflight(snapshot: SourceSnapshot, facts: TargetFacts, options: PreflightOptions = { acceptSourceDrift: false }): Anomaly[] {
@@ -79,7 +81,7 @@ export function runPreflight(snapshot: SourceSnapshot, facts: TargetFacts, optio
       byEmail.set(email, user.id);
     }
     const existing = facts.existingEmails.get(email);
-    if (existing !== undefined && existing !== user.id) log.add("B-TARGET-USER", user.id);
+    if (existing !== undefined && existing !== user.id && !options.deletedUsers?.has(user.id)) log.add("B-TARGET-USER", user.id);
   }
   if (!snapshot.users.some((user) => user.isAdmin && !user.isGuest)) log.add("B-NO-ADMIN", "instancia");
 
