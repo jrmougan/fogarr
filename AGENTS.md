@@ -362,8 +362,9 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `mcp.<herramienta>` y añade `…Formatted` a cada `…Cents`. Las altas exigen `idempotencyKey`.
   Existen 12 del núcleo (`core_search`; 3 de recordatorios: `core/mcp/reminder-tools.ts`; 3 de imputar gastos, `core/mcp/cost-tools.ts`; `core_find_contact`, de `@/core/contacts`; y `core_list_calendar`, `core/mcp/calendar-tools.ts`), 16 de Gastos, 9 de Listas, 12 de Mantenimiento, 15 de Vehículos y 11 de Mascotas; las de los demás módulos nacen con ellos.
   `bootstrap().mcpToolNames` las enumera y cada `mcp*.int.test.ts` falla si queda alguna sin
-  ejecutar. Faltan: recursos y
-  plantillas (RF-NUC-146) y OAuth (RF-NUC-150). Importes en céntimos, no en euros; sus
+  ejecutar. Recursos y plantillas (RF-NUC-146): `providers.mcpResources` y `mcpPrompts`, con la misma cadena que las
+  herramientas y sin escribir nada; `mcp-prompts.int.test.ts` falla si queda alguno sin ejecutar, y una plantilla solo
+  puede nombrar herramientas que existan. Falta OAuth (RF-NUC-150). Importes en céntimos, no en euros; sus
   decisiones están confirmadas en la propuesta.
 - **Idempotencia** (`apps/server/src/core/http/idempotency.ts`, API revisión 10;
   `docs/cambios/2026-12-09-idempotencia-y-sincronizacion.md`): la cadena de guardas atiende
@@ -862,10 +863,17 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   widget y el widget del núcleo «Actividad reciente», y el tema (sistema, claro u oscuro;
   `fogarr_theme` en el navegador, aplicado por `public/theme.js`). Faltan: las entradas
   `secondary` de las pantallas que aún no existen (se pintan solas cuando su ruta se añade a
-  `SECONDARY_ROUTES`; hoy solo las de Gastos: saldos, presupuestos, recurrentes, categorías y ajustes; el historial de pagos se abre desde las pestañas de Gastos), personalizar el panel (v1) y guardar el tema en la cuenta. Los
+  `SECONDARY_ROUTES`; hoy solo las de Gastos: saldos, presupuestos, recurrentes, categorías y ajustes; el historial de pagos se abre desde las pestañas de Gastos) y guardar el tema en la cuenta. Los
   widgets de los módulos siguen siendo marcadores, salvo «Saldo», «Pagos por confirmar», «Últimos gastos» y «Listas». El acceso por módulo (RF-NUC-36) es v1:
   hoy un módulo solo se oculta a un miembro por los permisos de su rol. La web **no** es
   instalable: se retiró `manifest.webmanifest` (RF-NUC-06).
+- **Panel a gusto y acciones rápidas** (RF-NUC-59, 65 y 66, API revisión 54;
+  `docs/cambios/2026-12-24-panel-acciones-rapidas-y-mcp.md`): las reglas son puras (`packages/core/src/kernel/personalization.ts`) y valen
+  para los dos clientes. Lo guardado (`core_member.preferences`, claves `dashboard` y `bar`, siempre FUSIONANDO: ahí vive
+  también `firstSteps`) puede nombrar widgets o módulos que hoy no se ven: no se enseñan ni se pierden (`mergeArrangement`), y
+  lo que no nombra es nuevo y aparece. Una acción del botón «+» se declara en `descriptor.quickActions` y su destino web en
+  `QUICK_ACTION_ROUTES`; sin destino no se pinta. Los ajustes de un módulo viven en SU página (`descriptor.settings.href`); el
+  núcleo no tiene otra. Falta la aplicación (los *hooks* existen). Decisiones por confirmar en la propuesta.
 - **Aplicación** (`apps/mobile`; `docs/cambios/2026-12-10-app-conexion-y-emparejamiento.md`):
   existen la dirección del servidor (HTTPS; `http://` solo local y con aviso), la
   comprobación de versiones con `meta` (`MIN_SERVER_REVISION` = 7) y la pantalla bloqueante,

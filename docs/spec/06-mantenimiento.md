@@ -160,7 +160,7 @@ Encaje en la hoja de ruta (`05-clientes-y-api.md`, apartado 8.1): Mantenimiento 
 | RF-MAN-24 | **Sugerencias al dar de alta un elemento.** Tras crear un elemento con categoría, se proponen las plantillas aplicables | MVP | (a) Al crear una caldera se ofrecen «Revisión de caldera» y «Purgar radiadores» como casillas, ninguna marcada por defecto. (b) Aceptar crea las tareas enlazadas al elemento pidiendo solo la primera fecha |
 | RF-MAN-25 | **Plantillas del hogar.** Crear, editar y borrar plantillas propias; guardar una tarea existente como plantilla | v1 | (a) Las plantillas del hogar solo son visibles en ese hogar. (b) Las de sistema no se pueden editar ni borrar (403), sí duplicar como propias |
 | RF-MAN-26 | **Vistas de tareas.** Vencidas, esta semana, este mes, más adelante; filtros por vivienda, miembro asignado, elemento y estancia | MVP | (a) «Vencida» = fecha prevista anterior a hoy en la zona del hogar. (b) El filtro «Mías» muestra las asignadas al miembro actual y las que no tienen asignado; una tarea por turnos tiene como asignado a quien le toca (RF-MAN-30). (c) Orden por fecha prevista ascendente |
-| RF-MAN-27 | **Prioridad y duración estimada** | v1 | (a) Prioridad `LOW`, `NORMAL`, `HIGH`; las `HIGH` vencidas se destacan en el panel. (b) La duración estimada se muestra en la lista |
+| RF-MAN-27 | **Prioridad y duración estimada** | v1 | (a) Prioridad `LOW`, `NORMAL`, `HIGH`; las `HIGH` vencidas se destacan en el panel: salen las primeras y con un texto propio, aunque haya otras vencidas antes. (b) La duración estimada se muestra en la lista, en horas y minutos |
 | RF-MAN-28 | **Disparadores por uso** (cada N lavados, cada N horas de funcionamiento) | futuro | Se traduciría a fecha estimada y se llamaría a `reminders.upsert` con la misma clave, como prevé el núcleo |
 
 ### 3.5 Asignación a miembros
@@ -993,7 +993,7 @@ export const maintenanceDescriptor: ModuleDescriptor = {
     { id: "maintenance.pending",    order: 50, size: "wide",  permission: "maintenance.task.read" },
     { id: "maintenance.openIssues", order: 51, size: "small", permission: "maintenance.issue.read" },
   ],
-  settings: { schema: maintenanceSettingsSchema, defaults: MAINTENANCE_DEFAULT_SETTINGS },
+  settings: { schema: maintenanceSettingsSchema, defaults: MAINTENANCE_DEFAULT_SETTINGS, href: "/maintenance/settings", permission: "maintenance.property.update" },
   offline: { level: "queue" },
 };
 ```
