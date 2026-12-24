@@ -61,7 +61,8 @@ async function inChunks<T>(ids: readonly string[], query: (part: string[]) => Pr
   return result;
 }
 
-export async function verifyChecksums(db: Kysely<DB>, snapshot: SourceSnapshot, plan: ImportPlan, lists: { deleted: ReadonlySet<string>; ownCheck: ReadonlySet<string> }): Promise<ChecksumRow[]> {
+/** `ownSeries`: series cuyo importe y reparto son de fogarr (8.3); no cuentan en la suma. */
+export async function verifyChecksums(db: Kysely<DB>, snapshot: SourceSnapshot, plan: ImportPlan, lists: { deleted: ReadonlySet<string>; ownCheck: ReadonlySet<string> }, ownSeries: ReadonlySet<string> = new Set()): Promise<ChecksumRow[]> {
   const rows: ChecksumRow[] = [];
   const planned = (table: keyof ImportPlan["tables"]) => new Map(plan.tables[table].map((row) => [row.id, row]));
 
@@ -162,13 +163,13 @@ export async function verifyChecksums(db: Kysely<DB>, snapshot: SourceSnapshot, 
   const expenseAmount = new Map(snapshot.expenses.map((expense) => [expense.id, expense.amount]));
   for (const series of snapshot.series) {
     const row = plannedSeries.get(series.id);
-    if (!row) continue;
+    if (!row || ownSeries.has(series.id)) continue;
     // El importe de una serie con plantilla (del mismo hogar) es el del gasto plantilla.
     const template = series.templateId !== null && plannedExpenses.get(series.templateId)?.["householdId"] === row["householdId"] ? expenseAmount.get(series.templateId) : undefined;
     addTo(sourceSeries, String(row["householdId"]), template ?? series.amount);
   }
   const targetSeries: Groups = new Map();
-  for (const series of await inChunks([...plannedSeries.keys()], (part) => db.selectFrom("expenses_recurring_series").select(["householdId", "amountCents"]).where("id", "in", part).execute())) addTo(targetSeries, series.householdId, series.amountCents);
+  for (const series of await inChunks([...plannedSeries.keys()].filter((id) => !ownSeries.has(id)), (part) => db.selectFrom("expenses_recurring_series").select(["householdId", "amountCents"]).where("id", "in", part).execute())) addTo(targetSeries, series.householdId, series.amountCents);
   rows.push(compare("Series por hogar", sourceSeries, targetSeries));
   const sourceRecurringSplits: Groups = new Map();
   for (const split of plan.tables.expenses_recurring_split) addTo(sourceRecurringSplits, String(split["householdId"]), 0);

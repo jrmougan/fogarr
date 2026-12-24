@@ -45,6 +45,7 @@ function facts(overrides: Partial<TargetFacts> = {}): TargetFacts {
     existingUsers: new Set(),
     existingHouseholds: new Set(),
     movedExpenses: new Set(),
+    occurrences: [],
     existingCategories: new Map(),
     devicesPaired: false,
     closingHouseholds: [],
@@ -833,7 +834,7 @@ function fakes(snapshot: SourceSnapshot, options: { verificationOk?: boolean; se
       const result = await work({
         async load() {
           log.push("load");
-          return { keptPasswords: options.keptPasswords ?? [], keptFields: options.keptFields ?? [], keptOwners: options.keptOwners ?? [], deletedInFogarr: [], returnedCategories: [], untaggedExpenses: [], replacedTags: [], tables: { expenses_expense: { created: 1, updated: 0, unchanged: 0, replaced: 0 } }, modulesCreated: 0, activityCreated: 0, ledger: { accountsCreated: 0, transactionsCreated: 0, transactionsReplaced: 0, transactionsUnchanged: 0, transactionsRemoved: 0 }, syncReset: 0 };
+          return { keptPasswords: options.keptPasswords ?? [], keptFields: options.keptFields ?? [], keptOwners: options.keptOwners ?? [], deletedInFogarr: [], returnedCategories: [], untaggedExpenses: [], replacedTags: [], replacedOccurrences: [], tables: { expenses_expense: { created: 1, updated: 0, unchanged: 0, replaced: 0 } }, modulesCreated: 0, activityCreated: 0, ledger: { accountsCreated: 0, transactionsCreated: 0, transactionsReplaced: 0, transactionsUnchanged: 0, transactionsRemoved: 0 }, syncReset: 0 };
         },
         async verify() {
           log.push("verify");

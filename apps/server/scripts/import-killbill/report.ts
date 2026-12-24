@@ -165,9 +165,15 @@ const FIELD_LABEL: Readonly<Record<string, string>> = {
   assignedToMemberId: "asignación",
   url: "enlace",
   estimatedPriceCents: "precio estimado",
+  notes: "notas",
+  category: "categoría",
+  paidBy: "quién paga",
+  tags: "etiquetas",
+  split: "importe y reparto",
+  schedule: "cada cuánto y fechas",
 };
 
-const SUBJECT = { core_user: "Perfil de", core_member: "Perfil de", core_household: "Hogar", expenses_category: "Categoría", expenses_tag: "Etiqueta", lists_list: "Lista", lists_item: "Lista" } as const;
+const SUBJECT = { core_user: "Perfil de", core_member: "Perfil de", core_household: "Hogar", expenses_category: "Categoría", expenses_tag: "Etiqueta", expenses_recurring_series: "Serie", lists_list: "Lista", lists_item: "Lista" } as const;
 
 /** Avisos del plan sobre lo que no se importa. `%` es el identificador. */
 const EXCLUDED = [
@@ -180,9 +186,9 @@ const EXCLUDED = [
 
 /** Lo que se queda como está en fogarr (8.3): por ids, sin nombres. Los artículos, contados por lista. */
 function keptFieldLines(report: ImportReport): string[] {
-  const { keptFields = [], keptOwners = [], deletedInFogarr = [], returnedCategories = [], untaggedExpenses = [], replacedTags = [] } = report.load ?? {};
+  const { keptFields = [], keptOwners = [], deletedInFogarr = [], returnedCategories = [], untaggedExpenses = [], replacedTags = [], replacedOccurrences = [] } = report.load ?? {};
   const excluded = EXCLUDED.flatMap(([code, text]) => (report.anomalies.find((item) => item.code === code)?.ids ?? []).map((id) => `- ${text.replace("%", id)}`));
-  if (excluded.length + keptFields.length + keptOwners.length + deletedInFogarr.length + returnedCategories.length + untaggedExpenses.length + replacedTags.length === 0) return [];
+  if (excluded.length + keptFields.length + keptOwners.length + deletedInFogarr.length + returnedCategories.length + untaggedExpenses.length + replacedTags.length + replacedOccurrences.length === 0) return [];
   const unsure = (known: boolean) => (known ? "" : " (no se puede saber si se cambió en fogarr)");
   const lines = ["", "### Se conserva lo de fogarr", "", ...excluded];
   const groups = new Map<string, string[]>();
@@ -207,6 +213,7 @@ function keptFieldLines(report: ImportReport): string[] {
   for (const id of keptOwners) lines.push(`- Miembro ${id}: es propietario porque su hogar se quedaba sin ninguno`);
   for (const id of returnedCategories) lines.push(`- Categoría ${id}: borrada en fogarr, vuelve porque la usa algo importado`);
   if (untaggedExpenses.length > 0) lines.push(`- ${untaggedExpenses.length} gastos llegan sin una etiqueta que se borró en fogarr: ${untaggedExpenses.join(", ")}`);
+  if (replacedOccurrences.length > 0) lines.push(`- ${replacedOccurrences.length} gastos recurrentes que habían creado los dos: queda uno, el de killbill: ${replacedOccurrences.join(", ")}`);
   for (const id of replacedTags) lines.push(`- Etiqueta ${id}: no se crea porque en fogarr ya hay otra con ese nombre; sus gastos llevan esa`);
   return lines;
 }

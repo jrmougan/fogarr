@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import type { Row } from "./plan";
 import type { FieldBaseline, ImportState } from "./types";
 
-export const PROTECTED_TABLES = ["core_user", "core_household", "core_member", "expenses_category", "expenses_tag", "lists_list", "lists_item"] as const;
+export const PROTECTED_TABLES = ["core_user", "core_household", "core_member", "expenses_category", "expenses_tag", "expenses_recurring_series", "lists_list", "lists_item"] as const;
 export type ProtectedTable = (typeof PROTECTED_TABLES)[number];
 export const isProtected = (table: string): table is ProtectedTable => (PROTECTED_TABLES as readonly string[]).includes(table);
 
@@ -17,6 +17,18 @@ const FIELDS: Readonly<Record<ProtectedTable, Readonly<Record<string, readonly s
   core_member: { displayName: ["displayName"], avatar: ["avatar"], role: ["role"], status: ["status", "leftAt"] },
   expenses_category: { name: ["name"], emoji: ["emoji"], icon: ["icon"], hex: ["hex"], sortOrder: ["sortOrder"] },
   expenses_tag: { name: ["name", "nameNormalized"], color: ["color"] },
+  // `parts`: las filas de `expenses_recurring_split`, que van con el importe (`seriesParts`). Sin la próxima fecha, que
+  // también mueve el trabajo que crea los gastos.
+  expenses_recurring_series: {
+    description: ["description"],
+    notes: ["notes"],
+    category: ["categoryId"],
+    paidBy: ["paidByMemberId"],
+    tags: ["tagIds"],
+    split: ["amountCents", "splitStrategy", "allParticipants", "parts"],
+    schedule: ["unit", "every", "startDate", "firstDate", "endDate"],
+    status: ["status"],
+  },
   lists_list: { name: ["name"], description: ["description"], sortOrder: ["sortOrder"] },
   lists_item: { name: ["name"], quantity: ["quantity", "unit"], note: ["note"], aisleKey: ["aisleKey"], check: ["isChecked", "checkedByMemberId", "checkedAt"], sortOrder: ["sortOrder"] },
 };
@@ -32,12 +44,16 @@ const FOGARR_ONLY: Readonly<Record<ProtectedTable, readonly string[]>> = {
   core_member: ["color", "preferences"],
   expenses_category: ["archivedAt"],
   expenses_tag: [],
+  expenses_recurring_series: [],
   lists_list: ["visibility", "ownerMemberId", "archivedAt", "icon", "color", "dueDate", "revision", "createdByMemberId"],
   lists_item: ["assignedToMemberId", "dueDate", "url", "estimatedPriceCents", "createdByMemberId", "listId"],
 };
 const UNREPORTED = new Set(["preferences", "ownerMemberId", "revision", "createdByMemberId", "listId"]);
 /** Campos que fogarr escribe sin mover `updatedAt` (`reorderLists`): sin huella, nunca se sabe. */
 const SILENT = new Set(["lists_list.sortOrder"]);
+
+/** Columnas que se conservan con un campo sin contar como un cambio suyo. */
+const CARRIED: Readonly<Record<string, readonly string[]>> = { "expenses_recurring_series.schedule": ["anchorDay", "nextRunDate"] };
 
 /** Marcas que sustituyen a la huella cuando el campo ya es de fogarr. */
 const OWN = "fogarr";
@@ -63,6 +79,7 @@ export interface KeptField {
 
 function text(value: unknown): string {
   if (value === null || value === undefined) return "∅";
+  if (Array.isArray(value)) return [...value].sort().join(",");
   return value instanceof Date ? value.toISOString() : String(value);
 }
 
@@ -90,6 +107,9 @@ export interface Merged {
   kept: KeptField[];
 }
 
+/** ¿Es ya de fogarr ese campo? */
+export const isOwn = (merged: Merged, field: string): boolean => merged.baseline[field] === OWN || merged.baseline[field] === UNSURE;
+
 /** La fila que se escribe: la planificada, con lo que es de fogarr tal como está allí. */
 export function mergeRow(table: ProtectedTable, planned: Row, current: Record<string, unknown> | undefined, previous: ImportState | null): Merged {
   const row: Row = { ...planned };
@@ -110,7 +130,7 @@ export function mergeRow(table: ProtectedTable, planned: Row, current: Record<st
     else if (actual !== incoming && (SILENT.has(`${table}.${field}`) || !untouchedSince(previous, table, current))) mark = UNSURE;
     if (mark === null) continue;
     baseline[field] = mark;
-    for (const column of columns) row[column] = current[column];
+    for (const column of [...columns, ...(CARRIED[`${table}.${field}`] ?? [])]) row[column] = current[column];
     if (actual === incoming) continue;
     const values = field === "role" || field === "status" ? { fogarr: text(current[field]), killbill: text(planned[field]) } : {};
     kept.push({ ...where, field, known: mark === OWN, ...values });
