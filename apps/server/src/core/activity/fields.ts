@@ -50,6 +50,7 @@ export const ACTIVITY_FIELDS: Readonly<Record<string, Readonly<Record<string, Fi
     note: "text",
     rejectionReason: "text",
   },
+  "expenses.memberProfile": { guardians: "members" },
   "expenses.budget": { amountCents: "cents" },
   "expenses.recurringSeries": { status: { labels: "expenses.recurring.status" }, every: "number", unit: { labels: "expenses.activity.unit" } },
 

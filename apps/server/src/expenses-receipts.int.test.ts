@@ -47,7 +47,7 @@ interface User {
 }
 
 /** Lo que el proveedor falso contesta a UNA petición. */
-type ProviderReply = { status?: number; content?: string; raw?: string; hang?: boolean };
+type ProviderReply = { status?: number; content?: string; raw?: string; hang?: boolean; after?: Promise<void> };
 
 interface ProviderHit {
   url: string;
@@ -228,10 +228,11 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: ticket y OCR (PostgreS
     provider = createServer((request, response) => {
       const chunks: Buffer[] = [];
       request.on("data", (chunk: Buffer) => chunks.push(chunk));
-      request.on("end", () => {
+      request.on("end", async () => {
         hits.push({ url: request.url ?? "", authorization: request.headers["authorization"], body: Buffer.concat(chunks).toString("utf8") });
         const reply = queue.shift() ?? fallback;
         if (reply.hang) return;
+        await reply.after;
         response.writeHead(reply.status ?? 200, { "content-type": "application/json" });
         response.end(reply.raw ?? JSON.stringify(reply.status && reply.status >= 400 ? { error: { message: reply.content ?? "fallo" } } : { choices: [{ message: { role: "assistant", content: reply.content ?? "" } }] }));
       });
@@ -1137,6 +1138,34 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: ticket y OCR (PostgreS
       expect(created.status, created.text).toBe(201);
       return { expenseId: String(created.json?.["id"]), attachmentId: await upload(user, home) };
     }
+
+    it("RF-GAS-08 CA6 (lectura en marcha): pasar el gasto mientras se lee su ticket, a mano o en segundo plano, lleva la foto y no la lectura, y no avisa de un gasto que ya no está", async () => {
+      const casa = await newHome("Casa con lectura");
+      const { id } = await integrationDb().selectFrom("core_household as h").innerJoin("core_member as m", "m.householdId", "h.id").select("h.id").where("m.userId", "=", ana.id).where("h.type", "=", "PERSONAL").executeTakeFirstOrThrow();
+      const mine = { id, m: casa.m, E: (rest = "") => H(id, `/expenses${rest}`) } satisfies Home;
+      for (const mode of ["segundo plano", "a mano"] as const) {
+        const { expenseId, attachmentId } = await offlineExpense(ana, mine, `Farmacia ${mode}`);
+        expect((await putReceipt(ana, mine, expenseId, { attachmentId, replacesAttachmentId: null, scanInBackground: mode === "segundo plano" })).status).toBe(200);
+        let release: () => void = () => undefined;
+        const calls = hits.length;
+        answer({ content: ticket(), after: new Promise<void>((resolve) => (release = resolve)) });
+        const reading = mode === "a mano" ? scan(ana, mine, attachmentId) : runJobs(mine);
+        await vi.waitFor(() => expect(hits).toHaveLength(calls + 1), { timeout: 5000 });
+        const moved = await ana.send("POST", mine.E(`/expenses/${expenseId}/share`), { targetHouseholdId: casa.id });
+        release();
+        await reading;
+        expect(moved.status, moved.text).toBe(200);
+        const expense = moved.json?.["expense"] as Record<string, unknown>;
+        expect(expense).toMatchObject({ receiptAttachmentId: expect.any(String), receiptLineCount: 0, pendingReceiptReview: null });
+        expect(expense["receiptAttachmentId"]).not.toBe(attachmentId);
+      }
+      expect(await scansOf(casa)).toEqual([]);
+      expect(await requestsOf(casa)).toEqual([]);
+      expect(await noticesOf(casa)).toEqual([]);
+      expect(await requestsOf(mine)).toEqual([]);
+      expect(await noticesOf(mine)).toEqual([]);
+      expect((await dani.get(casa.E("/expenses"))).text).not.toContain("ULTRAMARINOS");
+    });
 
     it("RF-GAS-75 (CA2), RF-GAS-22, RF-GAS-30, RF-GAS-60: la foto que llega por la cola se lee en un trabajo (no en la petición), se guarda la lectura y se avisa UNA vez a quien la hizo con la ruta de la revisión; guardar el gasto con esa lectura la cierra", async () => {
       const home = await newHome("Ticket al volver");

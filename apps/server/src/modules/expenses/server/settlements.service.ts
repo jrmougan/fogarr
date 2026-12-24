@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, NotFoundError, PolicyError, type EntityRef } from "@fogarr/core/kernel";
+import { ConflictError, ForbiddenError, NotFoundError, PolicyError } from "@fogarr/core/kernel";
 import type { Page } from "@fogarr/core/contract";
 import { isPlainDate, todayIn } from "@fogarr/core/lib/dates";
 import { createId, isClientId } from "@fogarr/core/lib/ids";
@@ -21,12 +21,14 @@ import type { Settlement, SettlementConfirmInput, SettlementCreateInput, Settlem
 import { instantFromDb, keysetPage, toPage, type TenantDb } from "@/core/db";
 import { emit, type ActivityChanges } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
-import { cancelPendingEmail, notify } from "@/core/notifications";
+import { notify } from "@/core/notifications";
 import { requirePermission } from "@/core/permissions";
 import { ExpenseInputError, isUniqueViolation } from "./errors";
+import { rebalancePayment } from "./guardians.service";
 import { publishSettlementLedger } from "./ledger";
 import { loadMembers, type HouseholdMember } from "./members";
 import { readSettings } from "./settings.service";
+import { cancelSettlementEmail, settlementRef } from "./settlement-notices";
 
 // Liquidaciones (docs/spec/02-gastos.md, apartado 3.5): pagos a cuenta entre dos miembros.
 // Modelo de saldo corrido: un pago reduce la deuda neta, no salda gastos concretos, y solo
@@ -39,8 +41,6 @@ import { readSettings } from "./settings.service";
 // («cerrado para liquidar»); en `ARCHIVED` las corta `requirePermission` con 409
 // `HOUSEHOLD_NOT_WRITABLE`.
 
-export const settlementRef = (settlementId: string): EntityRef => ({ moduleId: "expenses", entityType: "settlement", entityId: settlementId });
-
 const COLUMNS = [
   "id",
   "fromMemberId",
@@ -50,6 +50,7 @@ const COLUMNS = [
   "date",
   "method",
   "status",
+  "origin",
   "note",
   "rejectionReason",
   "createdByMemberId",
@@ -65,8 +66,12 @@ function findSettlement(db: TenantDb, id: string) {
   return db.selectFrom("expenses_settlement").select(COLUMNS).where("id", "=", id).executeTakeFirst();
 }
 
-/** Bloquea la fila hasta el final de la transacción: las escrituras de una misma liquidación van de una en una. */
-function lockSettlement(tx: TenantDb, id: string) {
+/**
+ * Bloquea la fila hasta el final de la transacción: las escrituras de una misma liquidación van de una en una. El
+ * hogar, antes: `setGuardians` lo tiene en exclusiva cuando cancela las propuestas de un menor.
+ */
+async function lockSettlement(tx: TenantDb, id: string) {
+  await tx.selectFrom("core_household").select("id").forKeyShare().execute();
   return tx.selectFrom("expenses_settlement").select(COLUMNS).where("id", "=", id).forUpdate().executeTakeFirst();
 }
 
@@ -101,6 +106,7 @@ function toSettlement(ctx: HouseholdContext, row: SettlementRow, members: Readon
     date: row.date,
     method: row.method,
     status: row.status,
+    origin: row.origin,
     note: row.note,
     rejectionReason: row.rejectionReason,
     createdByMemberId: row.createdByMemberId,
@@ -191,7 +197,7 @@ function validMethod(value: string, enabled: readonly string[]): SettlementMetho
 }
 
 /** Sin método en la petición: `CASH` si el hogar lo tiene activo; si no, el primero que tenga. */
-function defaultMethod(enabled: readonly SettlementMethod[]): SettlementMethod {
+export function defaultMethod(enabled: readonly SettlementMethod[]): SettlementMethod {
   return enabled.includes(DEFAULT_SETTLEMENT_METHOD) ? DEFAULT_SETTLEMENT_METHOD : (enabled[0] ?? DEFAULT_SETTLEMENT_METHOD);
 }
 
@@ -209,8 +215,12 @@ function noticeParams(ctx: HouseholdContext, memberId: string, row: { amountCent
  * receptor no debe confirmar un importe que no ha visto (RF-GAS-39 CA4). Cada versión lleva
  * su propia clave de deduplicación (`…:requested:<updatedAt>`); la del alta sigue siendo
  * `…:requested`.
+ *
+ * Una propuesta de fogarr al saldar cuentas (`CLOSING`, RF-GAS-42) no la ha declarado nadie: al
+ * cambiarla se dice eso, sin «dice que te ha pagado», a las dos partes salvo a quien la cambia.
  */
 async function notifyRequested(ctx: HouseholdContext, tx: TenantDb, row: SettlementRow, edited = false): Promise<void> {
+  if (row.origin === "CLOSING") return notifyProposalChanged(ctx, tx, row);
   if (row.toMemberId === ctx.member.id) return;
   const key = edited ? "settlementUpdated" : "settlementRequested";
   await notify(
@@ -228,10 +238,30 @@ async function notifyRequested(ctx: HouseholdContext, tx: TenantDb, row: Settlem
   );
 }
 
-/** «{nombre} ha confirmado / ha rechazado tu pago de {importe}», al deudor; {nombre} es quien resuelve. */
+async function notifyProposalChanged(ctx: HouseholdContext, tx: TenantDb, row: SettlementRow): Promise<void> {
+  const recipients = [row.fromMemberId, row.toMemberId].filter((memberId) => memberId !== ctx.member.id);
+  await notify(
+    ctx,
+    {
+      type: "expenses.settlement.proposed",
+      recipients,
+      titleKey: "expenses.notifications.settlementProposalUpdated.title",
+      bodyKey: "expenses.notifications.settlementProposalUpdated.body",
+      params: { ...summaryParams(row), amount: formatMoney(row.amountCents, row.currency, ctx.household.locale) },
+      ref: settlementRef(row.id),
+      dedupeKey: `expenses.settlement:${row.id}:proposed:${row.updatedAt.toISOString()}`,
+    },
+    { tx },
+  );
+}
+
+/**
+ * «{nombre} ha confirmado / ha rechazado tu pago de {importe}», al deudor; {nombre} es quien resuelve. Al
+ * rechazar una propuesta de fogarr (`CLOSING`) no se dice «tu pago»: quizá no ha pagado nada, y sigue debiéndolo.
+ */
 async function notifyResolved(ctx: HouseholdContext, tx: TenantDb, row: SettlementRow, outcome: "confirmed" | "rejected"): Promise<void> {
   if (row.fromMemberId === ctx.member.id) return;
-  const key = outcome === "confirmed" ? "settlementConfirmed" : "settlementRejected";
+  const key = outcome === "confirmed" ? "settlementConfirmed" : row.origin === "CLOSING" ? "settlementProposalRejected" : "settlementRejected";
   await notify(
     ctx,
     {
@@ -247,8 +277,6 @@ async function notifyResolved(ctx: HouseholdContext, tx: TenantDb, row: Settleme
     { tx },
   );
 }
-
-const SETTLEMENT_NOTICES = ["expenses.settlement.requested", "expenses.settlement.confirmed", "expenses.settlement.rejected"];
 
 const summaryParams = (row: { fromMemberId: string; toMemberId: string }) => ({ from: { member: row.fromMemberId }, to: { member: row.toMemberId } });
 
@@ -354,6 +382,7 @@ async function insertSettlement(
   const actor = actorOf(ctx);
   if (!canCreateSettlement(actor, { fromMemberId, toMemberId })) requirePermission(ctx, "expenses.settlement.manage");
 
+  await consumeProposals(ctx, tx, { fromMemberId, toMemberId }, amountCents);
   const enabled = (await readSettings(ctx, tx)).settlementMethods;
   const method = input.method === undefined ? defaultMethod(enabled) : validMethod(input.method, enabled);
   const status = initialSettlementStatus(actor, { fromMemberId, toMemberId, receiver: partyOf(members, toMemberId) });
@@ -389,7 +418,44 @@ async function insertSettlement(
   } else {
     await notifyRequested(ctx, tx, row);
   }
+  if (confirmed) await rebalancePayment(tx, row, true, ctx.now);
   return toSettlement(ctx, row, members);
+}
+
+/**
+ * Un pago declarado salda primero lo que fogarr propuso a esa misma pareja al saldar cuentas (RF-GAS-42
+ * CA6): las propuestas que cubre enteras se cancelan y la última, si solo la cubre en parte, baja su importe. Sin
+ * esto la deuda se descontaría dos veces y acabaría invertida. No se avisa por cada una: el pago ya avisa, y queda en
+ * la actividad. Si después se rechaza o se cancela el pago, no reviven: la deuda vuelve al plan.
+ *
+ * La fila del hogar va antes de mirar: si se está cerrando ahora mismo, se espera a sus propuestas.
+ */
+async function consumeProposals(ctx: HouseholdContext, tx: TenantDb, pair: { fromMemberId: string; toMemberId: string }, paidCents: number): Promise<void> {
+  if (paidCents <= 0) return;
+  await tx.selectFrom("core_household").select("id").forKeyShare().execute();
+  const proposals = await tx
+    .selectFrom("expenses_settlement")
+    .select(["id", "amountCents"])
+    .where("origin", "=", "CLOSING")
+    .where("status", "=", "PENDING")
+    .where("fromMemberId", "=", pair.fromMemberId)
+    .where("toMemberId", "=", pair.toMemberId)
+    .orderBy("createdAt")
+    .orderBy("id")
+    .forUpdate()
+    .execute();
+  let left = paidCents;
+  for (const { id, amountCents } of proposals) {
+    if (left <= 0) break;
+    const covered = left >= amountCents;
+    const set = covered ? { status: "CANCELLED" as const, resolvedByMemberId: ctx.member.id, resolvedAt: ctx.now } : { amountCents: amountCents - left };
+    await tx.updateTable("expenses_settlement").set({ ...set, updatedAt: ctx.now }).where("id", "=", id).execute();
+    await cancelSettlementEmail(tx, id);
+    const options = { tx, ref: settlementRef(id), summaryParams: summaryParams(pair) };
+    if (covered) await emit(ctx, "expenses.settlement.cancelled", { settlementId: id }, { ...options, changes: { status: { from: "PENDING", to: "CANCELLED" } } });
+    else await emit(ctx, "expenses.settlement.updated", { settlementId: id }, { ...options, changes: { amountCents: { from: amountCents, to: amountCents - left } } });
+    left -= amountCents;
+  }
 }
 
 /**
@@ -431,11 +497,16 @@ export async function updateSettlement(ctx: HouseholdContext, input: SettlementU
       .where("status", "=", "PENDING")
       .executeTakeFirst();
     if (updated.numUpdatedRows === 0n) throw notPending();
-    await cancelPendingEmail(tx, { types: SETTLEMENT_NOTICES, ref: settlementRef(row.id) });
+    await cancelSettlementEmail(tx, row.id);
+    // Lo que sube un pago declarado también salda lo propuesto. Subir una propuesta no toca las demás: dos
+    // personas cambiando una cada una podrían esperarse mutuamente.
+    if (row.origin === "DECLARED") await consumeProposals(ctx, tx, row, amountCents - row.amountCents);
     await emit(ctx, "expenses.settlement.updated", { settlementId: row.id }, { tx, ref: settlementRef(row.id), summaryParams: summaryParams(row), changes });
     const fresh = await findSettlement(tx, row.id);
     if (!fresh) throw new Error("La liquidación recién escrita no aparece");
     await notifyRequested(ctx, tx, fresh, true);
+    // Bajar un pago por confirmar deja sin declarar parte de lo que se debe.
+    if (amountCents < row.amountCents) await rebalancePayment(tx, fresh, false, ctx.now);
     return toSettlement(ctx, fresh, members);
   });
 }
@@ -501,9 +572,10 @@ async function transition(
     const changes: ActivityChanges = { status: { from: options.from, to: options.to } };
     if (options.rejectionReason) changes["rejectionReason"] = { from: null, to: options.rejectionReason };
     // Lo que se avisó del estado anterior ya no es verdad.
-    await cancelPendingEmail(tx, { types: SETTLEMENT_NOTICES, ref: settlementRef(row.id) });
+    await cancelSettlementEmail(tx, row.id);
     await options.effect?.(tx, row);
     await emit(ctx, options.event, { settlementId: row.id }, { tx, ref: settlementRef(row.id), summaryParams: summaryParams(row), changes });
+    await rebalancePayment(tx, row, options.to === "CONFIRMED" || options.to === "VOIDED", ctx.now);
     return reload(ctx, tx, row.id, members);
   });
 }

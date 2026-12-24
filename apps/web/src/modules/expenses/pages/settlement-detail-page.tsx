@@ -8,7 +8,7 @@ import type { HouseholdView } from "@/core/household";
 import { Card } from "@/ui";
 import { SettlementActions } from "../components/settlement-actions";
 import { SettlementDialog } from "../components/settlement-dialog";
-import { useSettlementLabels, useSettlementSentence } from "../components/settlement-row";
+import { isProposed, ProposedHint, useSettlementLabels, useSettlementSentence } from "../components/settlement-row";
 import { useMoney } from "../components/use-money";
 
 /**
@@ -64,15 +64,19 @@ export function SettlementDetailPage({ household, settlementId }: { household: H
       <Card>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
           <dt className="text-muted">{t("expenses.settlements.status")}</dt>
-          <dd data-testid="settlement-status">{labels.status(data.status)}</dd>
+          <dd data-testid="settlement-status">{labels.status(data.status, data.origin)}</dd>
           <dt className="text-muted">{t("expenses.settlements.from")}</dt>
           <dd data-testid="settlement-from">{name(data.fromMemberId)}</dd>
           <dt className="text-muted">{t("expenses.settlements.to")}</dt>
           <dd data-testid="settlement-to">{name(data.toMemberId)}</dd>
-          <dt className="text-muted">{t("expenses.settlements.method")}</dt>
-          <dd>{labels.method(data.method)}</dd>
+          {isProposed(data) ? null : (
+            <>
+              <dt className="text-muted">{t("expenses.settlements.method")}</dt>
+              <dd>{labels.method(data.method)}</dd>
+            </>
+          )}
           <dt className="text-muted">{t("expenses.settlements.registeredBy")}</dt>
-          <dd data-testid="settlement-registered-by">{name(data.createdByMemberId)}</dd>
+          <dd data-testid="settlement-registered-by">{data.origin === "CLOSING" ? t("expenses.settlements.registeredByClosing") : name(data.createdByMemberId)}</dd>
           {data.resolvedAt ? (
             <>
               <dt className="text-muted">{t("expenses.settlements.resolvedBy")}</dt>
@@ -94,6 +98,7 @@ export function SettlementDetailPage({ household, settlementId }: { household: H
             </>
           ) : null}
         </dl>
+        <ProposedHint settlement={data} meId={household.member.id} name={name} />
       </Card>
 
       <SettlementActions householdId={household.id} settlement={data} onEdit={() => setEditing(true)} />

@@ -25,6 +25,8 @@ export const expensesExporter = tableExporter({
       as: "memberProfiles",
       columns: ["id", "memberId", "includeInDefaultSplit", "defaultShares", "createdAt", "updatedAt"],
     }),
+    exportTable({ table: "expenses_guardian_transfer", as: "guardianTransfers", columns: ["id", "dependentMemberId", "guardianMemberId", "amountCents", "date", "debtId", "opens", "supportId", "supportCents", "triggerId", "triggerCents", "seq", "createdAt"] }),
+    exportTable({ table: "expenses_member_guardian", as: "memberGuardians", columns: ["id", "dependentMemberId", "guardianMemberId", "createdAt"] }),
     exportTable({
       table: "expenses_recurring_series",
       as: "recurringSeries",
@@ -59,6 +61,7 @@ export const expensesExporter = tableExporter({
       as: "splits",
       columns: ["id", "expenseId", "memberId", "amountCents", "inputValue", "createdAt", "updatedAt"],
     }),
+    exportTable({ table: "expenses_split_charge", as: "splitCharges", columns: ["id", "expenseId", "dependentMemberId", "guardianMemberId", "amountCents", "createdAt"] }),
     exportTable({ table: "expenses_expense_tag", as: "expenseTags", columns: ["id", "expenseId", "tagId", "createdAt"] }),
     exportTable({
       table: "expenses_receipt_line_item",
@@ -71,7 +74,7 @@ export const expensesExporter = tableExporter({
       as: "settlements",
       entity: "settlement",
       columns: [
-        "id", "date", "fromMemberId", "toMemberId", "amountCents", "currency", "method", "note", "status", "rejectionReason",
+        "id", "date", "fromMemberId", "toMemberId", "amountCents", "currency", "method", "note", "status", "origin", "rejectionReason",
         "resolvedAt", "resolvedByMemberId", "createdByMemberId", "createdAt", "updatedAt",
       ],
     }),
@@ -79,7 +82,7 @@ export const expensesExporter = tableExporter({
     exportTable({
       table: "expenses_ledger_transaction",
       as: "ledgerTransactions",
-      columns: ["id", "kind", "amountCents", "postedDate", "expenseId", "settlementId", "attribution", "createdAt", "updatedAt"],
+      columns: ["id", "kind", "amountCents", "postedDate", "expenseId", "settlementId", "guardianTransferId", "attribution", "createdAt", "updatedAt"],
       omit: { dedupeKey: "clave interna que evita asientos repetidos" },
     }),
     exportTable({ table: "expenses_ledger_entry", as: "ledgerEntries", columns: ["id", "transactionId", "accountId", "amountCents", "createdAt"] }),
@@ -94,5 +97,6 @@ export const expensesExporter = tableExporter({
     expenses_receipt_scan: "respuesta del proveedor de OCR; lo que se aceptó está en las líneas del ticket",
     expenses_receipt_scan_request: "estado interno de la lectura en segundo plano, que solo ve quien hizo la foto",
     expenses_import_tombstone: "huellas internas de la importación de CSV",
+    expenses_shared_expense: "rastro interno de lo que se pasó a otro hogar, para no pasarlo dos veces",
   },
 });

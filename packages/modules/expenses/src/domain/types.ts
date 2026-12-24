@@ -4,6 +4,7 @@ import { z } from "zod";
 import { openEnum } from "@fogarr/core/lib/open-enum";
 import { CSV_MAX_ROWS, IMPORT_MAX_ROWS } from "./bank-csv";
 import { BUDGET_STATUSES } from "./budgets";
+import { MAX_GUARDIANS } from "./guardians";
 import { EXPENSE_RECURRING_FAILURES, EXPENSE_RECURRING_STATUSES, EXPENSE_RECURRING_UNITS, MAX_RECURRENCE_EVERY } from "./recurring";
 
 /** Estrategias de reparto (docs/spec/02-gastos.md, apartado 4.1). */
@@ -29,6 +30,8 @@ export const OCR_PROVIDER_IDS = ["gemini", "openrouter", "openai-compatible"] as
 export type OcrProviderId = (typeof OCR_PROVIDER_IDS)[number];
 
 export const EXPENSE_SETTLEMENT_METHODS = ["CASH", "BIZUM", "TRANSFER", "OTHER"] as const;
+/** Por qué existe un pago: lo registró alguien, o lo propuso fogarr al cerrar para liquidar. */
+export const EXPENSE_SETTLEMENT_ORIGINS = ["DECLARED", "CLOSING"] as const;
 export const EXPENSE_SETTLEMENT_STATUSES = ["PENDING", "CONFIRMED", "REJECTED", "CANCELLED", "VOIDED"] as const;
 
 /** Ajustes del módulo por hogar (`core_household_module.settings`). */
@@ -88,6 +91,11 @@ export const settlementSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
   can: settlementCapabilitiesSchema,
+  /**
+   * @since 51 `CLOSING`: nadie lo ha declarado; lo propuso fogarr al pasar el hogar a «Saldando cuentas»
+   * (RF-GAS-42). `DECLARED`, o sin valor: lo registró una persona.
+   */
+  origin: openEnum(EXPENSE_SETTLEMENT_ORIGINS).optional(),
 });
 export type Settlement = z.infer<typeof settlementSchema>;
 
@@ -290,6 +298,11 @@ export const expenseSplitSchema = z.object({
    * tras un recálculo y es nulo en los gastos guardados antes); nulo en el resto.
    */
   inputValue: z.number().int().nullable(),
+  /**
+   * @since 51 Quién responde de esta parte en los saldos, si no es el propio miembro (RF-GAS-19): los
+   * tutores que tenía al registrarse el gasto y lo que se cargó a cada uno. Solo si los tenía.
+   */
+  chargedTo: z.array(z.object({ memberId: z.string(), amountCents: z.number().int().min(0) })).optional(),
 });
 export type ExpenseSplit = z.infer<typeof expenseSplitSchema>;
 
@@ -469,6 +482,30 @@ export const expenseUpdateInputSchema = expenseCreateInputSchema
   });
 export type ExpenseUpdateInput = z.infer<typeof expenseUpdateInputSchema>;
 
+/**
+ * Pasar un gasto del hogar personal a uno compartido (RF-GAS-08). `split`, `paidByMemberId` y `categoryId`
+ * son del hogar de DESTINO; sin ellos, su reparto predeterminado, quien llama y la categoría con la misma clave.
+ */
+export const expenseShareInputSchema = z.object({
+  targetHouseholdId: idSchema,
+  split: splitInputSchema.optional(),
+  paidByMemberId: idSchema.optional(),
+  categoryId: idSchema.optional(),
+  /** Versión que vio quien lo pasa: si el gasto ha cambiado, 409 `EXPENSE_CONFLICT`. */
+  expectedUpdatedAt: z.string().max(64).optional(),
+});
+export type ExpenseShareInput = z.infer<typeof expenseShareInputSchema>;
+
+export const expenseShareOutputSchema = z.object({
+  /** Hogar al que ha pasado. */
+  householdId: z.string(),
+  /** El gasto en ese hogar, con otro identificador. */
+  expense: expenseSchema,
+  /** Etiquetas que no existen allí y se han quedado sin poner. */
+  discardedTags: z.array(z.string()),
+});
+export type ExpenseShareOutput = z.infer<typeof expenseShareOutputSchema>;
+
 /** Filtros del listado (RF-GAS-07). Todos se aplican en el servidor. */
 export const expenseListInputSchema = z.object({
   cursor: z.string().min(1).optional(),
@@ -532,6 +569,14 @@ export const memberBalanceSchema = z.object({
   pendingInCents: z.number().int(),
   /** Saldo corregido con los pagos pendientes: sobre él se calcula el plan. */
   projectedCents: z.number().int(),
+  /** @since 51 Tutores actuales de un miembro sin cuenta (RF-GAS-19), en orden canónico. Solo si tiene. */
+  guardianMemberIds: z.array(z.string()).optional(),
+  /**
+   * @since 51 Por quién responde este miembro como tutor, ya incluido en `balanceCents`. Solo si hay algo.
+   * `amountCents`: partes que se le han cargado en TODOS los gastos (no es lo que queda por pagar).
+   * `carriedCents`: lo que ese miembro ya debía y asumió este tutor. También es un total, no lo pendiente.
+   */
+  assumed: z.array(z.object({ memberId: z.string(), amountCents: z.number().int().min(0), carriedCents: z.number().int().min(0) })).optional(),
 });
 export type MemberBalance = z.infer<typeof memberBalanceSchema>;
 
@@ -716,6 +761,8 @@ export const memberProfileSchema = z.object({
   includeInDefaultSplit: z.boolean(),
   /** Peso por defecto en un reparto por pesos. */
   defaultShares: z.number().int(),
+  /** @since 51 Tutores que responden de su parte en los gastos nuevos (RF-GAS-19); vacío si no tiene. */
+  guardianMemberIds: z.array(z.string()).optional(),
 });
 export type MemberProfile = z.infer<typeof memberProfileSchema>;
 
@@ -723,6 +770,10 @@ export const memberProfileSetInputSchema = z.object({
   includeInDefaultSplit: z.boolean().optional(),
   defaultShares: z.number().int().min(1).max(1000).optional(),
 });
+
+/** Tutores de un miembro sin cuenta (RF-GAS-19): la lista completa; vacía, los quita. */
+export const memberGuardiansSetInputSchema = z.object({ guardianMemberIds: z.array(idSchema).max(MAX_GUARDIANS) });
+export type MemberGuardiansSetInput = z.infer<typeof memberGuardiansSetInputSchema>;
 export type MemberProfileSetInput = z.infer<typeof memberProfileSetInputSchema>;
 
 export const memberProfileListSchema = z.object({ items: z.array(memberProfileSchema), nextCursor: z.string().nullable() });
@@ -909,6 +960,10 @@ export const expenseCreatedEventSchema = z.object({
 });
 export const expenseUpdatedEventSchema = z.object({ expenseId: z.string() });
 export const expenseDeletedEventSchema = z.object({ expenseId: z.string(), amountCents: z.number().int(), origin: expenseEventOriginSchema.optional() });
+/** El gasto se pasó a otro hogar de la misma persona (RF-GAS-08). Se anota en el hogar de origen, el personal. */
+export const expenseSharedEventSchema = z.object({ expenseId: z.string(), targetHouseholdId: z.string() });
+/** Tutores de un miembro cambiados (RF-GAS-19). */
+export const memberGuardiansEventSchema = z.object({ memberId: z.string() });
 export const budgetChangedEventSchema = z.object({ categoryId: z.string() });
 /** Serie creada o terminada. */
 export const recurringSeriesEventSchema = z.object({ seriesId: z.string() });

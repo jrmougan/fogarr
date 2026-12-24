@@ -1,6 +1,6 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useCoreApi, useInvalidateCosts, useInvalidateCostTargets } from "@fogarr/core/client";
+import { useCoreApi, useHouseholds, useInvalidateCosts, useInvalidateCostTargets } from "@fogarr/core/client";
 import { useExpensesApi } from "./api";
 
 // Hooks sin interfaz de los gastos: los usan igual la página web y la pantalla de la
@@ -134,26 +134,84 @@ function isAboutExpense(queryKey: readonly unknown[], expenseId: string): boolea
 }
 
 /**
- * Elimina un gasto (`contract.expenses.expenses.remove`). Caduca todo lo leído de Gastos, pero
- * lo de ESE gasto (detalle, líneas del ticket…) sin volver a pedirlo: la pantalla que lo enseña
- * sigue montada hasta que se navega y, si lo pidiera, el servidor respondería 404. Si alguien
- * vuelve a abrirlo, se pide entonces y sale «no encontrado».
+ * Lo que hay que caducar cuando un gasto deja de existir en su hogar: todo lo leído de Gastos, pero lo de
+ * ESE gasto (detalle, líneas del ticket…) sin volver a pedirlo: la pantalla que lo enseña sigue montada
+ * hasta que se navega y, si lo pidiera, el servidor respondería 404. Si alguien vuelve a abrirlo, se
+ * pide entonces y sale «no encontrado».
  */
-export function useRemoveExpense() {
+function useInvalidateWithout(): (expenseId: string) => Promise<void> {
   const api = useExpensesApi();
   const queryClient = useQueryClient();
   const invalidateCosts = useInvalidateCosts();
   const invalidateTargets = useInvalidateCostTargets();
+  return async (expenseId) => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: api.key(), predicate: (query) => isAboutExpense(query.queryKey, expenseId), refetchType: "none" }),
+      queryClient.invalidateQueries({ queryKey: api.key(), predicate: (query) => !isAboutExpense(query.queryKey, expenseId) }),
+      invalidateCosts(),
+      invalidateTargets(),
+    ]);
+  };
+}
+
+/** Elimina un gasto (`contract.expenses.expenses.remove`) sin volver a pedir su detalle. */
+export function useRemoveExpense() {
+  const api = useExpensesApi();
+  const invalidateWithout = useInvalidateWithout();
+  return useMutation(api.expenses.remove.mutationOptions({ onSuccess: (_data, { expenseId }) => invalidateWithout(expenseId) }));
+}
+
+/**
+ * Pasa un gasto personal a un hogar compartido (`contract.expenses.expenses.share`, RF-GAS-08). El gasto
+ * desaparece del hogar de origen: su detalle no se vuelve a pedir, tampoco si ya estaba pasado.
+ */
+export function useShareExpense() {
+  const api = useExpensesApi();
+  const invalidateWithout = useInvalidateWithout();
   return useMutation(
-    api.expenses.remove.mutationOptions({
-      onSuccess: async (_data, { expenseId }) => {
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: api.key(), predicate: (query) => isAboutExpense(query.queryKey, expenseId), refetchType: "none" }),
-          queryClient.invalidateQueries({ queryKey: api.key(), predicate: (query) => !isAboutExpense(query.queryKey, expenseId) }),
-          invalidateCosts(),
-          invalidateTargets(),
-        ]);
+    api.expenses.share.mutationOptions({
+      onSuccess: (_data, { expenseId }) => invalidateWithout(expenseId),
+      onError: async (error, { expenseId }) => {
+        if (alreadyShared(error)) await invalidateWithout(expenseId);
       },
     }),
   );
+}
+
+/** Dónde está un gasto que ya se había pasado, si el error es 409 `EXPENSE_ALREADY_SHARED`; si no, `null`. */
+export function alreadyShared(error: unknown): { householdId: string; expenseId: string } | null {
+  const { code, data } = (error ?? {}) as { code?: unknown; data?: { targetHouseholdId?: unknown; expenseId?: unknown } | null };
+  if (code !== "EXPENSE_ALREADY_SHARED" || typeof data?.targetHouseholdId !== "string" || typeof data.expenseId !== "string") return null;
+  return { householdId: data.targetHouseholdId, expenseId: data.expenseId };
+}
+
+/** Hogar al que se puede pasar un gasto personal. */
+export interface ShareTarget {
+  id: string;
+  name: string;
+}
+
+/**
+ * Hogares a los que se puede pasar un gasto del personal (RF-GAS-08): los del usuario, activos, compartidos,
+ * con la misma moneda, Gastos activo y permiso para apuntar, y donde no sea invitado. La lista de hogares no
+ * trae la moneda ni los módulos: se lee el detalle de cada candidato. Decide siempre el servidor.
+ */
+export function useShareTargets(currency: string): { targets: ShareTarget[]; isPending: boolean; isError: boolean; refetch(): void } {
+  const core = useCoreApi();
+  const households = useHouseholds();
+  const candidates = (households.data?.items ?? []).filter((item) => item.type !== "PERSONAL" && item.status === "ACTIVE" && item.role !== "GUEST");
+  const details = useQueries({ queries: candidates.map((item) => core.households.get.queryOptions({ input: { householdId: item.id } })) });
+  const targets = details.flatMap(({ data }) =>
+    data && data.currency === currency && data.permissions.includes("expenses.expense.create") && data.modules.some((module) => module.id === "expenses" && module.enabled && module.allowed) ? [{ id: data.id, name: data.name }] : [],
+  );
+  return {
+    targets,
+    isPending: households.isPending || details.some((detail) => detail.isPending),
+    // Con algún destino leído se puede seguir, aunque otro haya fallado.
+    isError: households.isError || (targets.length === 0 && details.some((detail) => detail.isError)),
+    refetch: () => {
+      void households.refetch();
+      for (const detail of details) if (detail.isError) void detail.refetch();
+    },
+  };
 }

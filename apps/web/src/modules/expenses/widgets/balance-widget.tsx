@@ -2,11 +2,12 @@ import { Link } from "@tanstack/react-router";
 import { useTranslations } from "use-intl";
 import { useHousehold } from "@fogarr/core/client";
 import { useBalances } from "@fogarr/module-expenses/client/use-balances";
+import { useProposedTotals } from "@fogarr/module-expenses/client/use-settlements";
 import { balanceSummary } from "@fogarr/module-expenses/domain/balance-summary";
 import { WidgetError, WidgetLoading } from "@/core/components";
 import type { WidgetProps } from "@/core/household";
 import { Card, cn } from "@/ui";
-import { useBalanceText } from "../components/balance-text";
+import { useMemberBalanceText } from "../components/balance-text";
 import { useMoney } from "../components/use-money";
 
 /**
@@ -19,9 +20,11 @@ import { useMoney } from "../components/use-money";
 export function BalanceWidget({ householdId, title }: WidgetProps) {
   const t = useTranslations();
   const { money } = useMoney();
-  const text = useBalanceText();
   const household = useHousehold(householdId);
   const balances = useBalances(householdId);
+  const proposed = useProposedTotals(householdId, balances.data);
+  const memberOf = (memberId: string) => balances.data?.members.find((member) => member.memberId === memberId);
+  const text = useMemberBalanceText((memberId) => memberOf(memberId)?.displayName ?? t("expenses.detail.unknownMember"));
   if (balances.isPending || household.isPending) return <WidgetLoading title={title} />;
   if (balances.isError || household.isError) {
     return (
@@ -37,7 +40,7 @@ export function BalanceWidget({ householdId, title }: WidgetProps) {
 
   if (household.data.type === "PERSONAL") return null;
   const { currency } = balances.data;
-  const summary = balanceSummary(balances.data, household.data.member.id);
+  const summary = balanceSummary(balances.data, household.data.member.id, proposed);
 
   return (
     <Card title={title}>
@@ -45,14 +48,14 @@ export function BalanceWidget({ householdId, title }: WidgetProps) {
         {money(summary.balanceCents, currency)}
       </p>
       <p className="text-sm text-muted" data-testid="widget-balance-sentence">
-        {text(summary.sentence, currency)}
+        {text(summary, summary.sentence, currency)}
       </p>
       {summary.members ? (
         <ul className="flex flex-col gap-1 text-sm" aria-label={t("expenses.widgets.everyone")} data-testid="widget-balance-members">
           {summary.members.map((row) => (
             <li key={row.memberId} className="flex flex-wrap justify-between gap-x-3" data-testid={`widget-balance-member-${row.memberId}`}>
               <span className="font-medium">{row.isMe ? t("expenses.widgets.you") : row.displayName}</span>
-              <span className={row.balanceCents < 0 ? "text-danger" : "text-muted"}>{text(row.sentence, currency, row.former ? [t("expenses.balances.former")] : [])}</span>
+              <span className={row.balanceCents < 0 ? "text-danger" : "text-muted"}>{text({ balanceCents: row.balanceCents, guardianMemberIds: memberOf(row.memberId)?.guardianMemberIds }, row.sentence, currency, row.former ? [t("expenses.balances.former")] : [])}</span>
             </li>
           ))}
         </ul>

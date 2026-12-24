@@ -5,7 +5,7 @@ import type { HouseholdView } from "@/core/household";
 import { Button, Card } from "@/ui";
 import { ExpensesTabs } from "../components/expenses-tabs";
 import { SettlementActions } from "../components/settlement-actions";
-import { SettlementRow, useSettlementSentence } from "../components/settlement-row";
+import { ProposedHint, SettlementRow, useSettlementSentence } from "../components/settlement-row";
 
 /**
  * Historial de pagos (RF-GAS-43): todos, en cualquier estado, por fecha descendente, con
@@ -42,6 +42,7 @@ export function SettlementsPage({ household }: { household: HouseholdView }) {
       <ul className="flex flex-col gap-2" data-testid="settlements-list">
         {settlements.map((settlement) => (
           <SettlementRow key={settlement.id} householdId={household.id} settlement={settlement} sentence={sentence(settlement)}>
+            <ProposedHint settlement={settlement} meId={household.member.id} name={name} />
             <SettlementActions householdId={household.id} settlement={settlement} only={["confirm", "reject"]} />
           </SettlementRow>
         ))}

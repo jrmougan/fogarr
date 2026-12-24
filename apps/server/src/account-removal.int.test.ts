@@ -419,6 +419,22 @@ describe.skipIf(!integrationDatabaseAvailable())("borrar mi cuenta (PostgreSQL)"
       }
     }, 60_000);
 
+    it("RF-NUC-17, RF-GAS-08 (a la vez): borrar la cuenta mientras pasa un gasto a la casa no da errores internos: o queda en la casa, entero, o no pasa", async () => {
+      for (let round = 0; round < 6; round += 1) {
+        const { ana, eva, casa } = await fullLife();
+        const personal = (await h.personalHousehold(ana)).householdId;
+        const create = async (description: string) => (await h.as(ana).ok("POST", H(personal, "/expenses/expenses"), { description, amountCents: 1234 })).json.id as string;
+        const ids = [await create("Pasado 1"), await create("Pasado 2")];
+        const [removal, ...moves] = await Promise.all([remove(ana), ...ids.map((id) => h.as(ana).send("POST", H(personal, `/expenses/expenses/${id}/share`), { targetHouseholdId: casa }))]);
+        for (const reply of moves) expect([200, 401, 404], reply.text).toContain(reply.status);
+        removed(removal);
+        const items = (await h.as(eva).ok("GET", H(casa, "/expenses/expenses?limit=100"))).json.items as Array<{ description: string }>;
+        expect(items.filter((item) => item.description.startsWith("Pasado"))).toHaveLength(moves.filter((reply) => reply.status === 200).length);
+        expect((await verifyLedger(db(), { households: [casa] })).reports.flatMap((report) => report.differences)).toEqual([]);
+        expect(await db().selectFrom("core_household").select("id").where("id", "=", personal).execute()).toEqual([]);
+      }
+    }, 60_000);
+
     it("RF-NUC-17 (Pool): borrar la cuenta no pide una segunda conexión con la transacción abierta", async () => {
       const [ana, eva] = [await h.createPerson("Ana"), await h.createPerson("Eva")];
       await h.join(await h.createHousehold(eva, "Casa"), ana);

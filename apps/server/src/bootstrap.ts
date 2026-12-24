@@ -18,7 +18,7 @@ import { configureCosts, syncCostCopiesJob } from "@/core/costs";
 import { configureEntities, resolveEntities } from "@/core/entities";
 import { configureEvents, eventJobs, eventsDispatchJob, moduleEvents, stopEventDispatch, subscribersOf } from "@/core/events";
 import { configureHouseholdRemoval, householdFilesPurgeJob, householdRemoveDueJob } from "@/core/household-removal";
-import { loadHouseholdContext } from "@/core/households";
+import { configureCrossHousehold, loadHouseholdContext } from "@/core/households";
 import { configureExports, exportRunJob, ExportStorage } from "@/core/export";
 import { configureListProposals } from "@/core/list-proposals";
 import { createApiHandler, createHealthHandler, createHttpPieces, type ModuleRouters } from "@/core/http";
@@ -201,6 +201,8 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
   }));
   const loadContext = (actor: Actor, householdId: string, now: Date) =>
     loadHouseholdContext(actor, householdId, { now, descriptors: registry.descriptors, disabledModules: config.disabledModules });
+  // Operaciones entre dos hogares de la misma persona (RF-GAS-08): la misma carga de contexto.
+  configureCrossHousehold(loadContext);
   // Agenda (RF-NUC-100 a RF-NUC-104): los `providers.calendar` de los manifiestos.
   configureCalendar({
     providers: registry.manifests.flatMap(({ descriptor, providers }) => (providers?.calendar ? [{ moduleId: descriptor.id, load: providers.calendar }] : [])),

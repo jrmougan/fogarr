@@ -80,7 +80,7 @@ Casos de uso principales:
 
 Formato: identificador · título · prioridad. Debajo, descripción y criterios de aceptación (CA) comprobables.
 
-**Corte del MVP (decisión `docs/decisiones/0008-decisiones-de-alcance.md`, punto 3).** Bajan de MVP a **v1**: «pasar a compartido» (RF-GAS-08), «cerrar para liquidar» (RF-GAS-42) y las herramientas MCP (RF-GAS-58). Se quedan en el MVP la importación de CSV bancario (RF-GAS-53), la exportación (RF-GAS-54) y la analítica (RF-GAS-55). Consecuencias dentro del MVP: (a) un gasto personal no se puede mover a un hogar compartido hasta v1; `expenses_import_tombstone` existe igualmente desde el MVP, porque la migración la rellena (`07-migracion-desde-killbill.md` §4.5), el borrado de un gasto importado la escribe (RF-GAS-05 CA6) y la importación la consulta (RF-GAS-53 CA2); (b) el `OWNER` pasa el hogar a `SETTLING` («Saldando cuentas») y lo devuelve a `ACTIVE` a mano desde los ajustes del hogar (`01-nucleo.md` RF-NUC-25) y RF-GAS-09 bloquea las escrituras, pero Gastos no crea solo las liquidaciones del plan hasta v1 ni consume `core.household.statusChanged`: se declaran a mano (RF-GAS-37); (c) los agentes no tienen herramientas de Gastos hasta v1 (fase 6a). Todo lo que este documento dice de hogares `EPHEMERAL` y de miembros `GUEST` queda en suspenso mientras los hogares efímeros con invitados sigan aplazados (`0008`, punto 4; `01-nucleo.md` §3).
+**Corte del MVP (decisión `docs/decisiones/0008-decisiones-de-alcance.md`, punto 3).** Bajan de MVP a **v1**: «pasar a compartido» (RF-GAS-08), «cerrar para liquidar» (RF-GAS-42) y las herramientas MCP (RF-GAS-58). Se quedan en el MVP la importación de CSV bancario (RF-GAS-53), la exportación (RF-GAS-54) y la analítica (RF-GAS-55). Las tres existen ya. Mientras no estuvieron, las consecuencias eran: (a) un gasto personal no se puede mover a un hogar compartido hasta v1; `expenses_import_tombstone` existe igualmente desde el MVP, porque la migración la rellena (`07-migracion-desde-killbill.md` §4.5), el borrado de un gasto importado la escribe (RF-GAS-05 CA6) y la importación la consulta (RF-GAS-53 CA2); (b) el `OWNER` pasa el hogar a `SETTLING` («Saldando cuentas») y lo devuelve a `ACTIVE` a mano desde los ajustes del hogar (`01-nucleo.md` RF-NUC-25) y RF-GAS-09 bloquea las escrituras, pero Gastos no crea solo las liquidaciones del plan hasta v1 ni consume `core.household.statusChanged`: se declaran a mano (RF-GAS-37); (c) los agentes no tienen herramientas de Gastos hasta v1 (fase 6a). Todo lo que este documento dice de hogares `EPHEMERAL` y de miembros `GUEST` queda en suspenso mientras los hogares efímeros con invitados sigan aplazados (`0008`, punto 4; `01-nucleo.md` §3).
 
 ### 3.1 Gastos
 
@@ -139,14 +139,16 @@ Cronología de gastos y liquidaciones mezclados por fecha descendente (kb05 RN-5
 - CA4: las liquidaciones llegan con `include=settlements`: cada página trae, en `settlements`, las `PENDING` y `CONFIRMED` cuya fecha cae en el tramo de fechas de esa página (las rechazadas, canceladas y anuladas solo están en el historial, RF-GAS-43), y el cliente las intercala por fecha. El filtro de pagador se aplica a las liquidaciones como deudor (`fromMemberId`). El periodo (semana móvil, mes, año) es un atajo del cliente que rellena el rango `from`/`to` con «hoy» en la zona del hogar.
 
 **RF-GAS-08 · Pasar un gasto personal a un hogar compartido · v1 (antes MVP; `0008`, punto 3)**
-Equivale a «Compartir» de killbill (kb02 RN-53 a RN-55; `POST /api/expenses/[id]/share`). Mueve el gasto del hogar `PERSONAL` del usuario a otro hogar suyo en estado `ACTIVE`, donde no sea invitado. Es la única operación de Gastos que toca dos hogares: el servicio recibe los dos `HouseholdContext` del mismo actor (el de origen y el de destino, cada uno con su comprobación de pertenencia y permiso) y hace todo en una transacción.
+Existe en el servidor y en la web (revisión 51; `docs/cambios/2026-12-20-gastos-dinero-entre-personas.md`). Equivale a «Compartir» de killbill (kb02 RN-53 a RN-55; `POST /api/expenses/[id]/share`). Mueve el gasto del hogar `PERSONAL` del usuario a otro hogar suyo en estado `ACTIVE`, donde no sea invitado. Es la única operación de Gastos que toca dos hogares: el servicio recibe los dos `HouseholdContext` del mismo actor (el de origen y el de destino, cada uno con su comprobación de pertenencia y permiso) y hace todo en una transacción (`inBothHouseholds` de `@/core/households`).
 - CA1: el gasto conserva importe, fecha, descripción, notas, líneas y ticket; el pagador pasa a ser el miembro del usuario en el hogar destino.
-- CA6: **ticket**. El adjunto no se mueve ni se vuelve a subir: Gastos llama a `attachments.copyToHousehold(ctxOrigen, ctxDestino, attachmentId)` del núcleo (`01-nucleo.md` §5.6, RF-NUC-78), que crea en el hogar destino un adjunto nuevo con copia del fichero y de la miniatura; después lo enlaza al gasto con `role: "receipt"` y desenlaza el de origen, que la purga del núcleo elimina. Si la copia falla, la transacción entera se revierte y el gasto sigue siendo personal.
+- CA6: **ticket**. El adjunto no se mueve ni se vuelve a subir: Gastos llama a `attachments.copyToHousehold(ctxOrigen, ctxDestino, attachmentId)` del núcleo (`01-nucleo.md` §5.6, RF-NUC-78), que crea en el hogar destino un adjunto nuevo con copia del fichero y de la miniatura; después lo enlaza al gasto con `role: "receipt"` y desenlaza el de origen, que la purga del núcleo elimina. Si la copia falla, la transacción entera se revierte, el gasto sigue siendo personal y no queda ningún fichero suelto. La copia lleva un nombre neutro: el del fichero original no pasa.
 - CA7: **`importFingerprint`**. La huella es única por hogar y su ámbito cambia con el tipo de hogar (§4.2), así que no es trasladable: en el destino queda a `NULL`. Para que reimportar el mismo extracto en el hogar personal no vuelva a crear el gasto que se compartió, la huella de origen se conserva en una fila de `expenses_import_tombstone` (`householdId` del hogar personal, `importFingerprint`, `movedExpenseId`; único `(householdId, importFingerprint)`), que la importación (RF-GAS-53 CA2) consulta igual que consulta los gastos existentes. Es el comportamiento de killbill, donde el gasto compartido conservaba su huella de usuario.
 - CA2: en el diálogo se eligen reparto y pagador (NUEVO; killbill aplicaba siempre partes iguales o por líneas, kb02 R-35). Por defecto, el reparto predeterminado del destino.
-- CA3: la categoría se vuelve a resolver por `key` en el destino; si no existe, se pide elegir una (corrige kb01 R-15). Las etiquetas se emparejan por nombre; las que no existan se descartan con aviso.
-- CA4: es irreversible; repetirlo devuelve 409 `EXPENSE_ALREADY_SHARED`. Un gasto de un hogar compartido no puede volver a personal.
-- CA5: si el gasto era la primera ocurrencia de una serie, la serie se mueve con él y su próxima ejecución se recalcula hacia el futuro (kb05 RN-32).
+- CA3: la categoría se vuelve a resolver por `key` en el destino; si no existe, se pide elegir una (corrige kb01 R-15). Las etiquetas se emparejan por nombre; las que no existan se descartan con aviso (`discardedTags`). Una categoría personalizada del hogar personal no se nombra en el destino.
+- CA4: es irreversible; repetirlo, también a la vez, devuelve 409 `EXPENSE_ALREADY_SHARED` con el hogar y el gasto de destino (`expenses_shared_expense`), así que una respuesta perdida no lo duplica; reenviar el alta original con su `id`, tampoco. Un gasto de un hogar compartido no puede volver a personal.
+- CA5: si el gasto era la primera ocurrencia de una serie, la serie se mueve con él y su próxima ejecución se recalcula hacia el futuro (kb05 RN-32). La serie de origen termina y nace otra en el destino con la descripción, las notas, el importe y el reparto del gasto tal como llega, no con los que guardara la serie; las ocurrencias ya creadas se quedan en el hogar personal.
+- CA8: el gasto de destino es nuevo y no dice de dónde viene. Los demás miembros no ven nada más del hogar personal: ni su historial, ni la lectura del ticket, ni otras fotos. En el origen se borra con las reglas de RF-GAS-05: el coste de otro módulo queda sin gasto (`DETACHED`) y una imputación desaparece.
+- CA9: con documentos en el archivador responde 409 `EXPENSE_HAS_DOCUMENTS`. Un destino personal, con otra moneda o que está saldando cuentas, 422 `SHARE_TARGET_INVALID`. Uno a la espera de borrarse (RF-NUC-28), 404, también si se cierra a la vez.
 
 **RF-GAS-09 · Estado del hogar aplicado en servidor · MVP**
 Crear, editar y borrar gastos, materializar recurrentes e importar exigen hogar `ACTIVE`. En `SETTLING` solo se permiten lecturas, exportación y liquidaciones. En `ARCHIVED` solo lectura (norma del núcleo).
@@ -213,10 +215,13 @@ Los miembros sin cuenta (niños, una persona mayor) pueden ser participantes, be
 - CA4: mientras no haya tutores (RF-GAS-19, v1), si en el reparto participa con parte mayor que cero un miembro sin cuenta, el editor de reparto de la web y de la aplicación avisa de que su parte quedará como deuda suya y ofrece, a un toque, «Repartir por pesos entre los adultos» (`SHARES` solo entre los miembros con cuenta que participan o, si no participa ninguno, entre todos los activos con cuenta; cada uno con el peso ya tecleado o el de su perfil) y «Quitar a …» (misma estrategia, sin los miembros sin cuenta; solo si queda alguien). El aviso no bloquea el guardado y el servidor no cambia. fogarr no distingue a un niño de otro miembro sin cuenta: el aviso sale por cualquiera de ellos. La detección es `accountlessHint` del dominio compartido. (NUEVO, 2026-12-11, decisión D8; `docs/cambios/2026-12-11-gastos-aviso-miembros-sin-cuenta.md`)
 
 **RF-GAS-19 · Tutores económicos · v1 · NUEVO**
-Un miembro sin cuenta puede tener uno o varios tutores. Su parte sigue contando como consumo suyo (analítica), pero en el libro mayor se carga a sus tutores a partes iguales.
+Existe en el servidor y en la web (revisión 51; `docs/cambios/2026-12-20-gastos-dinero-entre-personas.md`). Un miembro activo sin cuenta puede tener uno o varios tutores, miembros activos con cuenta; los fijan `OWNER` y `ADMIN` en los ajustes de Gastos. Su parte sigue contando como consumo suyo (analítica), pero en el libro mayor se carga a sus tutores a partes iguales.
 - CA1: niño con tutores A y B, parte de 1000 → en el asiento A y B reciben −500 cada uno y el niño 0.
 - CA2: un miembro con tutores no aparece como deudor en el plan de pagos.
-- CA3: cada asiento guarda la atribución usada, de modo que cambiar los tutores no altera asientos anteriores.
+- CA3: cada asiento guarda la atribución usada, de modo que cambiar los tutores no altera asientos anteriores (`expenses_split_charge`). Al editar un gasto, quien ya participaba conserva los tutores de entonces; quien entra, los de ahora.
+- CA4: lo que el miembro ya debiera lo asumen sus tutores al nombrarlos, a partes iguales, con un asiento propio (`expenses_guardian_transfer`); si había declarado un pago, se asume solo lo que falta. Los pagos y saldos anteriores no cambian, y cambiar después los tutores no vuelve a moverlo. Cada deuda asumida recuerda el gasto o el pago del que sale: corregirlo, borrarlo o anularlo devuelve lo asumido de más a quien lo asumió, y deshacer la corrección deja los mismos saldos. Excepción: quitar al menor del reparto de un gasto y volver a ponerlo es una entrada nueva, que asumen los tutores de ese momento (CA3). Al menor nunca se le debe más de lo que él ha puesto. Un saldo a su favor es siempre suyo.
+- CA5: un tutor que sale del hogar deja de contar para los gastos nuevos. Si no queda ninguno, o el miembro pasa a tener cuenta, vuelve a responder de su parte. Límite conocido: quien sale y vuelve mientras Gastos está desactivado sigue siendo tutor hasta que alguien lo quite.
+- CA6: los saldos dicen de quién se responde y cuánto (`guardianMemberIds`, `assumed`), y el gasto, a quién se cargó cada parte (`chargedTo`).
 
 **RF-GAS-20 · Reparto predeterminado del hogar · MVP · NUEVO**
 Ajuste del módulo por hogar: `EQUAL` (por defecto) o `SHARES`, sobre los miembros con «incluir por defecto». Lo usan el alta rápida, la importación, los recurrentes con participantes «todos» y los gastos creados por otros módulos.
@@ -380,10 +385,13 @@ El receptor o un `ADMIN` anula una liquidación confirmada por error: pasa a `VO
 - CA1: toda liquidación guarda quién la registró y quién la resolvió, visibles en el detalle.
 
 **RF-GAS-42 · Cerrar para liquidar · v1 (antes MVP; `0008`, punto 3)**
-Cuando el núcleo pasa el hogar a `SETTLING`, Gastos crea en `PENDING` las liquidaciones del **plan completo** (killbill solo creaba las de quien pulsaba, kb02 R-30). Idempotente: no duplica una pendiente con el mismo deudor, receptor e importe. Que nazcan `PENDING`, y no como propuestas que el deudor deba declarar, está confirmado (2026-12-20).
+Existe en el servidor y en la web (revisión 51; `docs/cambios/2026-12-20-gastos-dinero-entre-personas.md`). Cuando el núcleo pasa el hogar a `SETTLING`, Gastos crea en `PENDING` las liquidaciones del **plan completo** (killbill solo creaba las de quien pulsaba, kb02 R-30). Idempotente: no duplica una pendiente con el mismo deudor, receptor e importe. Que nazcan `PENDING`, y no como propuestas que el deudor deba declarar, está confirmado (2026-12-20).
 - CA1: en un hogar de 4 con tres deudores se crean las liquidaciones de los tres.
 - CA2: relanzarlo no crea duplicados.
 - CA3: cada deudor recibe una notificación con lo que debe pagar.
+- CA4: el plan descuenta los pagos ya declarados. La liquidación lleva `origin: CLOSING` y las pantallas no dicen que alguien haya pagado, sino que toca pagar; la confirma quien cobra.
+- CA5: volver a `ACTIVE` no cancela las propuestas. En un hogar a la espera de borrarse no se propone nada; si se recupera, se propone entonces.
+- CA6: registrar a mano un pago descuenta las propuestas pendientes de esa misma pareja: la que queda cubierta se cancela y la que no, baja su importe. La deuda no se descuenta dos veces.
 
 **RF-GAS-43 · Historial y detalle de liquidaciones · MVP**
 Lista por fecha descendente y detalle con importe, estado, de/para, fecha, método, quién registró y quién resolvió.
@@ -722,19 +730,24 @@ Huella de importación: `sha256("<ámbito>|<dateISO>|<amountCents>|<descripción
 | `note`, `rejectionReason` | String? | ≤ 500 |
 | `createdByMemberId`, `resolvedByMemberId` | String? | `SetNull` |
 | `resolvedAt` | Timestamptz? | Obligatorio salvo en `PENDING` (`CHECK`) |
+| `origin` | String | `DECLARED` (por defecto) o `CLOSING` (RF-GAS-42); `CHECK` |
 
 Índices: `(householdId, date DESC, id DESC)`, `(householdId, status)`, `(householdId, toMemberId, status)`.
 
 **Libro mayor**
 
 - `expenses_ledger_account` (modelo `ExpenseLedgerAccount`): `memberId` (`Restrict`). Único `(householdId, memberId)`. Se crea bajo demanda.
-- `expenses_ledger_transaction` (modelo `ExpenseLedgerTransaction`): `kind`, `dedupeKey`, `amountCents` (magnitud, informativa), `postedDate` (fecha del gasto o de la liquidación), `expenseId?` y `settlementId?` (ambas `Cascade`), `attribution Json?` (tutores aplicados). Único `(householdId, dedupeKey)`. `CHECK ((kind = 'EXPENSE') = (expenseId IS NOT NULL))` y `CHECK ((kind IN ('SETTLEMENT', 'SETTLEMENT_VOID')) = (settlementId IS NOT NULL))`.
+- `expenses_ledger_transaction` (modelo `ExpenseLedgerTransaction`): `kind`, `dedupeKey`, `amountCents` (magnitud, informativa), `postedDate` (fecha del gasto o de la liquidación), `expenseId?` y `settlementId?` (ambas `Cascade`), `attribution Json?` (sin uso: los tutores aplicados están en `expenses_split_charge`). Único `(householdId, dedupeKey)`. `CHECK ((kind = 'EXPENSE') = (expenseId IS NOT NULL))` y `CHECK ((kind IN ('SETTLEMENT', 'SETTLEMENT_VOID')) = (settlementId IS NOT NULL))`.
 - `expenses_ledger_entry` (modelo `ExpenseLedgerEntry`): `transactionId` (`Cascade`), `accountId` (`Restrict`: una cuenta con entradas no se borra; borrar el hogar se lleva las dos en la misma cascada), `amountCents` con signo (+ le deben, − debe). Único `(transactionId, accountId)`. Índice `(householdId, accountId)`.
 
 **Perfil de reparto**
 
 - `expenses_member_profile` (modelo `ExpenseMemberProfile`): `memberId` (único, `Cascade`), `includeInDefaultSplit` Boolean, `defaultShares` Int (≥ 1, por defecto 1). Se crea bajo demanda, al cambiar el perfil de un miembro; mientras no hay fila valen los valores por defecto de RF-GAS-18.
-- `expenses_member_guardian` (v1): `dependentMemberId`, `guardianMemberId` (ambas `Restrict`). Único `(dependentMemberId, guardianMemberId)`; `CHECK` de que son distintos.
+- `expenses_member_guardian`: `dependentMemberId`, `guardianMemberId` (ambas `Restrict`). Único `(householdId, dependentMemberId, guardianMemberId)`; `CHECK` de que son distintos.
+- `expenses_split_charge`: `expenseId` (`Cascade`), `dependentMemberId`, `guardianMemberId` (ambas `Restrict`), `amountCents` ≥ 0. Lo que se cargó a cada tutor en ese gasto. Único `(householdId, expenseId, dependentMemberId, guardianMemberId)`.
+- `expenses_guardian_transfer`: `dependentMemberId`, `guardianMemberId` (ambas `Restrict`), `amountCents` ≠ 0 (positivo, el tutor asume deuda; negativo, se le devuelve), `date`, `debtId`, `opens`, `supportId`, `supportCents`, `triggerId?`, `triggerCents`, `seq`. Su asiento es `guardian-transfer:<id>`, de tipo `GUARDIAN_TRANSFER`.
+
+**`expenses_shared_expense`**: `expenseId` (el que tenía en el hogar personal), `targetHouseholdId`, `targetExpenseId`, sin claves foráneas porque son de otro hogar. Único `(householdId, expenseId)`. Rastro de RF-GAS-08.
 
 ### 4.3 Relación con el núcleo
 
@@ -749,6 +762,7 @@ Huella de importación: `sha256("<ámbito>|<dateISO>|<amountCents>|<descripción
 2. Σ `expenses_ledger_entry.amountCents` de una transacción = 0; por tanto Σ saldos de un hogar = 0.
 3. Todo gasto de un hogar con más de un implicado tiene exactamente una transacción `expense:<id>`; toda liquidación `CONFIRMED` tiene `settlement:<id>:confirm`; toda `VOIDED` tiene además `settlement:<id>:void`. Si todas las entradas serían cero no se crea transacción.
 4. Todo `memberId` referenciado pertenece al hogar de la fila.
+5. Σ `expenses_split_charge.amountCents` de un miembro en un gasto = su parte. La comprueban el servicio y `fogarr verify-ledger`.
 
 Las invariantes 1 y 2 las comprueba también PostgreSQL con disparadores de restricción diferidos (`DEFERRABLE INITIALLY DEFERRED`, migración `expenses/0010_ledger_invariants`): se evalúan al COMMIT, una vez por gasto o asiento tocado, de modo que borrar y volver a escribir partes o entradas dentro de la transacción sigue siendo válido, y un gasto o asiento borrado no se comprueba. No revisan las filas anteriores a la migración: para eso está `fogarr verify-ledger` (RF-GAS-34 CA7), que también comprueba la invariante 3.
 
@@ -806,7 +820,7 @@ El módulo se reparte en cuatro sitios (`02-arquitectura-modular.md` §3): paque
 | `expenses.setReceipt` (**`offline: true`**, revisión 19) | `PUT /expenses/{expenseId}/receipt` | `expenses.expense.updateOwn` (`.update` si el gasto es de otro miembro) | `{ attachmentId, replacesAttachmentId, scanInBackground? }` (`scanInBackground`, revisión 20: leer la foto en segundo plano y avisar, §6.6; solo la envía la cola con una foto sin leer hecha sin conexión o cuyo envío tuvo que esperar): el adjunto nuevo y el que el cliente creía que tenía el gasto (`null`: ninguno); cabecera `Idempotency-Key` | Gasto. Si el ticket ya es `attachmentId`, lo devuelve sin cambiar nada (repetible). 409 `RECEIPT_CONFLICT` (`data.receiptAttachmentId`) si tiene otro distinto del esperado; 422 `RECEIPT_ATTACHMENT_INVALID`; 409 `HOUSEHOLD_NOT_WRITABLE`. Lo usa la cola de la aplicación para el ticket que llega después de su gasto (§6.6) |
 | `expenses.remove` | `DELETE /expenses/{expenseId}` | `expenses.expense.deleteOwn` (el servicio exige `.delete` si el gasto es de otro miembro) | — | `{ id }` |
 | `expenses.receiptLines` | `GET /expenses/{expenseId}/receipt-lines` | `expenses.expense.read` | — | `{ items }`: líneas en céntimos con asignados |
-| `expenses.share` | `POST /expenses/{expenseId}/share` | `expenses.expense.update` en origen (metadato) y `expenses.expense.create` en destino (servicio) | `{ targetHouseholdId, split?, paidByMemberId?, categoryId? }` | Gasto en el hogar destino. 409 `EXPENSE_ALREADY_SHARED`; 422 `CATEGORY_REQUIRED` |
+| `expenses.share` | `POST /expenses/{expenseId}/share` | `expenses.expense.update` en origen (metadato) y `expenses.expense.create` en destino (servicio) | `{ targetHouseholdId, split?, paidByMemberId?, categoryId?, expectedUpdatedAt? }` | `{ householdId, expense, discardedTags }`. 409 `EXPENSE_ALREADY_SHARED` (`data: { targetHouseholdId, expenseId }`), `EXPENSE_HAS_DOCUMENTS`, `EXPENSE_CONFLICT`; 422 `CATEGORY_REQUIRED`, `SHARE_TARGET_INVALID` |
 | `expenses.previewSplit` (v1) | `POST /expenses/split-preview` | `expenses.expense.read` | `{ amountCents, split, receipt? }` | Partes calculadas, sin guardar. La web y la aplicación no la necesitan (calculan la vista previa con la función de dominio compartida); existe para terceros |
 
 Cuerpo de alta:
@@ -845,7 +859,7 @@ Cuerpo de alta:
 
 | Procedimiento (`contract.expenses.…`) | Método y ruta | Permiso | Entrada | Notas |
 |---|---|---|---|---|
-| `balances.get` | `GET /balances` | `expenses.balance.read` | — | `{ currency, members: [{ memberId, displayName, status, hasAccount, balanceCents, pendingOutCents, pendingInCents, projectedCents }], plan: [{ fromMemberId, toMemberId, amountCents }], myDebts }`. Miembros, libro y pagos pendientes se leen en UNA instantánea (transacción `REPEATABLE READ` de solo lectura). Si el libro no cuadra (Σ saldos ≠ 0, §4.4), 500 `LEDGER_INCONSISTENT` en vez de un plan |
+| `balances.get` | `GET /balances` | `expenses.balance.read` | — | `{ currency, members: [{ memberId, displayName, status, hasAccount, balanceCents, pendingOutCents, pendingInCents, projectedCents, guardianMemberIds?, assumed? }], plan: [{ fromMemberId, toMemberId, amountCents }], myDebts }`. Miembros, libro y pagos pendientes se leen en UNA instantánea (transacción `REPEATABLE READ` de solo lectura). Si el libro no cuadra (Σ saldos ≠ 0, §4.4), 500 `LEDGER_INCONSISTENT` en vez de un plan |
 | `settlements.list` | `GET /settlements` | `expenses.settlement.read` | `cursor`, `limit`, `status` (lista, OR) | `{ items, nextCursor }`; cada liquidación trae `can: { update, cancel, confirm, reject, void }` para quien consulta |
 | `settlements.create` | `POST /settlements` | `expenses.settlement.create` | `{ id?, fromMemberId?, toMemberId, amountCents, date?, method?, note? }` | `fromMemberId` por defecto = yo. Distinto de mí y de «yo como receptor» exige `expenses.settlement.manage`. `id` de cliente (revisión 21): reenviar la misma alta devuelve la existente; 409 `CONFLICT` si el `id` ya es de otra cosa (RF-GAS-37 CA6) |
 | `settlements.get` | `GET /settlements/{id}` | `expenses.settlement.read` | — | |
@@ -939,7 +953,7 @@ export interface ReceiptOcrProvider {
 | Importación | `imports.create` | `POST /imports` `{ rows: [{ date, amountCents, description, categoryId?, includeDeleted? }], defaultCategoryId }` → `{ created, skipped, reincluded }` (`includeDeleted` y `reincluded`, revisión 25). Errores: 422 `IMPORT_EMPTY`, `IMPORT_TOO_MANY_ROWS`, `IMPORT_ROW_INVALID` (`data: { row, reason }`), `INVALID_CATEGORY`; 429 | `expenses.import.run` |
 | Exportación | `exports.csv` | `GET /export.csv?from&to&includeSettlements&bom` (salida `text/csv`, declarada como fichero en el contrato). Errores: 422 `INVALID_DATE`, 422 `EXPORT_TOO_LARGE` | `expenses.export.run` (lo exige el servicio, también con el hogar archivado; la ruta declara `expenses.expense.read`) |
 | Analítica | `analytics.summary`, `analytics.topProducts` | `GET /analytics/summary?from&to&memberId` (`from` y `to` son meses `YYYY-MM`; 422 `INVALID_MONTH`), `GET /analytics/top-products?months=3` (de 1 a 12) | `expenses.analytics.read` |
-| Perfiles y ajustes | `memberProfiles.list`, `.get`, `.set`; `settings.get`, `.set` | `GET /member-profiles` (miembros activos en orden canónico), `GET/PUT /member-profiles/{memberId}`, `GET/PUT /settings` (leer vale con `expenses.expense.read`; el formulario de alta los necesita) | `expenses.settings.manage` |
+| Perfiles y ajustes | `memberProfiles.list`, `.get`, `.set`, `.setGuardians`; `settings.get`, `.set` | `GET /member-profiles` (miembros activos en orden canónico), `GET/PUT /member-profiles/{memberId}`, `PUT /member-profiles/{memberId}/guardians`, `GET/PUT /settings` (leer vale con `expenses.expense.read`; el formulario de alta los necesita) | `expenses.settings.manage` |
 
 Las listas de esta tabla se devuelven como `{ items, nextCursor }` (con `nextCursor: null` cuando no se paginan). Ninguna de estas rutas es `offline: true`. Todas están en el contrato y cualquier cliente puede llamarlas, aunque en v1 varias solo tengan pantalla en la web (§6).
 
@@ -1280,7 +1294,8 @@ Todos dentro de la transacción de la escritura (`emit(ctx, …, { tx })`; se en
 | `expenses.expense.created` | `{ expenseId, amountCents, paidByMemberId, seriesId?, origin? }` | sí |
 | `expenses.expense.updated` | `{ expenseId }` + `changes` | sí |
 | `expenses.expense.deleted` | `{ expenseId, amountCents, origin? }` | sí |
-| `expenses.expense.shared` | `{ expenseId, targetHouseholdId }` | sí |
+| `expenses.expense.shared` | `{ expenseId, targetHouseholdId }`, solo en el hogar personal | sí |
+| `expenses.memberProfile.guardiansChanged` | `{ memberId }` + `changes` | sí |
 | `expenses.settlement.requested` | `{ settlementId, fromMemberId, toMemberId, amountCents }` | sí |
 | `expenses.settlement.updated` | `{ settlementId }` + `changes` | sí |
 | `expenses.settlement.confirmed` / `.rejected` / `.cancelled` / `.voided` | `{ settlementId }` + `changes` (el estado) | sí |
@@ -1298,7 +1313,7 @@ Ningún payload ni resumen de actividad contiene el contenido de un ticket.
 
 | Evento | Reacción |
 |---|---|
-| `core.household.statusChanged` | **v1** (con RF-GAS-42; en el MVP no se consume). A `SETTLING`: crear las liquidaciones del plan (RF-GAS-42). A `ACTIVE`: nada (el trabajo de recurrentes recupera lo atrasado) |
+| `core.household.statusChanged` | A `SETTLING`: crear las liquidaciones del plan (RF-GAS-42). A `ACTIVE`: nada (el trabajo de recurrentes recupera lo atrasado) |
 | `core.member.left` | Notificar a los `ADMIN` si su saldo no es cero. Las series en las que paga o participa no se tocan aquí: las marca el trabajo cuando les toca (RF-GAS-51 CA10) |
 | `core.attachment.deleted` | Si el adjunto borrado era el ticket de un gasto, poner su `receiptAttachmentId` a `null` (y su `updatedAt` al instante de la entrega), de modo que el filtro «con ticket» (RF-GAS-07) deje de contarlo salvo que tenga desglose; el desglose no se toca (como al quitar el ticket, RF-GAS-32 CA2). Una lectura en segundo plano pendiente de esa foto se cierra sin leer (`ATTACHMENT_MISSING`). Sin actividad ni aviso. Idempotente: repetirla no cambia nada, y no actúa si el adjunto sigue vivo |
 | `expenses.receiptScan.requested` (propio) | Leer en segundo plano la foto llegada por la cola, guardar la lectura y avisar (§6.6). Idempotente: la petición se reclama con una actualización condicional y una lectura hecha no se repite |
@@ -1349,7 +1364,7 @@ Sigue `05-clientes-y-api.md` §8, con el orden de fases de `0014` (la 5, de publ
 | 3 · Carcasa de la aplicación | Nada propio. Gastos aparece en «Más» y se abre en la web | — |
 | 4 · Listas y Gastos en la aplicación | Pantallas `web + app` de §6, widgets nativos, cámara del sistema o galería, avisos push y captura sin conexión (RF-GAS-75) | Un ticket fotografiado sin cobertura se procesa al volver la conexión, en un dispositivo real. Cerrar esta fase es necesario para apagar killbill, pero no basta: el corte es un hito propio, sin fecha (`0014`) |
 | 6a · Núcleo para los módulos | Las herramientas MCP (RF-GAS-58) y el proveedor de costes (RF-GAS-57), con el servidor MCP y el servicio de costes del núcleo | Un agente crea un gasto con desglose, y un coste registrado en el núcleo crea su gasto |
-| Posteriores | Requisitos **v1** restantes, entre ellos «pasar a compartido» (RF-GAS-08), «cerrar para liquidar» (RF-GAS-42), los tutores (RF-GAS-19) y la pantalla de cámara propia (RF-GAS-21 CA5); cada pantalla `web + app` nueva se entrega en los dos clientes | — |
+| Posteriores | Requisitos **v1** restantes, entre ellos la pantalla de cámara propia (RF-GAS-21 CA5); cada pantalla `web + app` nueva se entrega en los dos clientes | — |
 
 Definición de «terminado» para Gastos: contrato + servidor + web + pantallas de la aplicación marcadas `web + app` + textos en `es`.
 
@@ -1358,7 +1373,7 @@ Definición de «terminado» para Gastos: contrato + servidor + web + pantallas 
 ## 11. Preguntas abiertas para el usuario
 
 1. **Alcance del corte MVP**. *Resuelta (`0008`, punto 3):* se quedan en el MVP la importación CSV, la exportación y la analítica (con el alcance de killbill); bajan a v1 «pasar a compartido» (RF-GAS-08), «cerrar para liquidar» (RF-GAS-42) y las herramientas MCP (RF-GAS-58). El proveedor de costes (RF-GAS-57) sigue en v1. *Ampliada (2026-12-20):* RF-GAS-58 y RF-GAS-57 se construyen en la fase 6a (`0014`).
-2. **Menores y miembros sin cuenta**. *Resuelta (2026-12-09):* fuera del reparto por defecto; se añaden a mano o por pesos. Los tutores (RF-GAS-19) no entran en el MVP; siguen en v1 (confirmado el 2026-12-20). Texto original: por defecto quedan fuera del reparto y se añaden a mano o por pesos. ¿Te sirve, o prefieres directamente los tutores (RF-GAS-19) en el MVP?
+2. **Menores y miembros sin cuenta**. *Resuelta (2026-12-09):* fuera del reparto por defecto; se añaden a mano o por pesos. Los tutores (RF-GAS-19) no entran en el MVP; siguen en v1 (confirmado el 2026-12-20) y ya existen. Texto original: por defecto quedan fuera del reparto y se añaden a mano o por pesos. ¿Te sirve, o prefieres directamente los tutores (RF-GAS-19) en el MVP?
 3. **Diferencia entre líneas e importe**. *Resuelta (2026-12-09):* se prorratea en proporción. Texto original: se prorratea en proporción (RF-GAS-27) en vez de cargarla a una persona. ¿De acuerdo, o prefieres repartirla a partes iguales?
 4. **Liquidaciones de 0 € y «Archivar historial»**. *Resuelta (`0008`, punto 5):* se descartan, junto con la lista de «actividad reciente sin pagar»; no se migran y el importador las lista en su informe (`A-SETTLEMENT-ZERO`).
 5. **Quién puede tocar gastos ajenos**. *Resuelta (2026-12-09):* cualquier `MEMBER`, siempre que quede trazabilidad (registro de actividad: quién y qué cambió). Texto original: se conserva que cualquier `MEMBER` edite y borre cualquier gasto del hogar. ¿Lo restringimos al autor y a los administradores?

@@ -151,6 +151,10 @@ describe.skipIf(!integrationDatabaseAvailable())("trabajos del núcleo (bootstra
       // recordatorios, a sus costes y a sus miembros (docs/spec/06-mantenimiento.md, apartado 9).
       ["event.expenses.receiptScan.requested.expenses", undefined],
       ["event.core.attachment.deleted.expenses", undefined],
+      // Gastos: tutores (RF-GAS-19 CA5) y propuestas al saldar cuentas (RF-GAS-42).
+      ["event.core.member.left.expenses", undefined],
+      ["event.core.member.joined.expenses", undefined],
+      ["event.core.household.statusChanged.expenses", undefined],
       ["event.core.member.left.lists", undefined],
       ["event.core.reminder.completed.pets", undefined],
       ["event.core.reminder.skipped.pets", undefined],
@@ -182,7 +186,7 @@ describe.skipIf(!integrationDatabaseAvailable())("trabajos del núcleo (bootstra
     if (!first) throw new Error("no hay módulos");
     const moduleJob = { name: `${first.descriptor.id}.demo.tick`, cron: "*/10 * * * *", handler: async () => async () => {} };
     const withModuleJob = await bootstrap({ ...registry, manifests: [{ ...first, jobs: [moduleJob] }, ...rest] }, env());
-    expect(withModuleJob.jobs.jobs.map((job) => job.name)).toEqual(["core.attachments.purge", "core.maintenance.cleanup", "core.events.dispatch", "core.export.run", "core.household.purgeFiles", "core.household.removeDue", "core.reminders.scan", "core.sync.prune", "core.activity.prune", "core.costs.sync", "core.backup.run", "core.worker.heartbeat", "core.backup.manual", "core.notifications.deliver", "core.notifications.receipts", "core.notifications.testPush", "event.expenses.receiptScan.requested.expenses", "event.core.attachment.deleted.expenses", "event.core.member.left.lists", "event.core.reminder.completed.pets", "event.core.reminder.skipped.pets", "event.core.reminder.unconfirmed.pets", "event.core.member.left.pets", "event.core.reminder.completed.vehicles", "event.core.cost.updated.vehicles", "event.core.member.left.vehicles", "event.core.reminder.completed.maintenance", "event.core.reminder.skipped.maintenance", "event.core.cost.updated.maintenance", "event.core.member.left.maintenance", moduleJob.name, "pets.medication.sweep", "pets.supply.forecast", "vehicles.reminders.sync", "vehicles.odometer.nudge", "maintenance.reminders.reconcile"]);
+    expect(withModuleJob.jobs.jobs.map((job) => job.name)).toEqual(["core.attachments.purge", "core.maintenance.cleanup", "core.events.dispatch", "core.export.run", "core.household.purgeFiles", "core.household.removeDue", "core.reminders.scan", "core.sync.prune", "core.activity.prune", "core.costs.sync", "core.backup.run", "core.worker.heartbeat", "core.backup.manual", "core.notifications.deliver", "core.notifications.receipts", "core.notifications.testPush", "event.expenses.receiptScan.requested.expenses", "event.core.attachment.deleted.expenses", "event.core.member.left.expenses", "event.core.member.joined.expenses", "event.core.household.statusChanged.expenses", "event.core.member.left.lists", "event.core.reminder.completed.pets", "event.core.reminder.skipped.pets", "event.core.reminder.unconfirmed.pets", "event.core.member.left.pets", "event.core.reminder.completed.vehicles", "event.core.cost.updated.vehicles", "event.core.member.left.vehicles", "event.core.reminder.completed.maintenance", "event.core.reminder.skipped.maintenance", "event.core.cost.updated.maintenance", "event.core.member.left.maintenance", moduleJob.name, "pets.medication.sweep", "pets.supply.forecast", "vehicles.reminders.sync", "vehicles.odometer.nudge", "maintenance.reminders.reconcile"]);
 
     // Y una suscripción a un evento es un trabajo más: `event.<evento>.<módulo>`.
     const subscription = { event: "core.member.left", handler: async () => async () => {} };

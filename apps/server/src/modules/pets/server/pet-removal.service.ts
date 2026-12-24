@@ -90,10 +90,17 @@ export async function removePet(ctx: HouseholdContext, input: In["pets"]["remove
     // Todos los orígenes antes que ningún gasto: quien esté editando uno en Gastos toma primero el suyo.
     const costs = await tx.selectFrom("core_cost").select(["sourceType", "sourceId"]).where("sourceModule", "=", "pets").where("subjectModule", "=", "pets").where("subjectType", "=", "pet").where("subjectId", "=", pet.id).orderBy("sourceType").orderBy("sourceId").execute();
     for (const cost of costs) await lockCostSource(tx, refOf(cost.sourceType as PetsEntity, cost.sourceId));
-    for (const visit of refsOf(["vetVisit"])) await removeCost(inside, visit, { deleteExpense });
-    const services = [...(await tx.selectFrom("pets_service_record").select("id").where("petId", "=", pet.id).execute()).map((row) => row.id), ...(await sharedPaymentsOf(tx, policies.own))];
-    await dropServices(ctx, tx, services, deleteExpense);
+    // Ni los pagos compartidos de sus pólizas ni las compras de un suministro que antes era de otra están a su nombre.
+    const payments = await sharedPaymentsOf(tx, policies.own);
+    const services = [...(await tx.selectFrom("pets_service_record").select("id").where("petId", "=", pet.id).execute()).map((row) => row.id), ...payments];
+    const purchases = await tx.selectFrom("pets_supply_purchase").innerJoin("pets_supply", "pets_supply.id", "pets_supply_purchase.supplyId").select("pets_supply_purchase.id").where("pets_supply.petId", "=", pet.id).orderBy("pets_supply_purchase.id").execute();
+    for (const id of payments) await lockCostSource(tx, refOf("serviceRecord", id));
+    for (const { id } of purchases) await lockCostSource(tx, refOf("supplyPurchase", id));
+    // Las imputaciones, antes de borrar ningún gasto: quien edite a la vez uno imputado toma su coste antes que lo
+    // que asumen los tutores, y borrar un gasto toma eso último.
     await removeAllocationsFor(ctx, ref, { tx });
+    for (const visit of refsOf(["vetVisit"])) await removeCost(inside, visit, { deleteExpense });
+    await dropServices(ctx, tx, services, deleteExpense);
 
     // Antes que ningún documento o recordatorio: retirar una propuesta a la lista bloquea el hogar.
     await removeSuppliesOf(ctx, tx, pet.id, deleteExpense);

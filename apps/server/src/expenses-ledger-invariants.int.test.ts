@@ -174,10 +174,17 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: invariantes contables 
       code: "23514",
       constraint: "expenses_ledger_transaction_expense_origin_check",
     });
-    await expect(db().insertInto("expenses_ledger_transaction").values({ id: createId(), ...values, kind: "SETTLEMENT", dedupeKey: `x:${createId()}` }).execute()).rejects.toMatchObject({
+    // Sin origen, ninguno vale; con el de un traspaso a un tutor (RF-GAS-19 CA4), tampoco el de una liquidación.
+    for (const kind of ["SETTLEMENT", "GUARDIAN_TRANSFER"] as const) {
+      await expect(db().insertInto("expenses_ledger_transaction").values({ id: createId(), ...values, kind, dedupeKey: `x:${createId()}` }).execute(), kind).rejects.toMatchObject({ code: "23514", constraint: "expenses_ledger_transaction_one_origin_check" });
+    }
+    const transferId = createId();
+    await db().insertInto("expenses_guardian_transfer").values({ id: transferId, householdId: home.householdId, dependentMemberId: other, guardianMemberId: home.memberId, amountCents: 1, date: "2026-03-01", debtId: transferId, opens: true, supportId: "x", supportCents: -1, triggerCents: 0 }).execute();
+    await expect(db().insertInto("expenses_ledger_transaction").values({ id: createId(), ...values, kind: "SETTLEMENT", dedupeKey: `x:${createId()}`, guardianTransferId: transferId }).execute()).rejects.toMatchObject({
       code: "23514",
       constraint: "expenses_ledger_transaction_settlement_origin_check",
     });
+    await db().deleteFrom("expenses_guardian_transfer").where("id", "=", transferId).execute();
 
     const settlement = { householdId: home.householdId, fromMemberId: other, toMemberId: home.memberId, amountCents: 100, currency: "EUR", date: "2026-03-02" };
     for (const status of ["CONFIRMED", "REJECTED", "CANCELLED", "VOIDED"] as const) {

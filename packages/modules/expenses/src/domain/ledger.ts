@@ -2,6 +2,7 @@
 // RF-GAS-36 y anexos A.5 y A.6). Funciones puras: el servidor las usa al publicar asientos
 // y al calcular saldos; la migración desde killbill, para regenerar y verificar el libro.
 import { sumCents } from "@fogarr/core/lib/money";
+import type { SplitCharge } from "./guardians";
 
 /** Una entrada de un asiento: positivo = le deben; negativo = debe. */
 export interface LedgerEntry {
@@ -33,12 +34,17 @@ export function assertBalanced(entries: readonly LedgerEntry[]): void {
  * entradas a cero se omiten; si todas lo serían (un gasto personal, o quien paga se lo
  * queda entero), el resultado es vacío y no se publica asiento.
  *
- * Lanza si las partes no suman el importe: un asiento descuadrado revierte la escritura.
+ * Con tutores (RF-GAS-19), `charges` dice a quién se cargó la parte de cada miembro que los tenía: esa
+ * parte sale de las entradas de los tutores y no de la suya.
+ *
+ * Lanza si las partes no suman el importe, o los cargos de un miembro no suman su parte: un asiento
+ * descuadrado revierte la escritura.
  */
 export function expenseLedgerEntries(expense: {
   amountCents: number;
   paidByMemberId: string;
   splits: ReadonlyArray<{ memberId: string; amountCents: number }>;
+  charges?: readonly SplitCharge[] | undefined;
 }): LedgerEntry[] {
   const shares = new Map<string, number>();
   for (const split of expense.splits) {
@@ -47,6 +53,8 @@ export function expenseLedgerEntries(expense: {
     shares.set(split.memberId, split.amountCents);
   }
   if (sumCents([...shares.values()]) !== expense.amountCents) throw new LedgerError("Las partes no suman el importe del gasto");
+
+  applyCharges(shares, expense.charges ?? []);
 
   const people = [expense.paidByMemberId, ...[...shares.keys()].filter((memberId) => memberId !== expense.paidByMemberId)];
   const entries = people
@@ -59,6 +67,28 @@ export function expenseLedgerEntries(expense: {
   return entries;
 }
 
+/** Pasa la parte de cada miembro con cargos a sus tutores, comprobando que la suman exactamente. */
+function applyCharges(shares: Map<string, number>, charges: readonly SplitCharge[]): void {
+  const byDependent = new Map<string, Map<string, number>>();
+  for (const charge of charges) {
+    if (!shares.has(charge.dependentMemberId)) throw new LedgerError("Hay un cargo por alguien que no participa");
+    if (!Number.isSafeInteger(charge.amountCents) || charge.amountCents < 0) throw new LedgerError("Un cargo no es un entero de céntimos >= 0");
+    const own = byDependent.get(charge.dependentMemberId) ?? new Map<string, number>();
+    if (own.has(charge.guardianMemberId)) throw new LedgerError("Hay cargos repetidos para un mismo tutor");
+    own.set(charge.guardianMemberId, charge.amountCents);
+    byDependent.set(charge.dependentMemberId, own);
+  }
+  for (const [dependent, own] of byDependent) {
+    if (own.has(dependent)) throw new LedgerError("Nadie es tutor de sí mismo");
+    if (sumCents([...own.values()]) !== shares.get(dependent)) throw new LedgerError("Los cargos a los tutores no suman la parte");
+  }
+  // Primero se vacían todas y después se cargan: quien tuvo tutores al registrarse el gasto puede ser hoy tutor de otro.
+  for (const dependent of byDependent.keys()) shares.set(dependent, 0);
+  for (const own of byDependent.values()) {
+    for (const [guardian, cents] of own) shares.set(guardian, sumCents([shares.get(guardian) ?? 0, cents]));
+  }
+}
+
 /** Lo que un gasto aporta al saldo de cada miembro: sus entradas del asiento, por `memberId`. */
 type ExpenseForLedger = Parameters<typeof expenseLedgerEntries>[0];
 
@@ -68,11 +98,12 @@ type ExpenseForLedger = Parameters<typeof expenseLedgerEntries>[0];
  * el delta de su saldo es `to − from`. Quien no aparecía, o deja de aparecer, cuenta como 0.
  * `after` nulo es un borrado (todo pasa a 0). Sin cambios, `null`. Claves en orden
  * alfabético, para que el rastro sea determinista. Solo identificadores y céntimos: nunca
- * nombres (va a la actividad del hogar).
+ * nombres (va a la actividad del hogar). `transfers`: entradas de los traspasos a tutores que el cambio
+ * obligó a escribir (RF-GAS-19 CA4); se suman a la aportación de después.
  */
-export function ledgerContributionChange(before: ExpenseForLedger, after: ExpenseForLedger | null): { from: Record<string, number>; to: Record<string, number> } | null {
+export function ledgerContributionChange(before: ExpenseForLedger, after: ExpenseForLedger | null, transfers: readonly LedgerEntry[] = []): { from: Record<string, number>; to: Record<string, number> } | null {
   const previous = new Map(expenseLedgerEntries(before).map((entry) => [entry.memberId, entry.amountCents]));
-  const next = new Map(after === null ? [] : expenseLedgerEntries(after).map((entry) => [entry.memberId, entry.amountCents]));
+  const next = balancesFromEntries([...(after === null ? [] : expenseLedgerEntries(after)), ...transfers]);
   const members = [...new Set([...previous.keys(), ...next.keys()])].filter((memberId) => (previous.get(memberId) ?? 0) !== (next.get(memberId) ?? 0)).sort();
   if (members.length === 0) return null;
   return {
@@ -95,14 +126,15 @@ export function balancesFromEntries(entries: readonly LedgerEntry[]): Map<string
  * anuladas no se pasan: no mueven el saldo.
  */
 export function directBalances(
-  expenses: ReadonlyArray<{ amountCents: number; paidByMemberId: string; splits: ReadonlyArray<{ memberId: string; amountCents: number }> }>,
+  expenses: ReadonlyArray<{ amountCents: number; paidByMemberId: string; splits: ReadonlyArray<{ memberId: string; amountCents: number }>; charges?: readonly SplitCharge[] | undefined }>,
   confirmedSettlements: ReadonlyArray<{ fromMemberId: string; toMemberId: string; amountCents: number }> = [],
 ): Map<string, number> {
   const balances = new Map<string, number>();
   const add = (memberId: string, cents: number) => balances.set(memberId, (balances.get(memberId) ?? 0) + cents);
   for (const expense of expenses) {
     add(expense.paidByMemberId, expense.amountCents);
-    for (const split of expense.splits) add(split.memberId, -split.amountCents);
+    for (const split of expense.splits) if (!expense.charges?.some((charge) => charge.dependentMemberId === split.memberId)) add(split.memberId, -split.amountCents);
+    for (const charge of expense.charges ?? []) add(charge.guardianMemberId, -charge.amountCents);
   }
   for (const settlement of confirmedSettlements) {
     add(settlement.fromMemberId, settlement.amountCents);

@@ -175,11 +175,13 @@ export interface SplitMemberInfo {
   hasAccount: boolean;
   /** `false` si ya no está en el hogar; por defecto, activo. */
   active?: boolean;
+  /** Su parte en este gasto la pagan sus tutores (RF-GAS-19): no queda como deuda suya y no avisa. */
+  hasGuardians?: boolean;
 }
 
 /**
  * Aviso del editor de reparto cuando participa un miembro sin cuenta (RF-GAS-18 CA4, decisión
- * D8): sin tutores (RF-GAS-19, v1) su parte queda como deuda suya. Lo que propone:
+ * D8): sin tutores (RF-GAS-19) su parte queda como deuda suya. Lo que propone:
  * repartir por pesos entre los adultos (`adults`) o quitar a los miembros sin cuenta
  * (`canExclude`: solo si queda alguien con cuenta participando).
  */
@@ -208,7 +210,7 @@ export function accountlessHint(participants: readonly string[], members: readon
     if (!parts) return true;
     return (parts.find((part) => part.memberId === memberId)?.amountCents ?? 0) > 0;
   };
-  const accountless = members.filter((member) => warnsAsSplitParticipant(member) && taking(member.id)).map((member) => member.id);
+  const accountless = members.filter((member) => warnsAsSplitParticipant(member) && !member.hasGuardians && taking(member.id)).map((member) => member.id);
   if (accountless.length === 0) return null;
   const participatingAdults = members.filter((member) => !warnsAsSplitParticipant(member) && participants.includes(member.id)).map((member) => member.id);
   const adults = participatingAdults.length > 0 ? participatingAdults : members.filter((member) => !warnsAsSplitParticipant(member) && member.active !== false).map((member) => member.id);

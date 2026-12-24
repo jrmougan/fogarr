@@ -716,9 +716,9 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: liquidaciones, saldos 
       const detail = await eva.get(home.E(`/settlements/${String(third["id"])}`));
       expect(detail.status).toBe(200);
       expect(Object.keys(detail.json ?? {}).sort()).toEqual(
-        ["amountCents", "can", "createdAt", "createdByMemberId", "currency", "date", "fromMemberId", "id", "method", "note", "rejectionReason", "resolvedAt", "resolvedByMemberId", "status", "toMemberId", "updatedAt"].sort(),
+        ["amountCents", "can", "createdAt", "createdByMemberId", "currency", "date", "fromMemberId", "id", "method", "note", "origin", "rejectionReason", "resolvedAt", "resolvedByMemberId", "status", "toMemberId", "updatedAt"].sort(),
       );
-      expect(detail.json).toMatchObject({ amountCents: 300, status: "REJECTED", fromMemberId: home.m.carlos, toMemberId: home.m.eva, date: day(-2), method: "CASH", createdByMemberId: home.m.carlos, resolvedByMemberId: home.m.eva, rejectionReason: "No" });
+      expect(detail.json).toMatchObject({ amountCents: 300, status: "REJECTED", origin: "DECLARED", fromMemberId: home.m.carlos, toMemberId: home.m.eva, date: day(-2), method: "CASH", createdByMemberId: home.m.carlos, resolvedByMemberId: home.m.eva, rejectionReason: "No" });
       expect((await ana.get(home.E(`/settlements/${createId()}`))).status).toBe(404);
 
       // RF-NUC-164: la liquidación se resuelve como entidad, con su ruta.

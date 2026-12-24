@@ -137,6 +137,23 @@ export async function withTriggersDisabled(
 }
 
 /**
+ * Hace fallar toda inserción en `table` mientras dura `run`: al insertar o, con `atCommit`, al confirmar la
+ * transacción, con todo ya escrito. Para comprobar que un fallo a mitad no deja nada.
+ */
+export async function withFailingInserts(table: string, options: { atCommit: boolean }, run: () => Promise<void>): Promise<void> {
+  const db = getRootDb();
+  const on = sql.id(table);
+  await sql`CREATE FUNCTION test_boom() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fallo provocado'; END $$`.execute(db);
+  try {
+    if (options.atCommit) await sql`CREATE CONSTRAINT TRIGGER test_boom AFTER INSERT ON ${on} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION test_boom()`.execute(db);
+    else await sql`CREATE TRIGGER test_boom BEFORE INSERT ON ${on} FOR EACH ROW EXECUTE FUNCTION test_boom()`.execute(db);
+    await run();
+  } finally {
+    await sql`DROP FUNCTION test_boom() CASCADE`.execute(db);
+  }
+}
+
+/**
  * Quita el guardián de la sincronización (`./sync-guard`) de unas tablas, en la base de datos recién
  * creada de ESTE fichero: para quien las escribe sin pasar por su módulo y sin dispositivos que
  * sincronizar (el importador en una instancia nueva, un proveedor de mentira).

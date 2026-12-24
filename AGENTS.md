@@ -323,8 +323,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
 - **Hogares, miembros y módulos por hogar**: existen (API revisión 3 y web: `/households`,
   `/h/{id}/settings`). El estado «Saldando cuentas» (`SETTLING`, API revisión 23;
   `docs/cambios/2026-12-10-hogar-saldando-cuentas.md`) lo fija y lo quita el `OWNER` en la zona
-  de peligro de los ajustes de la WEB (la aplicación solo lo muestra); no crea liquidaciones
-  («cerrar para liquidar», RF-GAS-42, es v1); sus decisiones están confirmadas en
+  de peligro de los ajustes de la WEB (la aplicación solo lo muestra); los pagos los
+  propone Gastos (RF-GAS-42); sus decisiones están confirmadas en
   la propuesta. Transferir la propiedad y pasar de `GROUP` a `HOME` están en `lifecycle.service.ts`. Faltan: cambiar la moneda, acceso por módulo,
   avatar y color de miembro, el correo de los miembros para `ADMIN`, los avisos al salir y
   el resto de efectos de una baja (las claves de API limitadas al hogar se revocan y deja de
@@ -686,7 +686,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   Sus decisiones están confirmadas en la propuesta. Faltan:
   el consumo por miembro y los avisos de presupuesto (RF-GAS-50, v1),
   el aviso de salud del OCR (RF-GAS-30 CA2, v1),
-  «cerrar para liquidar» (RF-GAS-42, v1), el push y el correo de los
+  el push y el correo de los
   avisos y el resto de tipos de RF-GAS-60, en la aplicación el ticket en cola SIN gasto
   y la cámara propia (apartado «Aplicación») y la migración desde killbill. `SETTLING` lo respetan los servicios de Gastos (corta los gastos
   y deja saldar) y lo fija el `OWNER` desde los ajustes del hogar en la web. Las decisiones conservadoras
@@ -702,9 +702,20 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   de un gasto importado (`DELETED`, RF-GAS-05 CA6; API revisión 25,
   `docs/cambios/2026-12-11-gastos-lapida-al-borrar.md`): la vista previa
   (`imports.preview`) marca esas filas «Borrado antes» y solo vuelven marcándolas a mano
-  (`includeDeleted`); «pasar a compartido» (RF-GAS-08, v1) aún no escribe `MOVED`. La
+  (`includeDeleted`); «pasar a compartido» escribe `MOVED`. La
   aplicación no importa CSV. En la interfaz no hay selector de rango ni vista
   por miembro de la analítica (la API los admite).
+  **Dinero entre personas** (RF-GAS-08, 19 y 42, API revisión 51, migración `expenses/0014`;
+  `docs/cambios/2026-12-20-gastos-dinero-entre-personas.md`): *tutores*: lo que se carga a cada tutor vive en
+  `expenses_split_charge`, por gasto, y quien escriba partes escribe sus cargos con la MISMA función
+  (`server/guardians.service.ts`); la deuda que el menor ya tenía la asumen al nombrarlos con un asiento propio
+  (`expenses_guardian_transfer`): calcularla al vuelo volvería a reclamar lo ya pagado. Cada
+  traspaso guarda el gasto o el cobro del que sale y solo `transfersForChange` decide cuánto queda de él. *Pasar a compartido* (`share.service.ts`): `inBothHouseholds` de
+  `@/core/households` es el ÚNICO sitio que abre una transacción sobre dos hogares; el rastro
+  (`expenses_shared_expense`) hace que repetirlo diga dónde está el gasto. *Saldar cuentas*
+  (`closing.service.ts`): consume `core.household.statusChanged` y propone los pagos del plan con
+  `origin = 'CLOSING'`. Falta la aplicación. Sus decisiones están
+  confirmadas (2026-12-24) en la propuesta.
   **Invariantes en la base de datos** (`docs/cambios/2026-12-11-invariantes-contables-en-la-base-de-datos.md`,
   migración `expenses/0010`): disparadores diferidos rechazan AL COMMIT un gasto cuyas partes no
   suman su importe y un asiento que no suma cero o no tiene entradas; una prueba que escriba
@@ -920,7 +931,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
   (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y qué enseña el widget
   de Listas.
-- Trazabilidad: `pnpm spec:check` da 374 de 453, con el correo y las preferencias de avisos (RF-NUC-49, 92 y 94), la cuenta y el ciclo de vida del hogar (RF-NUC-14, 17, 26, 28, 33, 141 y 172), con «Primeros pasos» y el código de instalación, «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (62 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (128 del núcleo, con la actividad y la búsqueda, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 377 de 453, con el correo y las preferencias de avisos (RF-NUC-49, 92 y 94), la cuenta y el ciclo de vida del hogar (RF-NUC-14, 17, 26, 28, 33, 141 y 172), con «Primeros pasos» y el código de instalación, «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (62 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (128 del núcleo, con la actividad y la búsqueda, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»).

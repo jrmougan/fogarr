@@ -39,7 +39,7 @@ export type CoreRotationMode = "DAY" | "OCCURRENCE" | "WEEK";
 
 export type CoreSyncOp = "DELETE" | "UPSERT";
 
-export type ExpensesLedgerKind = "EXPENSE" | "SETTLEMENT" | "SETTLEMENT_VOID";
+export type ExpensesLedgerKind = "EXPENSE" | "GUARDIAN_TRANSFER" | "SETTLEMENT" | "SETTLEMENT_VOID";
 
 export type ExpensesReceiptScanStatus = "EMPTY" | "FAILED" | "PARTIAL" | "SUCCEEDED";
 
@@ -767,6 +767,23 @@ export interface ExpensesExpenseTag {
   tagId: string;
 }
 
+export interface ExpensesGuardianTransfer {
+  amountCents: number;
+  createdAt: Generated<Timestamp>;
+  date: string;
+  debtId: string;
+  dependentMemberId: string;
+  guardianMemberId: string;
+  householdId: string;
+  id: string;
+  opens: boolean;
+  seq: Generated<number>;
+  supportCents: number;
+  supportId: string;
+  triggerCents: number;
+  triggerId: string | null;
+}
+
 export interface ExpensesImportTombstone {
   createdAt: Generated<Timestamp>;
   householdId: string;
@@ -800,12 +817,21 @@ export interface ExpensesLedgerTransaction {
   createdAt: Generated<Timestamp>;
   dedupeKey: string;
   expenseId: string | null;
+  guardianTransferId: string | null;
   householdId: string;
   id: string;
   kind: ExpensesLedgerKind;
   postedDate: string;
   settlementId: string | null;
   updatedAt: Generated<Timestamp>;
+}
+
+export interface ExpensesMemberGuardian {
+  createdAt: Generated<Timestamp>;
+  dependentMemberId: string;
+  guardianMemberId: string;
+  householdId: string;
+  id: string;
 }
 
 export interface ExpensesMemberProfile {
@@ -920,12 +946,22 @@ export interface ExpensesSettlement {
   id: string;
   method: Generated<ExpensesSettlementMethod>;
   note: string | null;
+  origin: Generated<string>;
   rejectionReason: string | null;
   resolvedAt: Timestamp | null;
   resolvedByMemberId: string | null;
   status: Generated<ExpensesSettlementStatus>;
   toMemberId: string;
   updatedAt: Generated<Timestamp>;
+}
+
+export interface ExpensesSharedExpense {
+  createdAt: Generated<Timestamp>;
+  expenseId: string;
+  householdId: string;
+  id: string;
+  targetExpenseId: string;
+  targetHouseholdId: string;
 }
 
 export interface ExpensesSplit {
@@ -937,6 +973,16 @@ export interface ExpensesSplit {
   inputValue: number | null;
   memberId: string;
   updatedAt: Generated<Timestamp>;
+}
+
+export interface ExpensesSplitCharge {
+  amountCents: number;
+  createdAt: Generated<Timestamp>;
+  dependentMemberId: string;
+  expenseId: string;
+  guardianMemberId: string;
+  householdId: string;
+  id: string;
 }
 
 export interface ExpensesTag {
@@ -1851,10 +1897,12 @@ export interface DB {
   expenses_category: ExpensesCategory;
   expenses_expense: ExpensesExpense;
   expenses_expense_tag: ExpensesExpenseTag;
+  expenses_guardian_transfer: ExpensesGuardianTransfer;
   expenses_import_tombstone: ExpensesImportTombstone;
   expenses_ledger_account: ExpensesLedgerAccount;
   expenses_ledger_entry: ExpensesLedgerEntry;
   expenses_ledger_transaction: ExpensesLedgerTransaction;
+  expenses_member_guardian: ExpensesMemberGuardian;
   expenses_member_profile: ExpensesMemberProfile;
   expenses_receipt_line_assignee: ExpensesReceiptLineAssignee;
   expenses_receipt_line_item: ExpensesReceiptLineItem;
@@ -1863,7 +1911,9 @@ export interface DB {
   expenses_recurring_series: ExpensesRecurringSeries;
   expenses_recurring_split: ExpensesRecurringSplit;
   expenses_settlement: ExpensesSettlement;
+  expenses_shared_expense: ExpensesSharedExpense;
   expenses_split: ExpensesSplit;
+  expenses_split_charge: ExpensesSplitCharge;
   expenses_tag: ExpensesTag;
   lists_item: ListsItem;
   lists_list: ListsList;

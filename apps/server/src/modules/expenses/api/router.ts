@@ -5,12 +5,14 @@ import { listBudgets, removeBudget, setBudget } from "../server/budgets.service"
 import { createCategory, duplicateCategory, listCategories, removeCategory, reorderCategories, updateCategory } from "../server/categories.service";
 import { exportCsv } from "../server/exports.service";
 import { createExpense, getExpense, getReceiptLines, listExpenses, removeExpense, setExpenseReceipt, updateExpense } from "../server/expenses.service";
+import { setGuardians } from "../server/guardians.service";
 import { importExpenses, previewImport } from "../server/imports.service";
 import { dismissReview } from "../server/receipt-scan-requests.service";
 import { getOcrStatus, getScan, scanReceipt } from "../server/receipt-scans.service";
 import { recreateSeries } from "../server/recurring-recreate.service";
 import { endSeries, getSeries, listSeries } from "../server/recurring.service";
 import { getMemberProfile, getSettings, listMemberProfiles, setMemberProfile, setSettings } from "../server/settings.service";
+import { shareExpense } from "../server/share.service";
 import { cancelSettlement, confirmSettlement, createSettlement, getSettlement, listSettlements, rejectSettlement, updateSettlement, voidSettlement } from "../server/settlements.service";
 import { createTag, listTags, removeTag, updateTag } from "../server/tags.service";
 
@@ -23,6 +25,7 @@ export const expensesRouter = api.expenses.router({
     get: api.expenses.expenses.get.handler(({ input, context }) => getExpense(context.ctx, input, context.t)),
     update: api.expenses.expenses.update.handler(({ input, context }) => updateExpense(context.ctx, input, context.t)),
     remove: api.expenses.expenses.remove.handler(({ input, context }) => removeExpense(context.ctx, input)),
+    share: api.expenses.expenses.share.handler(({ input, context }) => shareExpense(context.ctx, input, context.t)),
     setReceipt: api.expenses.expenses.setReceipt.handler(({ input, context }) => setExpenseReceipt(context.ctx, input, context.t)),
     receiptLines: api.expenses.expenses.receiptLines.handler(({ input, context }) => getReceiptLines(context.ctx, input)),
   },
@@ -86,6 +89,7 @@ export const expensesRouter = api.expenses.router({
     list: api.expenses.memberProfiles.list.handler(({ context }) => listMemberProfiles(context.ctx)),
     get: api.expenses.memberProfiles.get.handler(({ input, context }) => getMemberProfile(context.ctx, input)),
     set: api.expenses.memberProfiles.set.handler(({ input, context }) => setMemberProfile(context.ctx, input)),
+    setGuardians: api.expenses.memberProfiles.setGuardians.handler(({ input, context }) => setGuardians(context.ctx, input)),
   },
   settings: {
     get: api.expenses.settings.get.handler(({ context }) => getSettings(context.ctx)),

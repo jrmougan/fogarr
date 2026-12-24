@@ -25,3 +25,10 @@ export function useSetMemberProfile() {
   const invalidate = useInvalidateExpenses();
   return useMutation(api.memberProfiles.set.mutationOptions({ onSuccess: invalidate }));
 }
+
+/** Fija los tutores de un miembro sin cuenta (`contract.expenses.memberProfiles.setGuardians`): cambian también los saldos. */
+export function useSetMemberGuardians() {
+  const api = useExpensesApi();
+  const invalidate = useInvalidateExpenses();
+  return useMutation(api.memberProfiles.setGuardians.mutationOptions({ onSuccess: invalidate }));
+}

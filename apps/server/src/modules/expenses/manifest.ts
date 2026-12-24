@@ -28,6 +28,10 @@ const manifest: ServerModuleManifest = {
     "expenses_recurring_series",
     "expenses_recurring_split",
     "expenses_import_tombstone",
+    "expenses_member_guardian",
+    "expenses_split_charge",
+    "expenses_guardian_transfer",
+    "expenses_shared_expense",
   ],
   router: () => import("./api/router").then((m) => m.expensesRouter),
   resolvers: {
@@ -62,6 +66,21 @@ const manifest: ServerModuleManifest = {
     {
       event: "core.attachment.deleted",
       handler: () => import("./server/receipt-attachments.service").then((m) => m.onAttachmentDeleted),
+    },
+    // Quien sale del hogar pierde sus tutores y deja de serlo; quien se une (también un miembro que gana
+    // cuenta) empieza sin ellos (RF-GAS-19 CA5). Idempotentes.
+    {
+      event: "core.member.left",
+      handler: () => import("./server/guardians.service").then((m) => m.onMembershipChanged),
+    },
+    {
+      event: "core.member.joined",
+      handler: () => import("./server/guardians.service").then((m) => m.onMembershipChanged),
+    },
+    // El hogar pasa a «Saldando cuentas»: se proponen los pagos del plan completo (RF-GAS-42). Idempotente.
+    {
+      event: "core.household.statusChanged",
+      handler: () => import("./server/closing.service").then((m) => m.onHouseholdStatusChanged),
     },
   ],
   providers: {

@@ -9,6 +9,7 @@ import { failureText } from "@/core/api";
 import type { HouseholdView } from "@/core/household";
 import { Card, CheckboxField, SelectField, SwitchField, TextField } from "@/ui";
 import { ExpensesTabs } from "../components/expenses-tabs";
+import { GuardiansCard } from "../components/guardians-card";
 
 function ProfileRow({ householdId, profile, name, disabled }: { householdId: string; profile: MemberProfile; name: string; disabled: boolean }) {
   const t = useTranslations();
@@ -39,7 +40,7 @@ function ProfileRow({ householdId, profile, name, disabled }: { householdId: str
 }
 
 /**
- * Ajustes de Gastos (RF-GAS-18 y RF-GAS-20): el reparto predeterminado del hogar y, por
+ * Ajustes de Gastos (RF-GAS-18, RF-GAS-19 y RF-GAS-20): quién paga lo de quien no tiene cuenta, el reparto predeterminado del hogar y, por
  * miembro, si entra en él y con qué peso; solo afectan a los gastos nuevos. Y los métodos de
  * pago que el hogar ofrece al saldar (RF-GAS-37): al menos uno.
  */
@@ -112,6 +113,7 @@ export function ExpensesSettingsPage({ household }: { household: HouseholdView }
           </ul>
         </Card>
       ) : null}
+      {profiles.data && members.data ? <GuardiansCard householdId={household.id} members={members.data.items} profiles={profiles.data.items} disabled={readOnly} /> : null}
     </div>
   );
 }

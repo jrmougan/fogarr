@@ -13,6 +13,14 @@ import { findExpenseOrigin, lockExpense } from "./expenses.repo";
 export const budgetLockKey = (categoryId: string) => `expenses.budget:${categoryId}`;
 
 /**
+ * Clave de lo que deben los miembros con tutores (RF-GAS-19 CA4). La toma quien vaya a leer su saldo para
+ * escribir un traspaso, DESPUÉS de sus propias escrituras: dos cambios a la vez no asumen la misma deuda
+ * ni la dejan sin asumir. Con ella tomada no se crean cuentas del libro (`setGuardians` crea antes las de un miembro y
+ * sus tutores) ni se toca un coste (`syncFromProvider` va antes): quien los tenga puede estar esperándola. Va detrás del gasto (o el pago) y del hogar, y antes de las series de recordatorios.
+ */
+export const GUARDIAN_DEBT_LOCK = "expenses.guardianDebt";
+
+/**
  * Congela la pertenencia al hogar mientras se escribe un gasto (alta o edición): bloquea con
  * `FOR SHARE` las filas de los miembros ACTIVOS. Una baja (`core.members.remove`) o un cambio
  * de un miembro bloqueado espera a que el gasto se confirme, y un gasto que llega después de

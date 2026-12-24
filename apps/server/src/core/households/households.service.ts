@@ -212,9 +212,9 @@ export async function updateHousehold(ctx: HouseholdContext, input: HouseholdUpd
  * Cambia el estado del hogar (RF-NUC-25): archivar, reabrir y pasar a «saldando cuentas»
  * (`SETTLING`) o volver de él. El permiso `core.household.archive` es de los pocos que valen
  * en un hogar archivado: si no, no se podría reabrir. El hogar personal siempre está `ACTIVE`
- * (RF-NUC-20). La transición se valida con la fila bloqueada. `SETTLING` no crea liquidaciones
- * («cerrar para liquidar», RF-GAS-42, es v1): solo hace que Gastos corte sus escrituras
- * (RF-GAS-09); el núcleo y los demás módulos siguen igual.
+ * (RF-NUC-20). La transición se valida con la fila bloqueada. En `SETTLING` Gastos corta
+ * sus escrituras (RF-GAS-09) y propone los pagos que faltan, después, al recibir el evento
+ * (RF-GAS-42); el núcleo y los demás módulos siguen igual.
  *
  * Emite `core.household.statusChanged` en la misma transacción.
  *

@@ -1,3 +1,4 @@
+import { effectiveGuardians } from "@fogarr/module-expenses/domain/guardians";
 import { DEFAULT_SHARES, defaultIncludeInSplit } from "@fogarr/module-expenses/domain/policy";
 import { canonicalMemberOrder, type SplitProfile } from "@fogarr/module-expenses/domain/splits";
 import type { TenantDb } from "@/core/db";
@@ -22,6 +23,14 @@ export async function loadMembers(db: TenantDb): Promise<HouseholdMember[]> {
   return canonicalMemberOrder(
     rows.map((row) => ({ id: row.id, displayName: row.displayName, hasAccount: row.userId !== null, active: row.status === "ACTIVE", joinedAt: row.joinedAt })),
   );
+}
+
+/**
+ * Tutores que cuentan HOY, por miembro y en orden canónico (RF-GAS-19); quien no tiene no aparece. Quien
+ * escriba un gasto con ellos los lee después de `lockActiveMembers`: `setGuardians` espera a que acabe.
+ */
+export async function loadGuardians(db: TenantDb, members: readonly HouseholdMember[]): Promise<Map<string, string[]>> {
+  return effectiveGuardians(members, await db.selectFrom("expenses_member_guardian").select(["dependentMemberId", "guardianMemberId"]).execute());
 }
 
 /**

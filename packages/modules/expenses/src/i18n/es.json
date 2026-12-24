@@ -135,6 +135,12 @@
       "RECEIPT_CONFLICT": "El gasto ya tiene otra foto del ticket: alguien la cambió mientras tanto. Descarta esta o cámbiala desde el detalle.",
       "RECEIPT_EXPENSE_MISSING": "El gasto de esta foto no está en el servidor (¿se envió el gasto?). Envía antes el gasto y reintenta.",
       "RECEIPT_TARGET_INVALID": "No se sabe a qué gasto va esta foto. Descártala y hazla desde el detalle del gasto.",
+      "EXPENSE_ALREADY_SHARED": "Este gasto ya está en un hogar compartido",
+      "EXPENSE_HAS_DOCUMENTS": "Este gasto tiene documentos en el archivador. Muévelos o bórralos antes de pasarlo a otro hogar",
+      "CATEGORY_REQUIRED": "Su categoría no existe en ese hogar. Elige una de las suyas",
+      "SHARE_TARGET_INVALID": "A ese hogar no se puede pasar este gasto",
+      "DEPENDENT_HAS_ACCOUNT": "Solo puede tener tutores alguien sin cuenta en fogarr",
+      "GUARDIAN_INVALID": "Un tutor tiene que estar en el hogar y tener cuenta en fogarr",
       "LEDGER_INCONSISTENT": "Los saldos del hogar no cuadran y no se puede calcular quién paga a quién. Avisa al administrador del servidor."
     },
     "activity": {
@@ -153,7 +159,8 @@
         "note": "Nota",
         "rejectionReason": "Motivo del rechazo",
         "every": "Se repite cada",
-        "unit": "Periodo"
+        "unit": "Periodo",
+        "guardians": "Tutores"
       },
       "unit": {
         "WEEK": "Semanas",
@@ -164,13 +171,18 @@
         "created": "Se registró el gasto «{description}»",
         "updated": "Se editó el gasto «{description}»",
         "deleted": "Se eliminó el gasto «{description}»",
-        "recurred": "Se creó el gasto recurrente «{description}»"
+        "recurred": "Se creó el gasto recurrente «{description}»",
+        "shared": "Se pasó el gasto «{description}» a otro hogar"
+      },
+      "memberProfile": {
+        "guardiansChanged": "Se cambiaron los tutores de {member}"
       },
       "category": {
         "deleted": "Se borró la categoría «{name}» y sus gastos pasaron a «{target}»"
       },
       "settlement": {
         "requested": "Se registró un pago de {from} a {to}",
+        "proposed": "Al saldar cuentas se propuso un pago de {from} a {to}",
         "updated": "Se cambió el pago pendiente de {from} a {to}",
         "confirmed": "Se confirmó el pago de {from} a {to}",
         "rejected": "Se rechazó el pago de {from} a {to}",
@@ -212,7 +224,7 @@
       "ITEMIZED": "Por líneas"
     },
     "settling": {
-      "notice": "El hogar está saldando cuentas: no se apuntan, editan ni borran gastos. Se pueden declarar y confirmar pagos hasta dejar los saldos a cero"
+      "notice": "El hogar está saldando cuentas: no se apuntan, editan ni borran gastos. Al empezar, fogarr propone los pagos que faltan para quedar en paz: están en «Saldos», y cada uno lo confirma quien cobra cuando recibe el dinero"
     },
     "home": {
       "new": "Nuevo gasto",
@@ -311,6 +323,43 @@
       "seeSeries": "Ver gastos recurrentes",
       "recreateSeries": "Terminar y crear otra igual"
     },
+    "share": {
+      "action": "Pasar a un hogar compartido",
+      "title": "Pasar a un hogar compartido",
+      "intro": "«{description}» dejará de estar en tu hogar personal y no se puede deshacer.",
+      "visible": "En «{name}», los demás verán el concepto, el importe, la fecha, las notas y el ticket.",
+      "target": "Hogar",
+      "choose": "Elige un hogar",
+      "noTargets": "No tienes ningún hogar al que pasarlo. Tiene que ser un hogar compartido y activo, con la misma moneda, con Gastos activado y donde no seas invitado.",
+      "loadError": "No se han podido cargar los datos de ese hogar",
+      "categoryNeeded": "«{name}» no tiene la categoría de este gasto: elige una de las suyas",
+      "chooseCategory": "Elige una categoría",
+      "origin": "Este gasto viene de un coste de otro módulo. El coste se conserva en tu hogar personal, pero se queda sin gasto.",
+      "allocation": "Está imputado a «{title}»: su importe dejará de contar allí.",
+      "seriesMoves": "Es el primero de una serie: los próximos se crearán en el hogar nuevo, con el concepto y el importe de este. Los que ya se han creado se quedan en el personal.",
+      "seriesStays": "La serie de la que forma parte se queda en tu hogar personal: solo pasa este gasto.",
+      "submit": "Pasar el gasto",
+      "doneTitle": "El gasto ya está en «{name}»",
+      "alreadyTitle": "Este gasto ya se había pasado a «{name}»",
+      "otherHousehold": "otro hogar",
+      "discardedTags": "{count, plural, one {Se ha quedado sin la etiqueta {names}, que no existe allí.} other {Se ha quedado sin las etiquetas {names}, que no existen allí.}}",
+      "open": "Ver el gasto en su hogar"
+    },
+    "guardians": {
+      "title": "Tutores",
+      "hint": "Si alguien no tiene cuenta en fogarr, por ejemplo un niño, elige quién paga su parte: sus tutores, a partes iguales.",
+      "effects": "Los gastos ya apuntados no cambian. Lo que ya debiera pasa ahora a sus tutores, y será de ellos aunque luego los cambies.",
+      "of": "Tutores de {name}",
+      "none": "Sin tutores: su parte queda como deuda suya",
+      "save": "Guardar tutores de {name}",
+      "saved": "Tutores guardados",
+      "max": "Como mucho, {max} tutores",
+      "inChargeOf": "A cargo de {names}",
+      "charged": "{count, plural, one {La paga {names}} other {La pagan {names}}}",
+      "chargedItem": "{name} ({amount})",
+      "assumed": "Por {name}: {amount} en partes de todos los gastos hasta hoy, ya pagados o no",
+      "carried": "Por {name}: {amount} que ya debía y pasó a su cargo, pagados o no"
+    },
     "allocation": {
       "label": "Imputado a",
       "action": "Imputar a…",
@@ -345,7 +394,10 @@
       "isOwedAmount": "Le deben {amount}",
       "owesAmount": "Debe {amount}",
       "pendingOut": "{amount} pendientes de confirmación",
-      "pendingIn": "{amount} por confirmar"
+      "pendingIn": "{amount} por confirmar",
+      "proposedOut": "pago propuesto de {amount}",
+      "proposedIn": "cobro propuesto de {amount}",
+      "planCovered": "No hace falta ningún pago más: los que están pendientes dejan las cuentas a cero"
     },
     "categories": {
       "custom": "Categorías del hogar",
@@ -432,6 +484,18 @@
         "title": "Pago rechazado",
         "body": "{name} ha rechazado tu pago de {amount}"
       },
+      "settlementProposed": {
+        "title": "Toca saldar cuentas",
+        "body": "Debes {amount} a {name} en {household}"
+      },
+      "settlementProposalUpdated": {
+        "title": "Pago propuesto cambiado",
+        "body": "Para saldar cuentas, {from} paga ahora {amount} a {to}"
+      },
+      "settlementProposalRejected": {
+        "title": "Pago propuesto rechazado",
+        "body": "{name} ha rechazado el pago de {amount} propuesto al saldar cuentas. La deuda sigue pendiente."
+      },
       "receiptScanReady": {
         "title": "Ticket listo para revisar",
         "body": "Ya se ha leído el ticket de «{description}». Revísalo antes de usar sus datos."
@@ -481,6 +545,15 @@
       "note": "Nota (opcional)",
       "status": "Estado",
       "registeredBy": "Registrado por",
+      "registeredByClosing": "fogarr, al saldar cuentas",
+      "closing": "Propuesto al saldar cuentas",
+      "closingStatus": "Pendiente de pago",
+      "closingHint": {
+        "toMe": "Cuando recibas el dinero, confírmalo.",
+        "fromMe": "Cuando se lo pagues, {to} lo confirmará.",
+        "other": "Lo confirma {to} cuando reciba el dinero."
+      },
+      "closingRejectBody": "Se quita la propuesta de pago. El saldo no cambia: la deuda sigue ahí.",
       "resolvedBy": "Resuelto por",
       "rejectionReason": "Motivo del rechazo",
       "samePerson": "Quien paga y quien cobra deben ser personas distintas",
@@ -513,7 +586,10 @@
         "pendingFromMe": "Has dicho que pagaste a {to}",
         "fromMe": "Pagaste a {to}",
         "pending": "{from} dice que ha pagado a {to}",
-        "other": "{from} pagó a {to}"
+        "other": "{from} pagó a {to}",
+        "closingToMe": "{from} te debe {amount}",
+        "closingFromMe": "Debes {amount} a {to}",
+        "closing": "{from} debe {amount} a {to}"
       }
     },
     "receipt": {

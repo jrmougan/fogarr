@@ -1030,6 +1030,11 @@ describe.skipIf(!integrationDatabaseAvailable())("adjuntos (PostgreSQL y disco)"
       expect((await content(ana, casaA, copy.id)).status).toBe(200);
       expect((await content(ana, personalA, copy.id)).status).toBe(404);
       expect((await content(ana, casaA, original)).status).toBe(404);
+      // Con `rename` no llega nada de lo que la persona escribió: ni el nombre del fichero ni el título.
+      const neutral = await copyToHousehold(source, target, original, { rename: "ticket" });
+      expect(neutral).toMatchObject({ originalName: "ticket.webp", title: null });
+      expect((await content(ana, casaA, neutral.id)).headers.get("content-disposition")).toContain('filename="ticket.webp"');
+      expect((await del(ana, H(casaA, `/attachments/${neutral.id}`))).status).toBe(200);
       // Borrar la copia no afecta al original.
       expect((await del(ana, H(casaA, `/attachments/${copy.id}`))).status).toBe(200);
       expect((await content(ana, personalA, original)).status).toBe(200);

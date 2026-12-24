@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import es from "../i18n/es.json";
-import { BALANCE_LIST_MIN_MEMBERS, balanceSentence, balanceSummary } from "./balance-summary";
+import { BALANCE_LIST_MIN_MEMBERS, balanceSentence, balanceSummary, proposedTotals } from "./balance-summary";
 import type { MemberBalance } from "./types";
 
 function member(memberId: string, balanceCents: number, pending: { out?: number; in?: number } = {}, status: "ACTIVE" | "FORMER" = "ACTIVE"): MemberBalance {
@@ -108,5 +108,26 @@ describe("balanceSummary: «Tu saldo» con lo pendiente junto al saldo real", ()
     }
     expect(keys.size).toBe(10);
     for (const key of keys) expect(hasText(key), key).toBe(true);
+  });
+});
+
+describe("pagos propuestos al saldar cuentas", () => {
+  const closing = { fromMemberId: "a", toMemberId: "b", amountCents: 2000, status: "PENDING", origin: "CLOSING" };
+
+  it("RF-GAS-42: lo propuesto se dice aparte de lo declarado, sin afirmar que alguien haya pagado", () => {
+    const proposed = proposedTotals([closing, { ...closing, amountCents: 500, origin: "DECLARED" }, { ...closing, status: "CONFIRMED" }]);
+    expect(balanceSentence({ balanceCents: -2500, pendingOutCents: 2500, pendingInCents: 0 }, "self", proposed.get("a"))).toEqual([
+      { key: "expenses.widgets.youOweAmount", amountCents: 2500 },
+      { key: "expenses.widgets.youPendingOut", amountCents: 500 },
+      { key: "expenses.balances.proposedOut", amountCents: 2000 },
+    ]);
+    expect(balanceSentence({ balanceCents: 2000, pendingOutCents: 0, pendingInCents: 2000 }, "self", proposed.get("b"))).toEqual([
+      { key: "expenses.widgets.owedToYouAmount", amountCents: 2000 },
+      { key: "expenses.balances.proposedIn", amountCents: 2000 },
+    ]);
+  });
+
+  it("RF-GAS-42: si los pagos leídos son más recientes que los saldos, nunca se propone más de lo pendiente", () => {
+    expect(balanceSentence({ balanceCents: -100, pendingOutCents: 0, pendingInCents: 0 }, "other", { pendingOutCents: 100, pendingInCents: 0 })).toEqual([{ key: "expenses.balances.owesAmount", amountCents: 100 }]);
   });
 });
