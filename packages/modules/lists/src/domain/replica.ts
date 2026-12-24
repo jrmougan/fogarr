@@ -185,6 +185,7 @@ function createdItem(list: SyncList, siblings: Iterable<ListItem>, input: WriteI
     url: urlOf(input.url),
     estimatedPriceCents: input.estimatedPriceCents ?? null,
     photoAttachmentId: null,
+    dueDate: input.dueDate ?? null,
   };
 }
 
@@ -200,6 +201,7 @@ function updatedItem(list: SyncList, item: ListItem, input: WriteInput<"lists.it
   if (input.url !== undefined) next.url = urlOf(input.url);
   if (input.estimatedPriceCents !== undefined) next.estimatedPriceCents = input.estimatedPriceCents;
   if (input.photoAttachmentId !== undefined) next.photoAttachmentId = input.photoAttachmentId;
+  if (input.dueDate !== undefined) next.dueDate = input.dueDate;
   const aisle = normalizeAisle(input.aisleKey, isAisleKey);
   if (capabilitiesOf(list.type).aisles) {
     if (aisle.kind === "set") next.aisleKey = aisle.key;

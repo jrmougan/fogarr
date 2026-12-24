@@ -124,7 +124,9 @@
       "moveUp": "Subir «{name}»",
       "moveDown": "Bajar «{name}»",
       "reorderFailed": "No se pudo guardar el orden",
-      "aislesLink": "Pasillos del hogar"
+      "aislesLink": "Pasillos del hogar",
+      "templatesLink": "Plantillas",
+      "hiddenLink": "Artículos que ya no se sugieren"
     },
     "archived": {
       "title": "Listas archivadas",
@@ -147,7 +149,10 @@
       "save": "Guardar",
       "cancel": "Cancelar",
       "created": "Lista creada",
-      "saved": "Cambios guardados"
+      "saved": "Cambios guardados",
+      "template": "Empezar desde una plantilla",
+      "noTemplate": "Vacía, sin plantilla",
+      "templateOption": "{name} ({type})"
     },
     "detail": {
       "back": "Listas",
@@ -197,7 +202,14 @@
       "openLink": "Abrir el enlace de «{name}» en otra pestaña ({host})",
       "openPhoto": "Ver la foto de «{name}»",
       "photoOf": "Foto de «{name}»",
-      "estimated": "Estimado: {total}"
+      "estimated": "Estimado: {total}",
+      "setDue": "Poner fecha",
+      "newDue": "Fecha de lo que añadas ahora",
+      "clearDue": "Añadir sin fecha",
+      "sortLabel": "Orden",
+      "sortManual": "Orden de la lista",
+      "sortDue": "Por fecha",
+      "highlighted": "Es este"
     },
     "add": {
       "title": "Añadir a la lista",
@@ -237,14 +249,20 @@
       "photo": "Foto",
       "addPhoto": "Añadir foto",
       "changePhoto": "Cambiar foto",
-      "removePhoto": "Quitar foto"
+      "removePhoto": "Quitar foto",
+      "dueDate": "Fecha",
+      "dueHint": "Avisa ese día a quien la tenga asignada o, si no la tiene nadie, a quienes ven la lista.",
+      "clearDue": "Quitar fecha"
     },
     "widgets": {
       "overview": {
         "empty": "No hay listas",
         "pending": "{count, plural, one {# pendiente} other {# pendientes}}",
         "open": "Abrir listas",
-        "done": "Todo marcado"
+        "done": "Todo marcado",
+        "mine": "Asignado a mí: {count}",
+        "allDone": "Todo al día: no queda nada pendiente en las listas.",
+        "more": "{count, plural, one {y # lista más con pendientes} other {y # listas más con pendientes}}"
       }
     },
     "outbox": {
@@ -379,6 +397,115 @@
         "title": "{listName}",
         "body": "{actorName} te ha añadido a esta lista"
       }
+    },
+    "sharing": {
+      "with": "Compartida con {names}",
+      "alone": "Compartida con algunas personas: de momento solo la ves tú",
+      "some": "Compartida con algunas personas",
+      "people": "Con quién la compartes",
+      "peopleHint": "Solo la verán las personas marcadas y tú. Quien administra el hogar tampoco la ve si no la marcas.",
+      "nobodyElse": "No hay nadie más en el hogar con quien compartirla.",
+      "nobodyTicked": "Sin nadie marcado, solo la ves tú.",
+      "fixedCreator": "La ve: {visibility}. Solo puede cambiarlo quien creó la lista.",
+      "fixedAdmin": "La ve: {visibility}. Solo puede cambiarlo quien creó la lista o quien administra el hogar.",
+      "restrictedByCreator": "Solo quien creó la lista puede compartirla con algunas personas.",
+      "editedApart": "Las personas se cambian en «Quién está en la lista», en el menú de la lista.",
+      "losesHistory": "Al guardar, el hogar olvida las sugerencias aprendidas solo en esta lista, y quien deje de verla pierde lo que tuviera asignado en ella.",
+      "losesAssignees": "Quien deje de ver la lista pierde lo que tuviera asignado en ella.",
+      "manage": "Quién está en la lista",
+      "manageTitle": "Quién está en «{name}»",
+      "creatorLeft": "Quien la creó ya no está en el hogar: cualquiera de la lista puede incluir a más personas.",
+      "saved": "Personas de la lista actualizadas"
+    },
+    "due": {
+      "overdue": "Vencida: {date}",
+      "today": "Hoy",
+      "tomorrow": "Mañana"
+    },
+    "templates": {
+      "title": "Plantillas",
+      "intro": "Para no volver a escribir lo de siempre: la compra básica, la maleta, la limpieza. Las ve todo el hogar.",
+      "empty": "Todavía no hay plantillas. Crea una aquí o guarda una lista como plantilla desde su menú.",
+      "emptyReadOnly": "Todavía no hay plantillas.",
+      "summary": "{type} · {count, plural, =0 {vacía} one {# elemento} other {# elementos}}",
+      "new": "Nueva plantilla",
+      "view": "Ver «{name}»",
+      "edit": "Editar «{name}»",
+      "delete": "Borrar «{name}»",
+      "deleteTitle": "¿Borrar la plantilla «{name}»?",
+      "deleteBody": "Las listas creadas con ella no cambian. Las que se repitan añadiendo esta plantilla quedan en pausa hasta que se elija otra.",
+      "deleteConfirm": "Borrar plantilla",
+      "name": "Nombre de la plantilla",
+      "namePlaceholder": "Compra básica",
+      "type": "Tipo de lista",
+      "items": "Elementos",
+      "addItem": "Añadir a la plantilla",
+      "noItems": "Sin elementos todavía",
+      "editItem": "Editar «{name}»",
+      "removeItem": "Quitar «{name}»",
+      "unnamed": "Sin nombre",
+      "itemName": "Nombre del elemento",
+      "itemNameMissing": "Falta el nombre",
+      "done": "Listo",
+      "fixItems": "Revisa los elementos señalados antes de guardar.",
+      "create": "Crear plantilla",
+      "save": "Guardar plantilla",
+      "close": "Cerrar",
+      "saved": "Plantilla «{name}» guardada",
+      "deleted": "Plantilla «{name}» borrada",
+      "saveFrom": "Guardar como plantilla",
+      "saveFromBody": "Se copian los elementos, también los marcados, sin marcas, asignaciones ni fechas.",
+      "exposes": "Esta lista no la ve todo el hogar, pero la plantilla sí se verá: todas las personas del hogar podrán leer sus elementos.",
+      "exposesConfirm": "Entiendo que la verá todo el hogar",
+      "apply": "Añadir desde plantilla",
+      "applyBody": "Solo se añade lo que no esté ya pendiente en la lista.",
+      "applyConfirm": "Añadir a la lista",
+      "choose": "Plantilla",
+      "choosePlaceholder": "Elige una plantilla",
+      "noneOfType": "No hay plantillas de este tipo de lista ({type}).",
+      "manageLink": "Ir a Plantillas",
+      "applied": "{added, plural, =0 {No se ha añadido nada} one {# añadido} other {# añadidos}}{skipped, plural, =0 {} one {, # ya estaba} other {, # ya estaban}}"
+    },
+    "recurrence": {
+      "menu": "Repetir",
+      "title": "Repetir «{name}»",
+      "mode": "Qué hacer cada vez",
+      "RESET": "Desmarcar todo",
+      "resetHint": "La lista vuelve a empezar, con los mismos elementos y las mismas personas asignadas.",
+      "APPEND_TEMPLATE": "Añadir una plantilla",
+      "appendHint": "Se añade lo de la plantilla que no esté ya pendiente.",
+      "every": "Cada",
+      "everyInvalid": "Un número entero del 1 al {max}",
+      "unit": "Periodo",
+      "unitDAY": "{count, plural, one {día} other {días}}",
+      "unitWEEK": "{count, plural, one {semana} other {semanas}}",
+      "unitMONTH": "{count, plural, one {mes} other {meses}}",
+      "anchor": "Desde el día",
+      "paused": "En pausa",
+      "pausedHint": "No se repite hasta que la reanudes.",
+      "next": "Próxima vez: {date}, a las {time}, hora del hogar.",
+      "save": "Guardar repetición",
+      "remove": "Dejar de repetir",
+      "saved": "Repetición guardada",
+      "removed": "La lista ya no se repite",
+      "everyDAY": "{count, plural, one {cada día} other {cada # días}}",
+      "everyWEEK": "{count, plural, one {cada semana} other {cada # semanas}}",
+      "everyMONTH": "{count, plural, one {cada mes} other {cada # meses}}",
+      "ruleRESET": "Se desmarca todo {every}.",
+      "ruleAPPEND_TEMPLATE": "Se añade la plantilla «{name}» {every}.",
+      "ruleAppendUnnamed": "Se añade una plantilla {every}.",
+      "ruleUnknown": "Esta lista se repite.",
+      "rulePaused": "En pausa.",
+      "templateGone": "Se ha borrado la plantilla con la que se repetía esta lista, y está en pausa.",
+      "chooseAnother": "Elige otra"
+    },
+    "hidden": {
+      "title": "Artículos que ya no se sugieren",
+      "intro": "Alguien del hogar eligió «No sugerir más» en ellos. Volver a sugerir uno vale para todas las personas del hogar.",
+      "empty": "No hay ninguno: se sugiere todo lo que usa el hogar.",
+      "restore": "Volver a sugerir",
+      "restoreLabel": "Volver a sugerir «{name}»",
+      "restored": "«{name}» se vuelve a sugerir a todo el hogar"
     }
   }
 }

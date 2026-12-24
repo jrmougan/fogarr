@@ -12,6 +12,10 @@ sección **Migración**.
 
 ### Añadido
 
+- Listas, para organizarse: plantillas; listas que se repiten solas cada cierto tiempo; tareas con fecha, que avisan
+  y salen en la agenda; listas compartidas solo con algunas personas, y un aviso cuando alguien te asigna algo. Los
+  artículos que ya no se sugieren se pueden recuperar. Lo de una lista privada o compartida con algunas personas no
+  le llega a nadie más, tampoco en recordatorios, agenda ni avisos. Requiere la API revisión 56.
 - Personalizar el panel: cada persona elige qué bloques ve, en qué orden y qué tres módulos lleva en la barra inferior del
   móvil, sin cambiar el panel de los demás. «Volver al panel original» lo deshace, y salir
   con cambios sin guardar pregunta antes. Requiere la API revisión 54.

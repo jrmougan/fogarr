@@ -116,26 +116,29 @@ export async function suggestItems(ctx: HouseholdContext, input: SuggestionListI
   return { items: pickSuggestions(history.map(toItemHistory), { query: input.q, pendingNames: pending.map((row) => row.name), limit: input.limit }), nextCursor: null };
 }
 
-/** «No sugerir más» (CA5), para todo el hogar. Repetirlo, o uno que ya no está, no cambia nada. */
-export async function hideSuggestion(ctx: HouseholdContext, input: { historyId: string }): Promise<{ hidden: boolean }> {
+/** Lo oculta o lo vuelve a sugerir a todo el hogar. `false`: ya estaba así, o ya no está. */
+async function setHidden(ctx: HouseholdContext, historyId: string, isHidden: boolean): Promise<boolean> {
   requirePermission(ctx, "lists.item.update");
   return ctx.db.transaction(async (tx) => {
     await tx.lockKey(LOCK);
-    const row = await tx.updateTable("lists_item_history").set({ isHidden: true, updatedAt: ctx.now }).where("id", "=", input.historyId).where("isHidden", "=", false).returning("id").executeTakeFirst();
+    const row = await tx.updateTable("lists_item_history").set({ isHidden, updatedAt: ctx.now }).where("id", "=", historyId).where("isHidden", "=", !isHidden).returning("id").executeTakeFirst();
     if (row) await recordChanges(tx, ctx, householdChanges("itemHistory", [row.id], "UPSERT"));
-    return { hidden: row !== undefined };
+    return row !== undefined;
   });
 }
 
+/** «No sugerir más» (CA5), para todo el hogar. */
+export const hideSuggestion = async (ctx: HouseholdContext, input: { historyId: string }): Promise<{ hidden: boolean }> => ({ hidden: await setHidden(ctx, input.historyId, true) });
+
 /** Lo que el hogar ha dejado de sugerir (CA5), por nombre. */
-export async function listHiddenSuggestions(_ctx: HouseholdContext): Promise<Page<HiddenSuggestion>> {
-  throw new Error("Sin implementar");
+export async function listHiddenSuggestions(ctx: HouseholdContext): Promise<Page<HiddenSuggestion>> {
+  requirePermission(ctx, "lists.item.update");
+  const rows = await ctx.db.selectFrom("lists_item_history").select(["id", "displayName", "type"]).where("isHidden", "=", true).orderBy("normalizedName").orderBy("type").orderBy("id").execute();
+  return { items: rows.map((row) => ({ id: row.id, name: row.displayName, type: row.type })), nextCursor: null };
 }
 
-/** Vuelve a sugerirlo a todo el hogar. */
-export async function restoreSuggestion(_ctx: HouseholdContext, _input: { historyId: string }): Promise<{ restored: boolean }> {
-  throw new Error("Sin implementar");
-}
+/** Vuelve a sugerirlo a todo el hogar (CA5). Repetirlo, o uno que ya no está, no cambia nada. */
+export const restoreSuggestion = async (ctx: HouseholdContext, input: { historyId: string }): Promise<{ restored: boolean }> => ({ restored: await setHidden(ctx, input.historyId, false) });
 
 export function toItemHistory(row: HistoryRow): SyncItemHistory {
   return {

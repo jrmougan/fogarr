@@ -249,7 +249,7 @@ Una lista puede tener una regla de recurrencia (como máximo una) con dos modos:
 - CA1: periodicidad `{ unit: DAY | WEEK | MONTH, every: 1..52 }` con fecha de anclaje; las mensuales en días 29–31 se recortan al último día del mes conservando el anclaje (`04-convenciones.md`, 8.6).
 - CA2: se ejecuta a las 06:00 de la zona horaria del hogar del día `nextRunDate`; el trabajo `lists.recurrence.run` es idempotente (avanza `nextRunDate` con una actualización condicional, de modo que dos ejecuciones concurrentes no duplican).
 - CA3: si el servidor estuvo parado varios periodos, se ejecuta **una sola vez** y `nextRunDate` salta a la siguiente fecha futura.
-- CA4: se puede pausar y reanudar; con el módulo desactivado o el hogar archivado no se ejecuta.
+- CA4: se puede pausar y reanudar; con el módulo desactivado, el hogar archivado o a la espera de borrarse, o la lista archivada, no se ejecuta. Al restaurar la lista se salta lo que tocó mientras tanto. Saldando cuentas sí se ejecuta.
 - CA5: si la plantilla de una regla `APPEND_TEMPLATE` se borra, la regla queda en pausa y la lista lo indica.
 - CA6: en modo `RESET` las asignaciones se conservan.
 
@@ -273,9 +273,11 @@ En `WISHLIST` un elemento admite `url` (≤ 2000, solo `http`/`https`) y `estima
 - CA3: la `url` se abre fuera de fogarr: en la web, con `rel="noopener noreferrer"` en pestaña nueva; en la aplicación, en el navegador del sistema (nunca en un WebView propio). El servidor no la visita ni obtiene vistas previas.
 
 **RF-LIS-26 · Visibilidad restringida** — v1 — NUEVO
-`visibility = RESTRICTED`: la ven y editan solo los miembros incluidos en `lists_list_member` (más quien la creó).
+`visibility = RESTRICTED`: la ven y editan solo los miembros incluidos en `lists_list.sharedWithMemberIds` (más quien la creó).
 - CA1: los no incluidos reciben 404, igual que en `PRIVATE`.
-- CA2: solo el creador puede cambiar los miembros de la lista; al añadir a alguien se le notifica.
+- CA2: solo el creador puede cambiar los miembros de la lista; al añadir a alguien se le notifica. Si quien la creó ya no está en el hogar, puede cualquiera de los incluidos, también quitarse, mientras quede alguien que la vea.
+- CA3: solo quien la creó puede pasar una lista a restringida o sacarla de ahí, tampoco un ADMIN. Pasarla a todo el hogar exige enviar `sharedWithMemberIds` (vacío): sin él, 422, porque una aplicación anterior la abriría al renombrarla.
+- CA4: quien deja de ver una lista pierde sus asignaciones pendientes en ella y sus recordatorios.
 
 **RF-LIS-27 · Pasillos configurables por hogar** — v1 — NUEVO
 - CA1: un ADMIN puede reordenar los pasillos (para seguir el recorrido de su supermercado), ocultar los que no use, y crear pasillos propios (como mucho 30) con nombre, emoji y palabras clave. Los de sistema admiten emoji y palabras clave del hogar, pero no cambian de nombre ni se borran. Una palabra clave del hogar gana a las de sistema.
@@ -406,9 +408,9 @@ enum ListRecurrenceUnit { DAY WEEK MONTH                         @@map("lists_re
 - **No existe** columna de precio real ni relación con gastos (se porta el test «no price field» de killbill).
 - El `householdId` del elemento es siempre el de su lista: lo fija el servicio a partir de la lista cargada con `ctx.db`, y lo comprueba el test de aislamiento.
 
-### 4.4 `ListMember` → `lists_list_member` (v1)
+### 4.4 Miembros de una lista restringida
 
-`id`, `householdId`, `listId` (FK `List`, `Cascade`), `memberId` (FK `Member`, `Cascade`), `createdAt`. Único `(listId, memberId)`; índices `(householdId, memberId)`, `(memberId)`. Solo tiene filas para listas `RESTRICTED`.
+No hay tabla: van en `lists_list.sharedWithMemberIds` (`TEXT[]`, por defecto vacío; `CHECK`: vacío salvo en `RESTRICTED`), sin contar a quien la creó. Así quién ve una lista cambia siempre en la misma escritura que la lista. No hay clave foránea: el servicio valida a los miembros y su baja los quita.
 
 ### 4.5 `ListSection` → `lists_section` (v1)
 
@@ -490,9 +492,11 @@ Dónde vive cada pieza del módulo (`02-arquitectura-modular.md`, apartados 3 y 
 | `lists.service.ts` | `listLists`, `getListSnapshot`, `createList`, `updateList`, `archiveList`, `restoreList`, `deleteList`, `reorderLists`, `setListMembers` |
 | `items.service.ts` | `createItem`, `updateItem`, `deleteItem`, `setItemChecked`, `reorderItems`, `clearChecked`, `resetList` |
 | `sections.service.ts` | `createSection`, `updateSection`, `deleteSection`, `reorderSections` |
-| `templates.service.ts` | `listTemplates`, `getTemplate`, `createTemplate`, `createTemplateFromList`, `updateTemplate`, `deleteTemplate`, `applyTemplate` |
+| `templates.service.ts` | `listTemplates`, `getTemplate`, `createTemplate` (a mano o con `fromListId`), `updateTemplate`, `deleteTemplate`, `applyTemplate` |
 | `recurrence.service.ts` | `getRecurrence`, `setRecurrence`, `removeRecurrence`, `runDueRecurrences` |
-| `history.service.ts` | `suggestItems` (también «Frecuentes», sin texto), `hideSuggestion`, `recordUsage`, `forgetList`, `pruneHistory` |
+| `history.service.ts` | `suggestItems` (también «Frecuentes», sin texto), `hideSuggestion`, `listHiddenSuggestions`, `restoreSuggestion`, `recordUsage`, `forgetList`, `pruneHistory` |
+| `item-reminders.ts` | `syncItemReminders`, `syncListReminders`, `cancelItemReminders`: el recordatorio de una tarea sigue a su fila (RF-LIS-23) |
+| `notices.ts` | `notifyListShared`, `notifyItemsAssigned` |
 | `item-photos.ts` | `replacePhoto`, `releasePhotos`, `onAttachmentDeleted`, `releaseMissedPhotos` |
 | `aisles.service.ts` | `listAisles`, `upsertAisle`, `deleteAisle`, `reorderAisles` |
 | `access.ts` | `loadListForRead(ctx, listId)`, `loadListForWrite(ctx, listId)`: punto **único** que aplica visibilidad, archivado y pertenencia; todos los servicios pasan por él |
@@ -575,13 +579,15 @@ Reglas de implementación:
 |---|---|---|
 | `lists_list_lists` | `householdId`, `type?`, `archived?` | Resúmenes con recuentos. Sin `archived`, las activas; con `true`, solo las archivadas |
 | `lists_get_list` | `householdId`, `listId` | NUEVO: devuelve los elementos (en killbill no había forma de leerlos) |
-| `lists_create_list` | `householdId`, `name`, `type?`, `description?`, `private?` | |
+| `lists_create_list` | `householdId`, `name`, `type?`, `description?`, `private?`, `templateId?` | |
 | `lists_add_item` | `householdId`, `listId`, `name`, `quantity?` (**número**), `unit?`, `note?`, `aisleKey?`, `assignedToMemberId?` | Corrige el fallo de `quantity` como cadena |
 | `lists_add_items` | `householdId`, `listId`, `items[]` (máx. 50) | NUEVO: alta en bloque en una transacción |
 | `lists_update_item` | `householdId`, `listId`, `itemId`, campos | NUEVO |
 | `lists_check_item` | `householdId`, `listId`, `itemId`, `checked` | |
 | `lists_delete_item` | `householdId`, `listId`, `itemId` | NUEVO |
 | `lists_clear_checked` | `householdId`, `listId` | |
+| `lists_list_templates` | `householdId` | Plantillas del hogar |
+| `lists_apply_template` | `householdId`, `listId`, `templateId` | Añade lo que no esté ya pendiente |
 
 El *prompt* `shopping_trip` de killbill se conserva como `lists_shopping_trip(householdId, listId?)`, con sus argumentos opcionales declarados realmente como opcionales.
 
@@ -618,6 +624,7 @@ Rutas bajo `/h/{householdId}/lists`, **idénticas en la web y en la aplicación*
 | Archivadas | `/lists/archived` | web + app | MVP |
 | Plantillas (gestión) | `/lists/templates` | solo web | v1 |
 | Pasillos del hogar | `/lists/settings/aisles` | solo web | v1 |
+| Artículos que ya no se sugieren | `/lists/settings/suggestions` | solo web | v1 |
 
 Las pantallas `solo web` abren en la aplicación la pantalla estándar «Abrir en la web». Lo que se hace a diario con plantillas («Nueva lista desde plantilla», «Añadir desde plantilla», «Guardar como plantilla») y la recurrencia de una lista son hojas del índice y del detalle, disponibles en los dos clientes; solo la **edición** de plantillas y la configuración de pasillos quedan en la web.
 
@@ -751,7 +758,7 @@ Matriz resultante:
 
 Reglas adicionales:
 
-1. **La visibilidad se evalúa después del permiso** y no depende del rol: `canAccessList(member, list)` devuelve `true` si `HOUSEHOLD`; si `PRIVATE`, solo para `ownerMemberId`; si `RESTRICTED`, para los miembros de `lists_list_member` y el creador.
+1. **La visibilidad se evalúa después del permiso** y no depende del rol: `canAccessList(member, list)` devuelve `true` si `HOUSEHOLD`; si `PRIVATE`, solo para `ownerMemberId`; si `RESTRICTED`, para los de `sharedWithMemberIds` y el creador.
 2. Un miembro LIMITED puede añadir y marcar (también «Desmarcar todo»), pero no editar, asignar ni borrar, ni siquiera lo que él mismo añadió (pregunta 4, resuelta).
 3. `GUEST` no accede a las listas, igual que en killbill [KB, RN-04].
 4. Los miembros sin cuenta no actúan, pero pueden ser asignados.
@@ -764,14 +771,14 @@ Reglas adicionales:
 El módulo se define en tres partes (`02-arquitectura-modular.md`, apartado 3):
 
 - **Descriptor** (`packages/modules/lists/src/descriptor.ts`, compartido): `id: "lists"`; `icon: "ListChecks"`; `defaultEnabled: { PERSONAL: true, HOME: true, GROUP: true, EPHEMERAL: false }`; `allowedHouseholdTypes`: los cuatro; `routes: { basePath: "/lists", apiBasePath: "/lists" }`; navegación (apartado 6); permisos (apartado 7); entidades (tabla siguiente, con su `href`); eventos emitidos (apartado 9.1); `dashboard: [{ id: "lists.overview", order: 20, size: "small", permission: "lists.list.read" }]` (v1); `offline: { level: "replica", scope: "lists" }`.
-- **Manifiesto de servidor** (`apps/server/src/modules/lists/manifest.ts`): `tables: ["lists_list", "lists_item", "lists_list_member", "lists_section", "lists_aisle", "lists_template", "lists_template_item", "lists_recurrence", "lists_item_history"]`; `router`; `resolvers` (`list`, `listItem`); `consumes` (9.2); `jobs` (9.3); `providers`: `search`, `mcp`, `export`, `listTarget` (RF-LIS-36) y `sync` (obligatorio por ser de nivel `replica`); `lifecycle.onEnable` (RF-LIS-06).
+- **Manifiesto de servidor** (`apps/server/src/modules/lists/manifest.ts`): `tables: ["lists_list", "lists_item", "lists_section", "lists_aisle", "lists_template", "lists_template_item", "lists_recurrence", "lists_item_history"]`; `router`; `resolvers` (`list`, `listItem`); `consumes` (9.2); `jobs` (9.3); `providers`: `search`, `mcp`, `export`, `listTarget` (RF-LIS-36) y `sync` (obligatorio por ser de nivel `replica`); `lifecycle.onEnable` (RF-LIS-06).
 - **Clientes**: `apps/web/src/modules/lists/manifest.ts` (web: widget `lists.overview` y cargadores de los mensajes `lists.*`) y `apps/mobile/src/modules/lists/manifest.ts` (aplicación: widget `lists.overview` y `replica`).
 
 Entidades declaradas en el descriptor:
 
 | `type` | `attachable` | `remindable` | `costable` | Resolución |
 |---|---|---|---|---|
-| `list` | no | sí (v1, `dueDate` de la lista) | **no** | Título = nombre; `href` = `/lists/{id}` |
+| `list` | no | no (la fecha objetivo de una lista no está hecha) | **no** | Título = nombre; `href` = `/lists/{id}` |
 | `listItem` | sí (v1) | sí (v1) | **no** | Título = nombre; subtítulo = nombre de la lista; `href` = `/lists/items/{id}` (el `href` del descriptor solo recibe el identificador de la entidad; esa ruta, presente en web y en aplicación, lleva al detalle de su lista con el elemento resaltado) |
 
 Los resolutores (en el manifiesto de servidor) aplican la visibilidad: una entidad no visible para el miembro no se resuelve. Devuelven título y subtítulo; el `href` sale del descriptor. Los clientes resuelven referencias con `contract.core.entities.resolve`.
@@ -779,7 +786,8 @@ Los resolutores (en el manifiesto de servidor) aplican la visibilidad: una entid
 ### 8.1 Recordatorios (`@/core/reminders`)
 
 - Tareas con fecha (RF-LIS-23): `upsert` con `dedupeKey = "lists.item:<itemId>"`, `kind = "lists.todo"`.
-- Fecha objetivo de una lista (`List.dueDate`, v1): `dedupeKey = "lists.list:<listId>"`, `kind = "lists.listDue"`.
+- Pendiente: la fecha objetivo de una lista (`List.dueDate`), con `dedupeKey = "lists.list:<listId>"` y `kind = "lists.listDue"`. Ningún requisito la pide.
+- Quién lo ve: lo decide el núcleo con `providers.visibility` (`02-arquitectura-modular.md`, 6.7). Sin asignado, es de quienes ven la lista.
 - Al borrar o archivar: `cancelFor(ref)`.
 - La recurrencia de listas **no** usa recordatorios: es un trabajo propio, porque su efecto es modificar la lista, no avisar a alguien.
 
@@ -850,7 +858,7 @@ Criterios: los eventos por elemento no se auditan para no inundar la actividad d
 
 | Evento | Manejador | Efecto (idempotente) |
 |---|---|---|
-| `core.member.left` | `on-member-left.ts` | Quita la asignación de sus elementos pendientes; lo retira de `lists_list_member`; archiva sus listas `PRIVATE` (siguen sin ser visibles para nadie; un ADMIN puede purgarlas desde ajustes sin ver su contenido) |
+| `core.member.left` | `on-member-left.ts` | Quita la asignación de sus elementos pendientes; lo retira de `sharedWithMemberIds`; archiva sus listas `PRIVATE` y las `RESTRICTED` que ya no ve nadie (siguen sin ser visibles para nadie; un ADMIN puede purgarlas desde ajustes sin ver su contenido) |
 | `core.attachment.deleted` | `item-photos.ts` | Quita la foto del elemento que la tenía (RF-LIS-28) |
 | `core.reminder.completed` (filtrando `refModule = "lists"`) | `on-reminder-completed.ts` | Marca el elemento enlazado con `setItemChecked` |
 | `core.reminder.skipped` (ídem) | `on-reminder-skipped.ts` | Ninguno sobre el elemento; solo deja de resaltarse como vencido si el núcleo creó el siguiente |

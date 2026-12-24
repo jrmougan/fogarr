@@ -16,13 +16,16 @@ import { useListsApi } from "./api";
  */
 export const LIST_POLL_MS = 10_000;
 
-/** Caduca todo lo leído de Listas y la actividad, que anota sus cambios. */
+/**
+ * Caduca todo lo leído de Listas, la actividad, que anota sus cambios, y los recordatorios y la agenda:
+ * marcar, asignar, borrar, archivar o cambiar quién ve una lista también mueve los de sus tareas (RF-LIS-23).
+ */
 export function useInvalidateLists(): () => Promise<void> {
   const api = useListsApi();
   const queryClient = useQueryClient();
   const core = useCoreApi();
   return async () => {
-    await Promise.all([queryClient.invalidateQueries({ queryKey: api.key() }), queryClient.invalidateQueries({ queryKey: core.activity.key() })]);
+    await Promise.all([api.key(), core.activity.key(), core.reminders.key(), core.calendar.key()].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
   };
 }
 
@@ -216,7 +219,7 @@ export function useAddItem(householdId: string, listId: string, memberId: string
   const invalidate = useInvalidateLists();
   const snapshot = usePatchSnapshot(householdId, listId);
   return useMutation({
-    mutationFn: (input: { id: string; name: string; quantity: string | null; unit: string | null; sectionId?: string | null }) =>
+    mutationFn: (input: { id: string; name: string; quantity: string | null; unit: string | null; sectionId?: string | null; dueDate?: string | null }) =>
       api.items.create.call({
         householdId,
         listId,
@@ -225,6 +228,7 @@ export function useAddItem(householdId: string, listId: string, memberId: string
         ...(input.quantity ? { quantity: input.quantity } : {}),
         ...(input.unit ? { unit: input.unit } : {}),
         ...(input.sectionId ? { sectionId: input.sectionId } : {}),
+        ...(input.dueDate ? { dueDate: input.dueDate } : {}),
       }),
     onMutate: (input) =>
       snapshot.patch((items) => [
@@ -249,6 +253,7 @@ export function useAddItem(householdId: string, listId: string, memberId: string
           url: null,
           estimatedPriceCents: null,
           photoAttachmentId: null,
+          dueDate: input.dueDate ?? null,
         },
       ]),
     onError: (_error, _variables, previous) => snapshot.restore(previous),

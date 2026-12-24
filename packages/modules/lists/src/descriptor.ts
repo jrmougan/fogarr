@@ -43,7 +43,6 @@ export const listsDescriptor: ModuleDescriptor = {
   ],
   entities: [
     { type: "list", labelKey: "lists.entity.list", icon: "ListChecks", attachable: false, memberScoped: true, remindable: false, costable: false, href: (id) => `/lists/${id}` },
-    // TODO(lists): la web no tiene aún la ruta `/lists/items/{id}`; el resolutor sí existe.
     { type: "listItem", labelKey: "lists.entity.listItem", icon: "Check", attachable: true, memberScoped: true, remindable: true, costable: false, href: (id) => `/lists/items/${id}` },
   ],
   // Eventos MVP de docs/spec/03-listas.md, apartado 9.1. Auditados (actividad del hogar) solo

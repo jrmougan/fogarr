@@ -3,7 +3,7 @@
 // y 2026-12-20-turnos-y-rutinas.md).
 //
 // Un módulo usa el puerto: `upsert`, `syncFor`, `cancelFor`, `cancelByKey`, `listFor`, `complete`,
-// `skip`, `snooze` y `reopen` (o `upsertFrom`, `syncFrom`, `cancelForFrom`, `cancelByKeyFrom`,
+// `skip`, `snooze` y `reopen` (o `upsertFrom`, `syncFrom`, `cancelForFrom`, `cancelForAllFrom`, `cancelByKeyFrom`,
 // `completeFrom`, `skipFrom` y `reopenFrom` en un trabajo o un suscriptor). Los turnos, con
 // `@/core/rotations`.
 export { listCalendarReminders, type CalendarReminderQuery } from "./calendar";
@@ -17,6 +17,7 @@ export {
   cancelByKey,
   cancelByKeyFrom,
   cancelFor,
+  cancelForAllFrom,
   cancelForFrom,
   listFor,
   reopen,

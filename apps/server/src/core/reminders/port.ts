@@ -198,6 +198,24 @@ export async function cancelForFrom(source: ReminderSource, ref: EntityRef, kind
   });
 }
 
+/** Como `cancelForFrom`, para muchas entidades de un tipo de una vez (vaciar o borrar una lista). */
+export async function cancelForAllFrom(source: ReminderSource, type: Pick<EntityRef, "moduleId" | "entityType">, entityIds: readonly string[]): Promise<void> {
+  if (entityIds.length === 0) return;
+  await source.db.transaction(async (tx) => {
+    const open = () => baseQuery(tx).where("status", "in", ["PENDING", "UNCONFIRMED"]).where("refModule", "=", type.moduleId).where("refType", "=", type.entityType).where("refId", "in", [...entityIds]);
+    // Sin ninguno no se toma el turno de los recordatorios del hogar.
+    if (!(await open().limit(1).executeTakeFirst())) return;
+    await lockSeries(tx);
+    const rows = await open().orderBy("id").forUpdate().execute();
+    if (rows.length === 0) return;
+    await tx
+      .updateTable("core_reminder")
+      .set({ status: "CANCELLED", completedAt: source.now, snoozedUntil: null, updatedAt: source.now })
+      .where("id", "in", rows.map((row) => row.id))
+      .execute();
+  });
+}
+
 /** Como `syncFor`, sin contexto de hogar. */
 export async function syncFrom(source: ReminderSource, ref: EntityRef, inputs: readonly Omit2<ReminderInput, "ref">[]): Promise<ReminderRecord[]> {
   return source.db.transaction(async (tx) => {

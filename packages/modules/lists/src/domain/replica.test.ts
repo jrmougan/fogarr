@@ -37,6 +37,7 @@ const list = (id: string, values: Partial<SyncList> = {}): SyncList => ({
   archivedAt: null,
   createdAt: at(0),
   updatedAt: at(0),
+  sharedWithMemberIds: [],
   ...values,
 });
 const item = (id: string, values: Partial<ListItem> = {}): ListItem => ({
@@ -59,6 +60,7 @@ const item = (id: string, values: Partial<ListItem> = {}): ListItem => ({
   url: null,
   estimatedPriceCents: null,
   photoAttachmentId: null,
+  dueDate: null,
   ...values,
 });
 const queued = (procedure: string, input: object, status: QueuedListsWrite["status"] = "PENDING"): QueuedListsWrite => ({
@@ -161,6 +163,26 @@ describe("RF-LIS-18 (aplicación, lógica pura): la cola sobre la réplica", () 
     const changed: ListsReplica = { ...base, items: base.items.map((entry) => (entry.id === "leche" ? { ...entry, quantity: "6" } : entry)) };
     expect(snapshot(changed, edit).items[1]).toMatchObject({ quantity: "6", note: "desnatada", unit: null });
     expect(snapshot(base, queued("items.update", onItem("leche", { quantity: null, note: " " }))).items[1]).toMatchObject({ quantity: null, note: null });
+  });
+
+  it("RF-LIS-23, RF-LIS-18 CA3 (aplicación, lógica pura): la fecha de una tarea se pinta al añadirla, cambiarla y quitarla, y editar otra cosa no la toca", () => {
+    const create = queued("items.create", { listId: "compra", id: "itv", name: "Pedir cita", dueDate: "2026-12-31" });
+    const dueOf = (...entries: QueuedListsWrite[]) => snapshot(base, create, ...entries).items.at(-1)?.dueDate;
+    expect(dueOf()).toBe("2026-12-31");
+    expect(dueOf(queued("items.update", onItem("itv", { note: "por la mañana" })))).toBe("2026-12-31");
+    expect(dueOf(queued("items.update", onItem("itv", { dueDate: "2027-01-02" })))).toBe("2027-01-02");
+    expect(dueOf(queued("items.update", onItem("itv", { dueDate: null })))).toBeNull();
+    // Lo guardado antes de que existiera la fecha no la tiene, y se puede poner igual.
+    const { dueDate: _, ...old } = item("vieja");
+    const result = snapshot({ ...base, items: [old] }, queued("items.update", { listId: "compra", itemId: "vieja", dueDate: "2026-12-30" }));
+    expect(result.items[0]?.dueDate).toBe("2026-12-30");
+  });
+
+  it("RF-LIS-26 (aplicación, lógica pura): con quién se comparte una lista llega con ella; de un servidor anterior, con nadie", () => {
+    const shared = list("compra", { visibility: "RESTRICTED", sharedWithMemberIds: ["luis"] });
+    expect(listsReplicaFrom([{ entityType: "list", data: shared }]).lists[0]?.sharedWithMemberIds).toEqual(["luis"]);
+    const { sharedWithMemberIds: _, ...old } = list("compra");
+    expect(listsReplicaFrom([{ entityType: "list", data: old }]).lists[0]?.sharedWithMemberIds).toEqual([]);
   });
 
   it("RF-LIS-18 CA3 (aplicación, lógica pura): un borrado gana: editar, marcar o borrar lo que ya no existe no hace nada", () => {

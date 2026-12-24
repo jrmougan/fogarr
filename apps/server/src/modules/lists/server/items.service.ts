@@ -1,16 +1,14 @@
-import { isDomainError, ValidationError } from "@fogarr/core/kernel";
+import { isDomainError, isReminderDate, ValidationError } from "@fogarr/core/kernel";
 import { createId, isClientId } from "@fogarr/core/lib/ids";
-import { cleanText } from "@fogarr/core/lib/text";
 import { isCustomAisle, normalizeAisle } from "@fogarr/module-lists/domain/aisles";
 import { LIST_TYPE_CAPABILITIES, type ListTypeCapabilities } from "@fogarr/module-lists/domain/list-types";
 import { mergeOrder } from "@fogarr/module-lists/domain/ordering";
-import { parseQuantity } from "@fogarr/module-lists/domain/quantity";
-import { ITEM_NAME_MAX, ITEM_NOTE_MAX, ITEM_PRICE_MAX_CENTS, ITEM_UNIT_MAX, MAX_ITEMS_PER_LIST } from "@fogarr/module-lists/domain/types";
+import { ITEM_PRICE_MAX_CENTS, MAX_ITEMS_PER_LIST } from "@fogarr/module-lists/domain/types";
 import type { ItemCheckResult, ItemCreateInput, ItemResult, ItemUpdateInput, ListItem, OrderInput } from "@fogarr/module-lists/domain/types";
-import { canAssignTo } from "@fogarr/module-lists/domain/visibility";
+import { canAssignTo, listAudience } from "@fogarr/module-lists/domain/visibility";
 import { normalizeItemUrl } from "@fogarr/module-lists/domain/wish";
 import type { TenantDb } from "@/core/db";
-import { emit } from "@/core/events";
+import { emit, emitFrom } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { recordChanges } from "@/core/sync";
@@ -18,18 +16,22 @@ import { emitForList, loadListForWrite, lockedMember, lockHousehold } from "./ac
 import { aisleRules, type AisleRules } from "./aisles.service";
 import { itemChanges, listChange } from "./changes";
 import { idConflict, invalidInput, isUniqueViolation, itemNotFound } from "./errors";
+import { fieldNotAllowed, validAisle, validItemName, validNote, validQuantity, validUnit } from "./item-fields";
 import { recordUsage, type ItemUsage } from "./history.service";
 import { releasePhotos, replacePhoto } from "./item-photos";
+import { cancelItemReminders, reminderSource, syncItemReminders, type TxSource } from "./item-reminders";
 import { bumpRevision, findItem, findItems, nextItemSortOrder, toListItem, type ItemRow, type ListRow } from "./lists.repo";
+import { notifyItemsAssigned } from "./notices";
 
 // Servicios de elementos (docs/spec/03-listas.md, apartado 3.2). Toda escritura:
 //  1. empieza por `requirePermission`;
 //  2. bloquea la lista (`loadListForWrite`): visibilidad, archivado y orden de llegada;
 //  3. incrementa `lists_list.revision` en la misma transacción y la devuelve (apartado 5.2,
 //     regla 1) — solo si algo cambió;
-//  4. anota la lista y cada elemento cambiado para la sincronización, al final de sus escrituras
+//  4. pone al día los recordatorios de las tareas con fecha (`item-reminders.ts`, RF-LIS-23);
+//  5. anota la lista y cada elemento cambiado para la sincronización, al final de sus escrituras
 //     y una sola vez (`recordChanges`, RF-NUC-161);
-//  5. emite su evento, sin auditar: una compra son decenas de marcados (apartado 9.1).
+//  6. emite su evento, sin auditar: una compra son decenas de marcados (apartado 9.1).
 // Los procedimientos `offline: true` son operaciones de intención y no rechazan por datos
 // obsoletos: no hay «revisión esperada».
 
@@ -37,41 +39,10 @@ type Capabilities = ListTypeCapabilities;
 
 const capabilitiesOf = (list: ListRow): Capabilities => LIST_TYPE_CAPABILITIES[list.type];
 
-const notAllowed = (field: string) => invalidInput("FIELD_NOT_ALLOWED_FOR_TYPE", "Ese campo no existe en este tipo de lista", { field });
-
-function validName(value: string): string {
-  const name = cleanText(value);
-  if (name.length === 0 || Array.from(name).length > ITEM_NAME_MAX) throw new ValidationError("El nombre debe tener entre 1 y 120 caracteres", { field: "name" });
-  return name;
-}
-
-/** RF-LIS-08: decimal positivo, hasta 3 decimales, ≤ 100 000; en tipos sin cantidad, 422 `FIELD_NOT_ALLOWED_FOR_TYPE`. */
-function validQuantity(caps: Capabilities, value: string | number | null): string | null {
-  if (value === null || value === "") return null;
-  if (!caps.quantity) throw notAllowed("quantity");
-  const quantity = parseQuantity(value);
-  if (quantity === null) throw new ValidationError("La cantidad debe ser mayor que cero, con hasta 3 decimales y como mucho 100 000", { field: "quantity" });
-  return quantity;
-}
-
-function validUnit(caps: Capabilities, value: string | null): string | null {
-  const unit = value?.trim() ?? "";
-  if (unit === "") return null;
-  if (!caps.unit) throw notAllowed("unit");
-  if (Array.from(unit).length > ITEM_UNIT_MAX) throw new ValidationError("La unidad no puede pasar de 20 caracteres", { field: "unit" });
-  return unit;
-}
-
-function validNote(value: string | null): string | null {
-  const note = value?.trim() ?? "";
-  if (Array.from(note).length > ITEM_NOTE_MAX) throw new ValidationError("La nota no puede pasar de 500 caracteres", { field: "note" });
-  return note.length > 0 ? note : null;
-}
-
 /** Enlace de un deseo (RF-LIS-25). */
 function validUrl(caps: Capabilities, value: string | null): string | null {
   const requested = normalizeItemUrl(value);
-  if (!caps.wish && (requested.kind === "invalid" || requested.url !== null)) throw notAllowed("url");
+  if (!caps.wish && (requested.kind === "invalid" || requested.url !== null)) throw fieldNotAllowed("url");
   if (requested.kind === "invalid") throw new ValidationError("El enlace debe empezar por http:// o https:// y no pasar de 2000 caracteres", { field: "url" });
   return requested.url;
 }
@@ -79,8 +50,16 @@ function validUrl(caps: Capabilities, value: string | null): string | null {
 /** Precio estimado de un deseo (RF-LIS-25): céntimos enteros, cero incluido. */
 function validPrice(caps: Capabilities, value: number | null): number | null {
   if (value === null) return null;
-  if (!caps.wish) throw notAllowed("estimatedPriceCents");
+  if (!caps.wish) throw fieldNotAllowed("estimatedPriceCents");
   if (!Number.isInteger(value) || value < 0 || value > ITEM_PRICE_MAX_CENTS) throw new ValidationError("El precio estimado no es válido", { field: "estimatedPriceCents" });
+  return value;
+}
+
+/** Fecha de una tarea (RF-LIS-23), dentro de lo que admite un recordatorio: una pasada vale. */
+function validDueDate(caps: Capabilities, value: string | null): string | null {
+  if (value === null) return null;
+  if (!caps.dueDate) throw fieldNotAllowed("dueDate");
+  if (!isReminderDate(value)) throw new ValidationError("Fecha fuera de rango", { field: "dueDate" });
   return value;
 }
 
@@ -90,24 +69,10 @@ function validPrice(caps: Capabilities, value: number | null): number | null {
  */
 async function validSection(tx: TenantDb, list: ListRow, value: string | null): Promise<string | null> {
   if (value === null) return null;
-  if (!capabilitiesOf(list).sections) throw notAllowed("sectionId");
+  if (!capabilitiesOf(list).sections) throw fieldNotAllowed("sectionId");
   if (!isClientId(value)) throw invalidInput("INVALID_SECTION", "Esa sección no es de esta lista", { field: "sectionId" });
   const section = await tx.selectFrom("lists_section").select("id").where("id", "=", value).where("listId", "=", list.id).executeTakeFirst();
   return section?.id ?? null;
-}
-
-/**
- * Pasillo pedido (RF-LIS-14 CA1): `undefined` → autoasignar (si el tipo tiene pasillos). Uno propio que
- * el hogar ya ha borrado cuenta como no pedido, por lo mismo que en `validSection`.
- */
-function aisleFor(caps: Capabilities, rules: AisleRules, value: string | null | undefined, name: string): string | null {
-  const requested = normalizeAisle(value, (key) => rules.isKnown(key) || isCustomAisle(key));
-  if (!caps.aisles) {
-    if (requested.kind === "invalid" || (requested.kind === "set" && requested.key !== null)) throw notAllowed("aisleKey");
-    return null;
-  }
-  if (requested.kind === "invalid") throw invalidInput("INVALID_AISLE", "Ese pasillo no existe");
-  return requested.kind === "auto" || (requested.key !== null && !rules.isKnown(requested.key)) ? rules.auto(name) : requested.key;
 }
 
 /**
@@ -137,6 +102,7 @@ interface NewItem {
   assignedToMemberId: string | null;
   url: string | null;
   estimatedPriceCents: number | null;
+  dueDate: string | null;
 }
 
 /**
@@ -149,6 +115,7 @@ function sameCreation(row: ItemRow, input: ItemCreateInput, wanted: NewItem): bo
   if (existing.name !== wanted.name || existing.quantity !== wanted.quantity || existing.unit !== wanted.unit || existing.note !== wanted.note || existing.url !== wanted.url || existing.estimatedPriceCents !== wanted.estimatedPriceCents) return false;
   if (input.aisleKey !== undefined && existing.aisleKey !== wanted.aisleKey) return false;
   if (input.assignedToMemberId !== undefined && existing.assignedToMemberId !== wanted.assignedToMemberId) return false;
+  if (input.dueDate !== undefined && existing.dueDate !== wanted.dueDate) return false;
   return true;
 }
 
@@ -163,7 +130,7 @@ interface PreparedItem {
 function prepareItem(ctx: HouseholdContext, input: ItemCreateInput): PreparedItem {
   if (input.assignedToMemberId !== undefined && input.assignedToMemberId !== null) requirePermission(ctx, "lists.item.update");
   if (input.id !== undefined && !isClientId(input.id)) throw invalidInput("INVALID_ID", "El identificador de cliente no es un cuid2", { field: "id" });
-  return { input, id: input.id ?? createId(), name: validName(input.name) };
+  return { input, id: input.id ?? createId(), name: validItemName(input.name) };
 }
 
 /** `created`: se ha guardado ahora; `false`, era el reenvío de un alta que ya estaba. */
@@ -177,10 +144,11 @@ async function insertItem(ctx: HouseholdContext, tx: TenantDb, list: ListRow, ru
     quantity: input.quantity === undefined ? null : validQuantity(caps, input.quantity),
     unit: input.unit === undefined ? null : validUnit(caps, input.unit),
     note: input.note === undefined ? null : validNote(input.note),
-    aisleKey: aisleFor(caps, rules, input.aisleKey, name),
+    aisleKey: validAisle(caps, rules, input.aisleKey, name),
     assignedToMemberId: input.assignedToMemberId === undefined ? null : await validAssignee(tx, list, input.assignedToMemberId),
     url: input.url === undefined ? null : validUrl(caps, input.url),
     estimatedPriceCents: input.estimatedPriceCents === undefined ? null : validPrice(caps, input.estimatedPriceCents),
+    dueDate: input.dueDate === undefined ? null : validDueDate(caps, input.dueDate),
   };
   // Elegir el pasillo que ya tocaba no es corregirlo (RF-LIS-20 CA3).
   const chosen = caps.aisles && input.aisleKey !== undefined && wanted.aisleKey !== rules.auto(name);
@@ -204,18 +172,20 @@ async function insertItem(ctx: HouseholdContext, tx: TenantDb, list: ListRow, ru
 }
 
 /**
- * Termina un alta de uno o varios elementos, después de guardarlos todos: anota los que se han
- * creado para la sincronización, en UNA llamada (RF-NUC-161), y emite sus eventos. Un reenvío no ha
+ * Termina un alta de uno o varios elementos, después de guardarlos todos: pone sus recordatorios, anota los que se han
+ * creado para la sincronización, en UNA llamada (RF-NUC-161), emite sus eventos y avisa a los asignados. Un reenvío no ha
  * escrito nada: ni se anota ni se emite.
  */
 async function finishInsert(ctx: HouseholdContext, tx: TenantDb, list: ListRow, results: readonly InsertedItem[]): Promise<void> {
   const created = results.filter((result) => result.created).map((result) => result.item);
   if (created.length === 0) return;
+  await syncItemReminders(reminderSource(ctx, tx), list, created.filter((item) => item.dueDate !== null).map((item) => item.id));
   await recordChanges(tx, ctx, [listChange(list), ...itemChanges(created.map((item) => item.id), "UPSERT", list)]);
   for (const { id: itemId, assignedToMemberId } of created) {
     await emit(ctx, "lists.item.created", { listId: list.id, itemId }, { tx });
     if (assignedToMemberId !== null) await emit(ctx, "lists.item.assigned", { listId: list.id, itemId, assignedToMemberId }, { tx });
   }
+  await notifyItemsAssigned(ctx, tx, list, created.map((item) => item.assignedToMemberId));
 }
 
 /** Los artículos de un alta ya confirmada, para recordarlos (RF-LIS-20). Un reenvío no cuenta otra vez. */
@@ -328,7 +298,7 @@ export async function createItems(ctx: HouseholdContext, input: { listId: string
 // ---------------------------------------------------------------------------------------
 // Edición, borrado y marcado
 
-const EDITABLE = ["name", "quantity", "unit", "note", "aisleKey", "assignedToMemberId", "sectionId", "url", "estimatedPriceCents", "photoAttachmentId"] as const;
+const EDITABLE = ["name", "quantity", "unit", "note", "aisleKey", "assignedToMemberId", "sectionId", "url", "estimatedPriceCents", "photoAttachmentId", "dueDate"] as const;
 
 /**
  * Edita un elemento campo a campo (RF-LIS-09 CA1): solo cambia lo que viene; `null` borra el
@@ -347,16 +317,16 @@ export async function updateItem(ctx: HouseholdContext, input: ItemUpdateInput &
     const row = await findItem(tx, list.id, input.itemId);
     if (!row) throw itemNotFound();
     const caps = capabilitiesOf(list);
-    const name = input.name === undefined ? row.name : validName(input.name);
+    const name = input.name === undefined ? row.name : validItemName(input.name);
     const rules = await aisleRules(tx, list, [name]);
     let aisleKey = row.aisleKey;
     let picked = false;
     // El que ya tiene vale aunque el hogar lo haya borrado: reenviarlo no es elegirlo.
     if (input.aisleKey !== undefined && input.aisleKey !== row.aisleKey) {
       const requested = normalizeAisle(input.aisleKey, (key) => rules.isKnown(key) || isCustomAisle(key));
-      if (requested.kind === "invalid") throw caps.aisles ? invalidInput("INVALID_AISLE", "Ese pasillo no existe") : notAllowed("aisleKey");
+      if (requested.kind === "invalid") throw caps.aisles ? invalidInput("INVALID_AISLE", "Ese pasillo no existe") : fieldNotAllowed("aisleKey");
       if (requested.kind === "set") {
-        if (!caps.aisles && requested.key !== null) throw notAllowed("aisleKey");
+        if (!caps.aisles && requested.key !== null) throw fieldNotAllowed("aisleKey");
         // Uno que alguien acaba de borrar deja el elemento sin pasillo, pero no se recuerda como elección.
         picked = requested.key === null || rules.isKnown(requested.key);
         aisleKey = picked ? requested.key : null;
@@ -375,6 +345,7 @@ export async function updateItem(ctx: HouseholdContext, input: ItemUpdateInput &
       url: input.url === undefined ? row.url : validUrl(caps, input.url),
       estimatedPriceCents: input.estimatedPriceCents === undefined ? row.estimatedPriceCents : validPrice(caps, input.estimatedPriceCents),
       photoAttachmentId: input.photoAttachmentId === undefined ? row.photoAttachmentId : input.photoAttachmentId,
+      dueDate: input.dueDate === undefined ? row.dueDate : validDueDate(caps, input.dueDate),
     };
     const current = toListItem(row);
     const changed = EDITABLE.some((field) => next[field] !== current[field]);
@@ -384,9 +355,12 @@ export async function updateItem(ctx: HouseholdContext, input: ItemUpdateInput &
 
     const updated = await tx.updateTable("lists_item").set({ ...next, updatedAt: ctx.now }).where("id", "=", row.id).where("listId", "=", list.id).returningAll().executeTakeFirstOrThrow();
     const revision = await bumpRevision(tx, list.id);
+    await syncItemReminders(reminderSource(ctx, tx), list, [row.id]);
     await recordChanges(tx, ctx, [listChange(list), ...itemChanges([row.id], "UPSERT", list)]);
     if (next.assignedToMemberId !== row.assignedToMemberId) {
       await emit(ctx, "lists.item.assigned", { listId: list.id, itemId: row.id, assignedToMemberId: next.assignedToMemberId }, { tx });
+      // De lo que ya está hecho no hay nada que encargar.
+      if (!row.isChecked) await notifyItemsAssigned(ctx, tx, list, [next.assignedToMemberId]);
     }
     return { item: toListItem(updated), revision };
   });
@@ -402,6 +376,7 @@ export async function deleteItem(ctx: HouseholdContext, input: { listId: string;
     const deleted = await tx.deleteFrom("lists_item").where("id", "=", input.itemId).where("listId", "=", list.id).returning(["id", "photoAttachmentId"]).executeTakeFirst();
     if (!deleted) throw itemNotFound();
     await releasePhotos(ctx, tx, [deleted]);
+    await cancelItemReminders(reminderSource(ctx, tx), [deleted.id]);
     const revision = await bumpRevision(tx, list.id);
     await recordChanges(tx, ctx, [listChange(list), ...itemChanges([input.itemId], "DELETE", list)]);
     await emit(ctx, "lists.item.deleted", { listId: list.id, itemId: input.itemId }, { tx });
@@ -420,41 +395,62 @@ export async function setItemChecked(ctx: HouseholdContext, input: { listId: str
   requirePermission(ctx, "lists.item.check");
   return ctx.db.transaction(async (tx) => {
     const list = await loadListForWrite(ctx, tx, input.listId);
-    const result = await tx
-      .updateTable("lists_item")
-      .set(checked ? { isChecked: true, checkedByMemberId: ctx.member.id, checkedAt: ctx.now, updatedAt: ctx.now } : { isChecked: false, checkedByMemberId: null, checkedAt: null, updatedAt: ctx.now })
-      .where("id", "=", input.itemId)
-      .where("listId", "=", list.id)
-      .where("isChecked", "=", !checked)
-      .executeTakeFirst();
-    if (Number(result.numUpdatedRows) === 0) {
-      if (!(await findItem(tx, list.id, input.itemId))) throw itemNotFound();
-      return { changed: false, isChecked: checked, revision: list.revision };
-    }
-    if (!checked) await unassignDeparted(tx, [input.itemId]);
-    const revision = await bumpRevision(tx, list.id);
-    await recordChanges(tx, ctx, [listChange(list), ...itemChanges([input.itemId], "UPSERT", list)]);
-    await emit(ctx, checked ? "lists.item.checked" : "lists.item.unchecked", { listId: list.id, itemId: input.itemId, memberId: ctx.member.id }, { tx });
-    if (checked) {
-      const pending = await tx.selectFrom("lists_item").select("id").where("listId", "=", list.id).where("isChecked", "=", false).limit(1).executeTakeFirst();
-      if (!pending) await emit(ctx, "lists.list.completed", { listId: list.id }, { tx });
-    }
-    return { changed: true, isChecked: checked, revision };
+    const revision = await changeChecked(reminderSource(ctx, tx), list, input.itemId, checked, ctx.member.id);
+    if (revision !== null) return { changed: true, isChecked: checked, revision };
+    if (!(await findItem(tx, list.id, input.itemId))) throw itemNotFound();
+    return { changed: false, isChecked: checked, revision: list.revision };
   });
 }
 
 /**
- * Lo marcado conserva la asignación de quien ha salido (es historia); al volver a estar pendiente
- * queda sin asignar (RF-LIS-15 CA5). El hogar, bloqueado antes de mirar: una baja que aún no se ha
- * confirmado espera, y su manejador ya ve el elemento pendiente.
+ * Marca o desmarca un elemento de una lista ya bloqueada y termina la escritura; `null` si no estaba en el
+ * estado contrario. También la usa quien no tiene contexto de hogar (`on-reminder-completed.ts`), con
+ * `memberId: null` si no se puede decir quién lo hizo.
  */
-async function unassignDeparted(tx: TenantDb, itemIds: readonly string[]): Promise<void> {
+export async function changeChecked(source: TxSource, list: ListRow, itemId: string, checked: boolean, memberId: string | null): Promise<number | null> {
+  const { db: tx, now, householdId, actor = { kind: "system", memberId: null } } = source;
+  const result = await tx
+    .updateTable("lists_item")
+    .set(checked ? { isChecked: true, checkedByMemberId: memberId, checkedAt: now, updatedAt: now } : { isChecked: false, checkedByMemberId: null, checkedAt: null, updatedAt: now })
+    .where("id", "=", itemId)
+    .where("listId", "=", list.id)
+    .where("isChecked", "=", !checked)
+    .executeTakeFirst();
+  if (Number(result.numUpdatedRows) === 0) return null;
+  if (!checked) await releaseAssignees(tx, list, [itemId]);
+  const revision = await bumpRevision(tx, list.id);
+  await syncItemReminders(source, list, [itemId], { isUndone: !checked });
+  await recordChanges(tx, source, [listChange(list), ...itemChanges([itemId], "UPSERT", list)]);
+  const from = { householdId, db: tx, actor, now };
+  // El evento dice siempre quién: sin nadie a quien atribuirlo, no hay evento.
+  if (memberId !== null) await emitFrom(from, checked ? "lists.item.checked" : "lists.item.unchecked", { listId: list.id, itemId, memberId });
+  if (checked) {
+    const pending = await tx.selectFrom("lists_item").select("id").where("listId", "=", list.id).where("isChecked", "=", false).limit(1).executeTakeFirst();
+    if (!pending) await emitFrom(from, "lists.list.completed", { listId: list.id });
+  }
+  return revision;
+}
+
+/**
+ * Lo marcado conserva la asignación de quien ha salido o ya no ve la lista (es historia); al volver a
+ * estar pendiente queda sin asignar (RF-LIS-15 CA2 y CA5). El hogar, bloqueado antes de mirar: una baja que
+ * aún no se ha confirmado espera, y su manejador ya ve el elemento pendiente.
+ */
+export async function releaseAssignees(tx: TenantDb, list: ListRow, itemIds: readonly string[]): Promise<void> {
+  if (itemIds.length === 0) return;
   await lockHousehold(tx);
+  const audience = listAudience(list);
   await tx
     .updateTable("lists_item")
     .set({ assignedToMemberId: null })
     .where("id", "in", [...itemIds])
-    .where("assignedToMemberId", "in", (eb) => eb.selectFrom("core_member").select("id").where("status", "<>", "ACTIVE"))
+    .where("assignedToMemberId", "is not", null)
+    .where((eb) =>
+      eb.or([
+        eb("assignedToMemberId", "in", eb.selectFrom("core_member").select("id").where("status", "<>", "ACTIVE")),
+        ...(audience === null ? [] : [eb("assignedToMemberId", "not in", [...audience])]),
+      ]),
+    )
     .execute();
 }
 
@@ -493,6 +489,7 @@ export async function clearChecked(ctx: HouseholdContext, input: { listId: strin
     const cleared = rows.length;
     if (cleared === 0) return { cleared, revision: list.revision };
     await releasePhotos(ctx, tx, rows);
+    await cancelItemReminders(reminderSource(ctx, tx), rows.map((row) => row.id));
     const revision = await bumpRevision(tx, list.id);
     await recordChanges(tx, ctx, [listChange(list), ...itemChanges(rows.map((row) => row.id), "DELETE", list)]);
     await emitForList(ctx, tx, list, "lists.list.checkedCleared", { listId: list.id, cleared }, { summaryParams: { name: list.name, count: cleared } });
@@ -514,8 +511,10 @@ export async function resetList(ctx: HouseholdContext, input: { listId: string }
       .execute();
     const reset = rows.length;
     if (reset === 0) return { reset, revision: list.revision };
-    await unassignDeparted(tx, rows.map((row) => row.id));
+    const ids = rows.map((row) => row.id);
+    await releaseAssignees(tx, list, ids);
     const revision = await bumpRevision(tx, list.id);
+    await syncItemReminders(reminderSource(ctx, tx), list, ids, { isUndone: true });
     await recordChanges(tx, ctx, [listChange(list), ...itemChanges(rows.map((row) => row.id), "UPSERT", list)]);
     await emit(ctx, "lists.list.reset", { listId: list.id, reset, source: "manual" }, { tx });
     return { reset, revision };

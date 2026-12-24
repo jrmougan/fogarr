@@ -15,6 +15,7 @@ import type { McpTool } from "@/core/kernel";
 import { defineMcpTool } from "@/core/mcp";
 import { clearChecked, createItem, createItems, deleteItem, MAX_ITEMS_PER_BATCH, setItemChecked, updateItem } from "../server/items.service";
 import { createList, getListSnapshot, listLists } from "../server/lists.service";
+import { applyTemplate, listTemplates } from "../server/templates.service";
 
 // Herramientas MCP del módulo (docs/spec/03-listas.md, apartado 5.3; RF-LIS-31). Cada una llama
 // al MISMO servicio que su ruta de `api/router.ts` y pide su mismo permiso. Los esquemas salen
@@ -44,6 +45,7 @@ const newItemSchema = itemCreateInputSchema.omit({ id: true }).extend({
   sectionId: itemCreateInputSchema.shape.sectionId.describe("Id de una sección de la lista (`sections` de lists_get_list), solo en listas TODO, PACKING y GENERIC. null: sin sección."),
   url: itemCreateInputSchema.shape.url.describe("Enlace del producto, http o https, solo en listas WISHLIST. null: sin enlace."),
   estimatedPriceCents: itemCreateInputSchema.shape.estimatedPriceCents.describe("Precio estimado en CÉNTIMOS enteros (1250 = 12,50), solo en listas WISHLIST. Informativo: no crea ningún gasto. null: sin precio."),
+  dueDate: itemCreateInputSchema.shape.dueDate.describe("Fecha de la tarea, AAAA-MM-DD, solo en listas TODO. null: sin fecha."),
 });
 
 const itemChangesSchema = newItemSchema.partial().extend({
@@ -55,7 +57,7 @@ export const listsTools: readonly McpTool[] = [
     name: "lists_list_lists",
     title: "Ver las listas",
     description:
-      "Listas del hogar que ve la persona (las del hogar y sus privadas), con su id, tipo y recuentos: itemCount (elementos), checkedCount (marcados) y myPendingCount (pendientes asignados a ella). No trae los elementos: para eso, lists_get_list.",
+      "Listas del hogar que ve la persona (las del hogar, las compartidas con algunas personas entre las que está y sus privadas; visibility dice cuál es cada una), con su id, tipo y recuentos: itemCount (elementos), checkedCount (marcados) y myPendingCount (pendientes asignados a ella). No trae los elementos: para eso, lists_get_list.",
     access: "read",
     permission: "lists.list.read",
     input: z.object({
@@ -77,14 +79,15 @@ export const listsTools: readonly McpTool[] = [
   defineMcpTool({
     name: "lists_create_list",
     title: "Crear una lista",
-    description: "Crea una lista vacía. Antes mira con lists_list_lists si ya existe la que hace falta: se admiten nombres repetidos. Los elementos se añaden después con lists_add_items.",
+    description: "Crea una lista, vacía o con los elementos de una plantilla (templateId). Antes mira con lists_list_lists si ya existe la que hace falta: se admiten nombres repetidos. Los elementos se añaden después con lists_add_items.",
     access: "write",
     idempotencyKey: "required",
     permission: "lists.list.create",
-    input: listCreateInputSchema.pick({ name: true, type: true, description: true }).extend({
+    input: listCreateInputSchema.pick({ name: true, type: true, description: true, templateId: true }).extend({
       name: listCreateInputSchema.shape.name.describe(`Nombre, de 1 a ${LIST_NAME_MAX} caracteres.`),
       type: listCreateInputSchema.shape.type.describe(`Tipo: ${TYPES}. Por defecto, SHOPPING. No se puede cambiar después.`),
       description: listCreateInputSchema.shape.description.describe(`Descripción, hasta ${LIST_DESCRIPTION_MAX} caracteres.`),
+      templateId: listCreateInputSchema.shape.templateId.describe("Id de una plantilla (lists_list_templates): la lista nace con sus elementos y de su tipo, así que `type` se omite."),
       private: z.boolean().optional().describe("true: solo la ve la persona en cuyo nombre actúas. Por defecto la ve todo el hogar."),
     }),
     handler: (ctx, { private: isPrivate, ...input }, run) => createList(ctx, { ...input, visibility: isPrivate ? "PRIVATE" : "HOUSEHOLD" }, { id: run.clientId() }),
@@ -147,5 +150,26 @@ export const listsTools: readonly McpTool[] = [
     permission: "lists.item.delete",
     input: z.object({ listId }),
     handler: (ctx, input) => clearChecked(ctx, input),
+  }),
+  defineMcpTool({
+    name: "lists_list_templates",
+    title: "Ver las plantillas",
+    description:
+      "Plantillas de listas del hogar, con su id, tipo y número de elementos (itemCount). Sirven para crear una lista ya rellena (lists_create_list con templateId) o para añadir lo que falte a una que ya existe (lists_apply_template).",
+    access: "read",
+    permission: "lists.list.read",
+    input: z.object({}),
+    handler: (ctx) => listTemplates(ctx),
+  }),
+  defineMcpTool({
+    name: "lists_apply_template",
+    title: "Añadir desde una plantilla",
+    description:
+      "Añade al final de una lista los elementos de una plantilla de su mismo tipo que no estén ya pendientes en ella. Devuelve cuántos ha añadido (added) y cuántos ha dejado fuera por estar ya (skipped).",
+    access: "write",
+    idempotencyKey: "required",
+    permission: "lists.item.create",
+    input: z.object({ listId, templateId: idSchema.describe("Id de la plantilla (lists_list_templates).") }),
+    handler: (ctx, input) => applyTemplate(ctx, input),
   }),
 ];

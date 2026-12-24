@@ -8,7 +8,7 @@ import { mergeOrder } from "@fogarr/module-lists/domain/ordering";
 import type { Aisle } from "@fogarr/module-lists/domain/types";
 import { failureText } from "@/core/api";
 import { TextAreaField } from "@/core/components";
-import type { HouseholdView } from "@/core/household";
+import { can, type HouseholdView } from "@/core/household";
 import { Button, ConfirmDialog, Icon, Switch, TextField } from "@/ui";
 import { cn } from "@/ui/cn";
 import { parseKeywords } from "../components/aisle-keywords-text";
@@ -50,6 +50,11 @@ export function AislesPage({ household }: { household: HouseholdView }) {
         </Link>
         <h1 className="text-xl font-bold">{t("lists.aisles.title")}</h1>
         <p className="text-sm text-muted">{t("lists.aisles.intro")}</p>
+        {can(household, "lists.item.update") ? (
+          <Link to="/h/$householdId/lists/settings/suggestions" params={{ householdId: household.id }} className="flex min-h-11 items-center self-start text-sm text-primary hover:underline">
+            {t("lists.index.hiddenLink")}
+          </Link>
+        ) : null}
       </div>
 
       {writable ? null : <output className="block rounded-card border border-border bg-surface px-3 py-2 text-sm">{t("lists.detail.readOnlyBanner")}</output>}

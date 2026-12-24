@@ -360,7 +360,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `defineMcpTool`); el núcleo añade `householdId` e `idempotencyKey`, valida (claves desconocidas,
   error), comprueba hogar, módulo (`MODULE_DISABLED`) y permiso, aplica la idempotencia con la ruta
   `mcp.<herramienta>` y añade `…Formatted` a cada `…Cents`. Las altas exigen `idempotencyKey`.
-  Existen 12 del núcleo (`core_search`; 3 de recordatorios: `core/mcp/reminder-tools.ts`; 3 de imputar gastos, `core/mcp/cost-tools.ts`; `core_find_contact`, de `@/core/contacts`; y `core_list_calendar`, `core/mcp/calendar-tools.ts`), 16 de Gastos, 9 de Listas, 12 de Mantenimiento, 15 de Vehículos y 11 de Mascotas; las de los demás módulos nacen con ellos.
+  Existen 12 del núcleo (`core_search`; 3 de recordatorios: `core/mcp/reminder-tools.ts`; 3 de imputar gastos, `core/mcp/cost-tools.ts`; `core_find_contact`, de `@/core/contacts`; y `core_list_calendar`, `core/mcp/calendar-tools.ts`), 16 de Gastos, 11 de Listas, 12 de Mantenimiento, 15 de Vehículos y 11 de Mascotas; las de los demás módulos nacen con ellos.
   `bootstrap().mcpToolNames` las enumera y cada `mcp*.int.test.ts` falla si queda alguna sin
   ejecutar. Recursos y plantillas (RF-NUC-146): `providers.mcpResources` y `mcpPrompts`, con la misma cadena que las
   herramientas y sin escribir nada; `mcp-prompts.int.test.ts` falla si queda alguno sin ejecutar, y una plantilla solo
@@ -613,8 +613,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   anota actividad (`emit(..., { audit: false })`, opción del núcleo), y lo anotado antes de que
   pasara a privada se oculta al leer (`providers.visibility`). Faltan: tiempo real
   (la web sondea cada 10 s y al recuperar el foco; la aplicación, la lista abierta cada 15 s),
-  la réplica en la aplicación (el servidor ya la sirve: «Sincronización»), la asignación en dos toques desde la fila, y
-  plantillas, recurrencia, fechas, lista restringida y avisos de asignación (v1). La lista «Compra» la pone `lifecycle.onEnable`, que corre en la transacción que activa el
+  la réplica en la aplicación (el servidor ya la sirve: «Sincronización»), y
+  la asignación en dos toques desde la fila. La lista «Compra» la pone `lifecycle.onEnable`, que corre en la transacción que activa el
   módulo o crea el hogar (`insertOwnedHousehold` de `@/core/households`, también en `/setup` y el
   registro; el importador de killbill no lo ejecuta). Al reactivar el módulo aplica además las bajas
   de miembros ocurridas mientras estaba desactivado, que el bus no entrega (RF-LIS-06 CA5). Las palabras clave de
@@ -628,7 +628,19 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   elementos llama a `releasePhotos`. Una entidad que no ve todo el hogar lleva `memberScoped` en su `EntityDef`: sus
   adjuntos se deciden una a una con su resolutor (`seenEntities`) y no admite documentos. Una sección o un pasillo ya borrados no
   rechazan una escritura: queda sin ellos. Faltan: la aplicación (los *hooks* existen) y sembrar el historial desde
-  killbill. Decisiones por confirmar en la propuesta.
+  killbill. Sus decisiones están confirmadas (2026-12-24) en la propuesta.
+- **Listas, organizar** (API revisión 56, migración `lists/0005`; `docs/cambios/2026-12-24-listas-organizar.md`): plantillas,
+  listas que se repiten, tareas con fecha, listas compartidas con algunos (`RESTRICTED`, en
+  `lists_list.sharedWithMemberIds`) y aviso de asignación, en servidor y web. TODO cambio de quién ve una lista anota
+  lista, elementos y secciones con el antes y el después. Quien escriba elementos termina con `syncItemReminders`
+  (antes de `recordChanges`): el recordatorio de una tarea sigue a su fila. `lists.recurrence.run` (cada 15 minutos,
+  desde las 06:00 del hogar, `ACTIVE` y `SETTLING`) reclama con una actualización condicional de `nextRunDate`. Una
+  plantilla la ve todo el hogar: guardar así una lista que no lo es exige `shareWithHousehold`. Faltan: la aplicación
+  (los *hooks* existen) y la fecha de una lista entera. Decisiones por confirmar en la propuesta.
+- **Quién ve cada entidad** (`@/core/entity-visibility`): `providers.visibility` de un módulo decide, además de la actividad, los
+  recordatorios, la agenda, los avisos (bandeja, push, correo, comprobados otra vez al entregar) y los turnos de lo que cuelga de una entidad `memberScoped`;
+  sin regla, no lo ve nadie. Quien lea `core_reminder` o `core_notification` para enseñar algo filtra con `whereRefVisible` o
+  `membersWhoSee`.
 - Las decisiones conservadoras de `0009` (apartado 3) están confirmadas; la sexta la
   sustituyó `0012`.
 - Órdenes de la CLI pendientes: `user create`, `user set-admin`, `household` (de `user`

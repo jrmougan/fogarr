@@ -607,9 +607,8 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: listas, elementos, pri
       // Un MEMBER que no la creó no puede hacerla privada.
       const ofDani = await newList(dani, { name: "De Dani, del hogar" });
       expect((await carlos.send("PATCH", L(`/lists/${ofDani.id}`), { visibility: "PRIVATE" })).status).toBe(403);
-      // Ni siquiera con `RESTRICTED` (v1): la entrada lo rechaza.
-      expect((await carlos.send("PATCH", L(`/lists/${shared.id}`), { visibility: "RESTRICTED" })).status).toBe(400);
-      expect((await carlos.send("POST", L("/lists"), { name: "Restringida", visibility: "RESTRICTED" })).status).toBe(400);
+      // `RESTRICTED`, en `lists-restricted.int.test.ts`; una visibilidad desconocida la rechaza la entrada.
+      expect((await carlos.send("PATCH", L(`/lists/${shared.id}`), { visibility: "PUBLIC" })).status).toBe(400);
     });
 
     it("RF-LIS-02 CA3: la base de datos rechaza una privada sin propietario", async () => {

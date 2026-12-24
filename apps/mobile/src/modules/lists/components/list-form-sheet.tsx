@@ -3,9 +3,12 @@ import { View } from "react-native";
 import { useTranslations } from "use-intl";
 import { DEFAULT_LIST_TYPE } from "@fogarr/module-lists/domain/list-types";
 import { LIST_DESCRIPTION_MAX, LIST_NAME_MAX, LIST_TYPES, type ListType } from "@fogarr/module-lists/domain/types";
-import { SELECTABLE_VISIBILITIES, type SelectableVisibility } from "@fogarr/module-lists/domain/visibility";
+import type { SelectableVisibility } from "@fogarr/module-lists/domain/visibility";
 import { Field } from "@/core/components";
 import { Button, Chip, Sheet, Text, useTheme } from "@/ui";
+
+/** Compartirla con algunas personas se elige en la web (RF-LIS-26); aquí se conserva si ya lo está. */
+const VISIBILITIES: readonly SelectableVisibility[] = ["HOUSEHOLD", "PRIVATE"];
 
 export interface ListFormValue {
   name: string;
@@ -81,7 +84,7 @@ function ListForm({ mode, initial, showVisibility, pending, error, onSubmit }: L
         <View style={{ gap: spacing.sm }}>
           <Text variant="muted">{t("lists.form.visibility")}</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-            {SELECTABLE_VISIBILITIES.map((visibility) => (
+            {VISIBILITIES.map((visibility) => (
               <Chip
                 key={visibility}
                 label={t(`lists.visibility.${visibility}`)}

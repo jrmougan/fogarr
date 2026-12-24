@@ -19,22 +19,30 @@ import {
   useUpdateItem,
   useUpdateList,
 } from "@fogarr/module-lists/client/use-lists";
+import { useRecurrence } from "@fogarr/module-lists/client/use-organize";
+import { sortByDueDate } from "@fogarr/module-lists/domain/due-date";
 import { capabilitiesOf } from "@fogarr/module-lists/domain/list-types";
 import { filterMine, groupItems, groupItemsBySection, moveWithinGroup, sortByOrder, type MineFilter } from "@fogarr/module-lists/domain/ordering";
+import { visibilityOptions } from "@fogarr/module-lists/domain/sharing";
 import type { List, ListItem, ListSection } from "@fogarr/module-lists/domain/types";
-import { canAssignTo, canDeleteList, visibilityChange } from "@fogarr/module-lists/domain/visibility";
+import { canAssignTo, canDeleteList, canManageMembers, SELECTABLE_VISIBILITIES } from "@fogarr/module-lists/domain/visibility";
 import { estimatedTotalCents } from "@fogarr/module-lists/domain/wish";
 import { errorCode, errorStatus, errorText, failureText } from "@/core/api";
-import { ActivityTimeline } from "@/core/components";
+import { ActivityTimeline, useToday } from "@/core/components";
 import { can, type HouseholdView } from "@/core/household";
-import { Button, Card, ConfirmDialog, Icon } from "@/ui";
+import { Button, Card, ConfirmDialog, Icon, TextField } from "@/ui";
 import { cn } from "@/ui/cn";
 import { ItemRow, type ItemChanges, type ItemRowContext } from "../components/item-row";
 import { ListForm } from "../components/list-form";
+import { ListNotFound } from "../components/list-not-found";
+import { MembersDialog } from "../components/members-dialog";
+import { useActivePeople, useSharedText } from "../components/people";
 import { ProposalsStrip } from "../components/proposals-strip";
 import { QuickAdd } from "../components/quick-add";
 import { canShop, canWriteHousehold } from "../components/read-only";
+import { RecurrenceDialog, RecurrenceLine } from "../components/recurrence";
 import { NewSection, SectionHeader } from "../components/sections";
+import { ApplyTemplateDialog, SaveTemplateDialog } from "../components/template-dialogs";
 import { useAisleVocabulary } from "../components/use-aisle-vocabulary";
 
 /** Tiempo para «Deshacer» un borrado (RF-LIS-09 CA2). */
@@ -45,26 +53,15 @@ const chipClass = "min-h-11 rounded-full border px-4 text-sm font-medium";
 const roleOf = (household: HouseholdView): MemberRole => MEMBER_ROLES.find((role) => role === household.member.role) ?? "LIMITED";
 
 /** Detalle de una lista (apartado 6.2): captura rápida, elementos por pasillo, marcado y acciones. */
-export function ListDetailPage({ household, listId }: { household: HouseholdView; listId: string }) {
+export function ListDetailPage({ household, listId, highlightedItemId }: { household: HouseholdView; listId: string; highlightedItemId?: string | undefined }) {
   const t = useTranslations();
   const snapshot = useListSnapshot(household.id, listId);
   // Aquí y no en el detalle: tras borrarla, la lista da 404 y el detalle desaparece antes de poder navegar.
   const removeList = useDeleteList();
 
   if (snapshot.isPending || (snapshot.isError && (removeList.isPending || removeList.isSuccess))) return <p className="text-sm text-muted">{t("common.loading")}</p>;
-  if (snapshot.isError) {
-    return (
-      <div className="flex flex-col gap-3" data-testid="list-not-found">
-        <p role="alert" className="text-sm text-danger">
-          {errorStatus(snapshot.error) === 404 ? t("lists.errors.LIST_NOT_FOUND") : failureText(snapshot.error, t)}
-        </p>
-        <Link to="/h/$householdId/lists" params={{ householdId: household.id }} className="text-sm text-primary hover:underline">
-          {t("lists.detail.back")}
-        </Link>
-      </div>
-    );
-  }
-  return <ListDetail household={household} list={snapshot.data.list} items={snapshot.data.items} sections={snapshot.data.sections} removeList={removeList} />;
+  if (snapshot.isError) return <ListNotFound householdId={household.id} error={snapshot.error} />;
+  return <ListDetail household={household} list={snapshot.data.list} items={snapshot.data.items} sections={snapshot.data.sections} removeList={removeList} highlightedItemId={highlightedItemId} />;
 }
 
 /** Un grupo de la vista: un pasillo, una sección o lo que no tiene ninguno. */
@@ -76,7 +73,21 @@ interface Group {
   items: ListItem[];
 }
 
-function ListDetail({ household, list, items, sections, removeList }: { household: HouseholdView; list: List; items: ListItem[]; sections: ListSection[]; removeList: ReturnType<typeof useDeleteList> }) {
+function ListDetail({
+  household,
+  list,
+  items,
+  sections,
+  removeList,
+  highlightedItemId,
+}: {
+  household: HouseholdView;
+  list: List;
+  items: ListItem[];
+  sections: ListSection[];
+  removeList: ReturnType<typeof useDeleteList>;
+  highlightedItemId: string | undefined;
+}) {
   const t = useTranslations();
   const locale = useLocale();
   const navigate = useNavigate();
@@ -84,6 +95,10 @@ function ListDetail({ household, list, items, sections, removeList }: { househol
   const role = roleOf(household);
   const caps = capabilitiesOf(list.type);
   const members = useMembers(household.id);
+  const people = useActivePeople(household.id);
+  const sharedText = useSharedText(household)(list);
+  const today = useToday(household.timezone);
+  const recurrence = useRecurrence(household.id, list.id);
   const aisles = useAisleVocabulary(household.id);
   const currency = useHousehold(household.id).data?.currency ?? "";
 
@@ -96,9 +111,11 @@ function ListDetail({ household, list, items, sections, removeList }: { househol
     remove: writable && can(household, "lists.item.delete"),
     editList: householdWritable && can(household, "lists.list.update"),
     deleteList: householdWritable && can(household, "lists.list.delete") && canDeleteList({ memberId: me, role }, list),
+    addTemplate: householdWritable && can(household, "lists.template.manage"),
+    repeat: writable && can(household, "lists.recurrence.manage"),
+    // Mientras no se sabe quién sigue en el hogar, solo se ofrece a quien la creó.
+    people: writable && can(household, "lists.list.update") && canManageMembers(me, list, members.data === undefined || people.some((person) => person.id === list.createdByMemberId)),
   };
-  const otherVisibility = list.visibility === "PRIVATE" ? "HOUSEHOLD" : "PRIVATE";
-  const canChangeVisibility = household.type !== "PERSONAL" && visibilityChange({ memberId: me, role }, list, otherVisibility) !== "forbidden";
 
   const setChecked = useSetItemChecked(household.id, list.id, me);
   const addItem = useAddItem(household.id, list.id, me);
@@ -118,6 +135,10 @@ function ListDetail({ household, list, items, sections, removeList }: { househol
   const [confirm, setConfirm] = useState<"delete" | "clear" | "reset" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<"members" | "saveTemplate" | "applyTemplate" | "recurrence" | null>(null);
+  const [byDate, setByDate] = useState(false);
+  // La fecha de lo que se añada; `null`, sin fecha y sin el campo a la vista.
+  const [newDue, setNewDue] = useState<string | null>(null);
   const [targetId, setTargetId] = useState<string | null>(null);
   const quickAddInput = useRef<HTMLInputElement>(null);
 
@@ -168,9 +189,7 @@ function ListDetail({ household, list, items, sections, removeList }: { househol
 
   const memberNames = useMemo(() => new Map((members.data?.items ?? []).map((member) => [member.id, member.displayName])), [members.data]);
   const memberName = (memberId: string | null) => (memberId === null ? null : memberId === me ? household.member.displayName : (memberNames.get(memberId) ?? null));
-  const assignees = (members.data?.items ?? [])
-    .filter((member) => member.status === "ACTIVE" && member.role !== "GUEST" && canAssignTo(list, member.id))
-    .map((member) => ({ id: member.id, name: member.displayName }));
+  const assignees = people.filter((person) => canAssignTo(list, person.id));
   const showMineFilter = household.type !== "PERSONAL" && items.some((item) => item.assignedToMemberId !== null);
 
   const visible = filterMine(
@@ -179,7 +198,14 @@ function ListDetail({ household, list, items, sections, removeList }: { househol
     showMineFilter ? filter : "all",
   );
   const filtering = showMineFilter && filter !== "all";
-  const groups = caps.sections ? sectionGroups() : aisleGroups();
+  const canSortByDate = caps.dueDate && items.some((item) => item.dueDate);
+  const sortedByDate = canSortByDate && byDate;
+  const groups = sortedByDate ? dateGroup() : caps.sections ? sectionGroups() : aisleGroups();
+
+  /** Por fecha no hay secciones: lo más urgente va arriba, esté donde esté (RF-LIS-23 CA4). */
+  function dateGroup(): Group[] {
+    return visible.length === 0 ? [] : [{ key: "date", heading: null, section: null, items: sortByDueDate(visible) }];
+  }
 
   function aisleGroups(): Group[] {
     const grouped = groupItems(visible, { byAisle: caps.aisles, aisles: aisles.aisles });
@@ -202,7 +228,7 @@ function ListDetail({ household, list, items, sections, removeList }: { househol
   // La sección en la que se está añadiendo; si entretanto se borra, se añade sin sección.
   const target = sections.find((section) => section.id === targetId) ?? null;
   const manageSections = caps.sections && writable && perm.editList;
-  const rowContext: ItemRowContext = { householdId: household.id, caps, aisles, sections, currency, assignees };
+  const rowContext: ItemRowContext = { householdId: household.id, caps, aisles, sections, currency, assignees, today };
 
   function onToggle(item: ListItem): void {
     setFailure(null);
@@ -252,6 +278,10 @@ function ListDetail({ household, list, items, sections, removeList }: { househol
   const banner = !householdWritable ? t("lists.detail.readOnlyBanner") : list.archivedAt !== null ? t("lists.detail.archivedBanner") : null;
   const menuActions = [
     perm.editList && writable ? { key: "edit", label: t("lists.detail.rename"), run: () => setEditingList(true) } : null,
+    perm.people ? { key: "people", label: t("lists.sharing.manage"), run: () => setDialog("members") } : null,
+    perm.repeat && caps.known && recurrence.isSuccess ? { key: "repeat", label: t("lists.recurrence.menu"), run: () => setDialog("recurrence") } : null,
+    perm.add && caps.known ? { key: "applyTemplate", label: t("lists.templates.apply"), run: () => setDialog("applyTemplate") } : null,
+    perm.addTemplate && caps.known ? { key: "saveTemplate", label: t("lists.templates.saveFrom"), run: () => setDialog("saveTemplate") } : null,
     perm.remove && checkedCount > 0 && caps.cleanups.includes("clearChecked") ? { key: "clear", label: t("lists.detail.clearChecked"), run: () => setConfirm("clear") } : null,
     perm.check && checkedCount > 0 && caps.cleanups.includes("reset") ? { key: "reset", label: t("lists.detail.reset"), run: () => setConfirm("reset") } : null,
     perm.editList && list.archivedAt === null ? { key: "archive", label: t("lists.detail.archive"), run: () => archive.mutate({ householdId: household.id, listId: list.id }) } : null,
@@ -281,6 +311,12 @@ function ListDetail({ household, list, items, sections, removeList }: { househol
                 </span>
               ) : null}
             </p>
+            {sharedText ? (
+              <p className="flex items-center gap-1 text-sm text-muted" data-testid="shared-badge">
+                <Icon name="Users" size={14} className="shrink-0" />
+                <span className="min-w-0 break-words">{sharedText}</span>
+              </p>
+            ) : null}
             {estimated !== null && currency ? (
               <p className="text-sm font-medium tabular-nums" data-testid="estimated-total">
                 {t("lists.detail.estimated", { total: formatMoney(estimated, currency, locale) })}
@@ -301,6 +337,7 @@ function ListDetail({ household, list, items, sections, removeList }: { househol
                 variant={action.key === "delete" ? "danger" : "secondary"}
                 onClick={() => {
                   setMenuOpen(false);
+                  setNotice(null);
                   action.run();
                 }}
               >
@@ -319,6 +356,8 @@ function ListDetail({ household, list, items, sections, removeList }: { househol
         ) : null}
       </div>
 
+      {writable && recurrence.data?.recurrence ? <RecurrenceLine householdId={household.id} recurrence={recurrence.data.recurrence} onChoose={perm.repeat ? () => setDialog("recurrence") : undefined} /> : null}
+
       {banner ? (
         <output className="block rounded-card border border-border bg-surface px-3 py-2 text-sm" data-testid="read-only-banner">
           {banner}
@@ -332,22 +371,26 @@ function ListDetail({ household, list, items, sections, removeList }: { househol
         <Card title={t("lists.form.editTitle")}>
           <ListForm
             mode="edit"
-            initial={{ name: list.name, type: list.type, description: list.description ?? "", visibility: list.visibility }}
-            showVisibility={canChangeVisibility}
+            initial={{ name: list.name, type: list.type, description: list.description ?? "", visibility: list.visibility, sharedWithMemberIds: list.sharedWithMemberIds, templateId: "" }}
+            visibilities={household.type === "PERSONAL" ? null : visibilityOptions({ memberId: me, role }, list)}
+            createdByMe={list.createdByMemberId === me}
+            people={people.filter((person) => person.id !== me)}
             pending={updateList.isPending}
             error={updateList.error}
             onCancel={() => {
               setEditingList(false);
               updateList.reset();
             }}
-            onSubmit={(value) =>
+            onSubmit={(value) => {
+              const visibility = value.visibility === list.visibility ? undefined : SELECTABLE_VISIBILITIES.find((candidate) => candidate === value.visibility);
               updateList.mutate(
                 {
                   householdId: household.id,
                   listId: list.id,
                   name: value.name,
                   description: value.description || null,
-                  ...(value.visibility !== list.visibility && (value.visibility === "PRIVATE" || value.visibility === "HOUSEHOLD") ? { visibility: value.visibility } : {}),
+                  // Vacío al abrirla: el servidor no abre una restringida si no se dice que se sabe que lo es.
+                  ...(visibility ? { visibility, sharedWithMemberIds: visibility === "RESTRICTED" ? value.sharedWithMemberIds : [] } : {}),
                 },
                 {
                   onSuccess: () => {
@@ -355,8 +398,8 @@ function ListDetail({ household, list, items, sections, removeList }: { househol
                     setNotice(t("lists.form.saved"));
                   },
                 },
-              )
-            }
+              );
+            }}
           />
         </Card>
       ) : null}
@@ -378,8 +421,27 @@ function ListDetail({ household, list, items, sections, removeList }: { househol
             items={items}
             canHide={perm.edit}
             inputRef={quickAddInput}
-            onAdd={(value) => addItem.mutate({ id: newItemId(), ...value, sectionId: target?.id ?? null }, { onError: (error) => setFailure(errorText(error) ?? t("lists.detail.error")) })}
+            onAdd={(value) => {
+              addItem.mutate({ id: newItemId(), ...value, sectionId: target?.id ?? null, dueDate: newDue || null }, { onError: (error) => setFailure(errorText(error) ?? t("lists.detail.error")) });
+              // Solo para esta: la siguiente no hereda la fecha sin que nadie se dé cuenta.
+              setNewDue(null);
+            }}
           />
+          {!caps.dueDate ? null : newDue === null ? (
+            <button type="button" onClick={() => setNewDue(today)} className="flex min-h-11 items-center gap-2 self-start px-1 text-sm font-medium text-primary">
+              <Icon name="Calendar" size={18} />
+              {t("lists.detail.setDue")}
+            </button>
+          ) : (
+            <div className="flex items-end gap-1">
+              <div className="min-w-0 flex-1">
+                <TextField label={t("lists.detail.newDue")} type="date" max="9999-12-31" value={newDue} onChange={(event) => setNewDue(event.target.value)} />
+              </div>
+              <button type="button" onClick={() => setNewDue(null)} aria-label={t("lists.detail.clearDue")} className="flex size-11 shrink-0 items-center justify-center text-muted hover:text-text">
+                <Icon name="X" size={18} />
+              </button>
+            </div>
+          )}
         </div>
       ) : null}
 
@@ -394,6 +456,22 @@ function ListDetail({ household, list, items, sections, removeList }: { househol
               className={cn(chipClass, filter === value ? "border-primary bg-primary text-on-primary" : "border-border bg-surface text-text")}
             >
               {t(value === "all" ? "lists.detail.filterAll" : value === "mine" ? "lists.detail.filterMine" : "lists.detail.filterOnlyMine")}
+            </button>
+          ))}
+        </fieldset>
+      ) : null}
+
+      {canSortByDate ? (
+        <fieldset className="flex flex-wrap gap-2" aria-label={t("lists.detail.sortLabel")}>
+          {[false, true].map((value) => (
+            <button
+              key={String(value)}
+              type="button"
+              aria-pressed={byDate === value}
+              onClick={() => setByDate(value)}
+              className={cn(chipClass, byDate === value ? "border-primary bg-primary text-on-primary" : "border-border bg-surface text-text")}
+            >
+              {t(value ? "lists.detail.sortDue" : "lists.detail.sortManual")}
             </button>
           ))}
         </fieldset>
@@ -456,16 +534,17 @@ function ListDetail({ household, list, items, sections, removeList }: { househol
                   onDelete={() => scheduleDelete(item)}
                   onPhoto={(attachmentId) => onPhoto(item, attachmentId)}
                   onMove={(direction) => onMove(group.items, item, direction)}
-                  canMoveUp={index > 0}
-                  canMoveDown={index < group.items.length - 1}
+                  canMoveUp={!sortedByDate && index > 0}
+                  canMoveDown={!sortedByDate && index < group.items.length - 1}
                   saving={updateItem.isPending}
                   error={editingItem === item.id ? failure : null}
+                  highlighted={item.id === highlightedItemId}
                 />
               ))}
             </ul>
           </section>
         ))}
-        {manageSections ? <NewSection householdId={household.id} listId={list.id} /> : null}
+        {manageSections && !sortedByDate ? <NewSection householdId={household.id} listId={list.id} /> : null}
       </div>
 
       <ActivityTimeline household={household} entity={{ moduleId: "lists", entityType: "list", entityId: list.id }} />
@@ -479,6 +558,55 @@ function ListDetail({ household, list, items, sections, removeList }: { househol
         </output>
       ) : null}
 
+      {dialog === "members" ? (
+        <MembersDialog
+          householdId={household.id}
+          list={list}
+          people={people}
+          me={me}
+          onClose={() => setDialog(null)}
+          onSaved={() => {
+            setDialog(null);
+            setNotice(t("lists.sharing.saved"));
+          }}
+        />
+      ) : null}
+      {dialog === "saveTemplate" ? (
+        <SaveTemplateDialog
+          householdId={household.id}
+          list={list}
+          onClose={() => setDialog(null)}
+          onSaved={(name) => {
+            setDialog(null);
+            setNotice(t("lists.templates.saved", { name }));
+          }}
+        />
+      ) : null}
+      {dialog === "applyTemplate" ? (
+        <ApplyTemplateDialog
+          householdId={household.id}
+          list={list}
+          onClose={() => setDialog(null)}
+          onApplied={({ added, skipped }) => {
+            setDialog(null);
+            setNotice(t("lists.templates.applied", { added, skipped }));
+          }}
+        />
+      ) : null}
+      {dialog === "recurrence" ? (
+        <RecurrenceDialog
+          householdId={household.id}
+          timeZone={household.timezone}
+          today={today}
+          list={list}
+          recurrence={recurrence.data?.recurrence ?? null}
+          onClose={() => setDialog(null)}
+          onDone={(message) => {
+            setDialog(null);
+            setNotice(message);
+          }}
+        />
+      ) : null}
       <ConfirmDialog
         open={confirm === "delete"}
         title={t("lists.detail.deleteTitle", { name: list.name })}

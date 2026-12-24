@@ -43,5 +43,14 @@ export const listsExporter = tableExporter({
       columns: ["id", "type", "normalizedName", "displayName", "aisleKey", "isAisleManual", "unit", "lastQuantity", "useCount", "lastUsedAt", "isHidden", "createdAt", "updatedAt"],
       omit: { sourceListIds: "uso interno: en qué listas se ha usado" },
     }),
+    // Las plantillas las ve todo el hogar, aunque salieran de una lista privada (RF-LIS-21 CA4 y CA5).
+    exportTable({ table: "lists_template", as: "templates", columns: ["id", "type", "name", "description", "icon", "createdByMemberId", "createdAt", "updatedAt"] }),
+    exportTable({ table: "lists_template_item", as: "templateItems", columns: ["id", "templateId", "name", "quantity", "unit", "note", "aisleKey", "sectionName", "sortOrder"] }),
+    exportTable({
+      table: "lists_recurrence",
+      as: "recurrences",
+      columns: ["id", "listId", "mode", "templateId", "unit", "every", "anchorDate", "nextRunDate", "lastRunAt", "isPaused", "createdByMemberId", "createdAt", "updatedAt"],
+      where: (eb, scope) => eb("listId", "in", visibleListIds(eb as never, scope.memberId)),
+    }),
   ],
 });
