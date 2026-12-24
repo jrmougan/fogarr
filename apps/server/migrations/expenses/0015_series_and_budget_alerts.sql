@@ -1,4 +1,4 @@
--- Gastos: avisos de presupuesto (RF-GAS-50 CA2). Especificación: docs/spec/02-gastos.md; propuesta:
+-- Gastos: avisos de presupuesto (RF-GAS-50 CA2) y edición de series (RF-GAS-52). Especificación: docs/spec/02-gastos.md; propuesta:
 -- docs/cambios/2026-12-24-gastos-comodidad.md.
 
 -- expenses_budget_alert
@@ -24,3 +24,8 @@ ALTER TABLE "expenses_budget_alert" ADD CONSTRAINT "expenses_budget_alert_catego
 CREATE POLICY "expenses_budget_alert_household_isolation" ON "expenses_budget_alert"
     USING ("householdId" = current_setting('fogarr.household_id', true))
     WITH CHECK ("householdId" = current_setting('fogarr.household_id', true));
+
+-- expenses_recurring_series."firstDate"
+-- Fecha del primer gasto de la serie cuando ya no es `startDate`: cambiar cada cuánto se repite mueve el
+-- ancla (`startDate`) a la próxima fecha (RF-GAS-52 CA3). Nula: el primero es el de `startDate`.
+ALTER TABLE "expenses_recurring_series" ADD COLUMN "firstDate" DATE;

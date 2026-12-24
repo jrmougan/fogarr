@@ -169,12 +169,14 @@ export interface DateBounds {
  * Primeras fechas admitidas para la serie que sustituye a otra (RF-GAS-51 CA12). Nunca antes
  * de la próxima fecha pendiente de la que termina (`nextRunDate`): las anteriores ya tienen
  * su gasto, así que empezar antes duplicaría ocurrencias. Puede ser pasada (una serie
- * atascada, CA10): el trabajo crea entonces las atrasadas (CA4).
+ * atascada, CA10): el trabajo crea entonces las atrasadas (CA4). `proposed`, la fecha que se propone de
+ * partida, siempre vale: la de una serie en pausa que se repite cada varios años puede pasar del margen.
  */
-export function recreateStartBounds(nextRunDate: PlainDate, today: PlainDate): DateBounds {
+export function recreateStartBounds(nextRunDate: PlainDate, today: PlainDate, proposed: PlainDate | null = null): DateBounds {
   if (!isPlainDate(nextRunDate) || !isPlainDate(today)) throw new RangeError("recreateStartBounds: fechas civiles no válidas");
   const from = nextRunDate > today ? nextRunDate : today;
-  return { min: nextRunDate, max: addToPlainDate(from, { years: MAX_RECREATE_START_YEARS }) };
+  const max = addToPlainDate(from, { years: MAX_RECREATE_START_YEARS });
+  return { min: nextRunDate, max: proposed !== null && proposed > max ? proposed : max };
 }
 
 /**
@@ -213,14 +215,15 @@ export function resumeDate(series: RecurrenceRule & { nextRunDate: PlainDate }, 
 
 /**
  * Ancla de una serie al editarla (RF-GAS-52): con la misma regla no cambia; con otra, se cuenta desde su próxima
- * fecha, que es la misma que tenía, y conserva el día de fin de mes (`replacementAnchorDay`).
+ * fecha, que es la misma que tenía, y conserva el día del mes, también entre meses y años: la próxima fecha
+ * es siempre una de las suyas. Por semanas no hay día que conservar.
  */
 export function editedAnchor(
   series: RecurrenceRule & { anchorDay: number | null; nextRunDate: PlainDate },
   rule: { unit: ExpenseRecurringUnit; every: number },
 ): { startDate: PlainDate; anchorDay: number | null } {
   if (series.unit === rule.unit && series.every === rule.every) return { startDate: series.startDate, anchorDay: series.anchorDay };
-  return { startDate: series.nextRunDate, anchorDay: replacementAnchorDay(series, rule.unit, series.nextRunDate) };
+  return { startDate: series.nextRunDate, anchorDay: rule.unit === "WEEK" ? null : (series.anchorDay ?? anchorDayOf(rule.unit, series.nextRunDate)) };
 }
 
 /** Fechas que creará una serie en `[from, to]`, como mucho `max` (RF-GAS-52 CA2). Solo una serie activa crea algo. */

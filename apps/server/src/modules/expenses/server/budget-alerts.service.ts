@@ -1,6 +1,6 @@
 import { DEFAULT_LOCALE, isLocale } from "@fogarr/core/i18n";
 import { roleAtLeast } from "@fogarr/core/kernel";
-import { todayIn } from "@fogarr/core/lib/dates";
+import { formatPlainDate, todayIn } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
 import { formatMoney } from "@fogarr/core/lib/money";
 import { expensesDescriptor } from "@fogarr/module-expenses/descriptor";
@@ -73,6 +73,7 @@ export async function alertBudgets(source: AlertSource): Promise<number> {
             category: category.isSystem ? { i18n: `expenses.systemCategory.${category.key}` } : (category.name ?? category.key),
             spent: formatMoney(spentCents, household.currency, locale),
             limit: formatMoney(rule.amountCents, household.currency, locale),
+            month: formatPlainDate(monthStart(month), locale, { month: "long" }),
           },
           ref: { moduleId: "expenses", entityType: "budget", entityId: rule.id },
           dedupeKey: `expenses.budget:${category.id}:${month}:${percent}`,

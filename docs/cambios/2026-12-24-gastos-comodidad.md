@@ -40,15 +40,29 @@ Lectura de tickets:
 10. Cinco lecturas seguidas del hogar en las que falla el primer proveedor, aunque otro las salve, avisan una vez a
     `OWNER` y `ADMIN`. Si vuelve a funcionar y a fallar otras cinco, otro aviso.
 
+Precisadas al construir:
+
+11. Un repaso diario (09:00) avisa también de un presupuesto que se alcanza sin que nadie toque nada, como un gasto apuntado
+    con fecha del mes siguiente.
+12. «Terminar y crear otra igual» conserva la fecha de fin y, desde una pausada, propone la primera fecha de hoy en adelante.
+13. Cambiar cada cuánto se repite no cambia cuál es el primer gasto de la serie (`firstDate`): solo ese la lleva consigo al
+    pasarlo a un hogar compartido.
+14. Una serie de «todos» conserva su reparto al editarla aunque el predeterminado del hogar haya cambiado.
+
+Límites conocidos: con Gastos desactivado no se borran las respuestas originales de los tickets hasta reactivarlo; una racha
+de fallos de más de 90 días vuelve a avisar; lo alcanzado en el último minuto del mes puede no avisar.
+
 ## Fuera de alcance
 
 La aplicación; mover la próxima fecha de una serie al editarla; una parte distinta por persona en un presupuesto.
 
 ## Tareas
 
-- [ ] Contrato, tipos, dominio y migración.
-- [ ] Series y agenda. - [ ] Presupuestos, lecturas y avisos. - [ ] Web y e2e.
-- [ ] Revisión independiente, `docs/spec` y `AGENTS.md`.
+- [x] Contrato, tipos, dominio y migración.
+- [x] Series y agenda.
+- [x] Presupuestos, lecturas y avisos.
+- [x] Web y e2e.
+- [x] Revisión independiente, `docs/spec` y `AGENTS.md`.
 
 ## Verificación
 

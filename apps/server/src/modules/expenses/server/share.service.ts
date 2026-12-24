@@ -181,11 +181,11 @@ async function firstOccurrenceSeries(from: HouseholdContext, row: ExpenseRow) {
   if (row.seriesId === null) return null;
   const series = await from.db
     .selectFrom("expenses_recurring_series")
-    .select(["id", "unit", "every", "anchorDay", "startDate", "endDate", "nextRunDate", "status"])
+    .select(["id", "unit", "every", "anchorDay", "startDate", "firstDate", "endDate", "nextRunDate", "status"])
     .where("id", "=", row.seriesId)
     .forUpdate()
     .executeTakeFirst();
-  return series?.status === "ACTIVE" && row.occurrenceDate === series.startDate ? series : null;
+  return series?.status === "ACTIVE" && row.occurrenceDate === (series.firstDate ?? series.startDate) ? series : null;
 }
 
 /**
@@ -222,8 +222,8 @@ async function moveSeries(
       allParticipants,
     },
     rule,
-    { startDate: series.startDate, nextRunDate, anchorDay: series.anchorDay },
+    { startDate: series.startDate, nextRunDate, anchorDay: series.anchorDay, firstDate: series.firstDate },
   );
   if (series.endDate !== null) await to.db.updateTable("expenses_recurring_series").set({ endDate: series.endDate }).where("id", "=", id).execute();
-  await to.db.updateTable("expenses_expense").set({ seriesId: id, occurrenceDate: series.startDate }).where("id", "=", expense.id).execute();
+  await to.db.updateTable("expenses_expense").set({ seriesId: id, occurrenceDate: series.firstDate ?? series.startDate }).where("id", "=", expense.id).execute();
 }

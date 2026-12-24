@@ -70,6 +70,7 @@ export async function updateSeries(ctx: HouseholdContext, input: RecurringUpdate
     const content = await validSeriesContent(ctx, tx, input, texts, row);
     const splitStrategy = content.splitStrategy as SeriesRow["splitStrategy"];
 
+    const anchor = editedAnchor(row, rule);
     const changes: ActivityChanges = {};
     const track = (field: string, from: unknown, to: unknown) => {
       if (from !== to) changes[field] = { from, to };
@@ -98,7 +99,8 @@ export async function updateSeries(ctx: HouseholdContext, input: RecurringUpdate
         notes: content.notes,
         tagIds: [...content.tagIds],
         ...rule,
-        ...editedAnchor(row, rule),
+        ...anchor,
+        ...(anchor.startDate === row.startDate ? {} : { firstDate: row.firstDate ?? row.startDate }),
         endDate,
         ...NO_FAILURE,
         updatedAt: nextVersion(row.updatedAt, ctx.now),

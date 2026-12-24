@@ -247,12 +247,14 @@ function LoadedForm({ household, expense: openedExpense, replaces, edits: opened
 
   const personal = household.type === "PERSONAL";
   const amountCents = checkExpenseDraft(fields, { today, split: null }).amountCents;
+  // Una serie de «todos» que se edita conserva su reparto aunque el predeterminado del hogar sea ya otro.
+  const everyoneStrategy = editedSeries?.allParticipants ? (editedSeries.splitStrategy === "SHARES" ? "SHARES" : "EQUAL") : data.defaultStrategy;
   const initialDraft = useMemo<SplitDraft>(
     () =>
       expense
         ? draftFromSplits(expense.splitStrategy, expense.splits, decimal, (expense.receiptLines?.length ?? 0) > 0)
-        : (recreate?.split ?? defaultDraft(data.defaultStrategy, data.profiles)),
-    [expense, recreate, decimal, data.defaultStrategy, data.profiles],
+        : (recreate?.split ?? defaultDraft(everyoneStrategy, data.profiles)),
+    [expense, recreate, decimal, everyoneStrategy, data.profiles],
   );
   // Quien deja de participar (al marcar, desmarcar o cambiar de estrategia) sale de las líneas
   // del ticket: nunca se envían asignados que no participan (RF-GAS-26 CA4).
@@ -342,6 +344,13 @@ function LoadedForm({ household, expense: openedExpense, replaces, edits: opened
     const unit = recurrence === "none" || recurrence === "keep" ? recreate?.unit : recurrence;
     if (editedSeries && unit) {
       if (!ruleCheck?.every) return;
+      // Una fecha a medio escribir llega vacía: no es «sin fecha de fin».
+      const unfinished = [...event.currentTarget.querySelectorAll<HTMLInputElement>('input[type="date"]')].find((input) => input.validity.badInput);
+      if (unfinished) {
+        unfinished.reportValidity();
+        unfinished.focus();
+        return;
+      }
       updateSeries.mutate(
         {
           householdId: household.id,

@@ -713,8 +713,10 @@ export const recurringSeriesSchema = z.object({
   every: z.number().int(),
   /** Día del mes de anclaje (1–31) en las mensuales y anuales. */
   anchorDay: z.number().int().nullable(),
-  /** Fecha de la primera ocurrencia. */
+  /** Ancla: de ella se calculan las fechas. Es la de la primera ocurrencia mientras no cambie cada cuánto se repite. */
   startDate: z.string(),
+  /** Fecha de la primera ocurrencia. @since 52 */
+  firstDate: z.string().optional(),
   endDate: z.string().nullable(),
   /** Próxima fecha programada. */
   nextRunDate: z.string(),

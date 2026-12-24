@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { useMembers } from "@fogarr/core/client";
+import { todayIn } from "@fogarr/core/lib/dates";
 import { useCategories } from "@fogarr/module-expenses/client/use-categories";
 import { useEndRecurringSeries, usePauseRecurringSeries, useRecurringSeries, useResumeRecurringSeries } from "@fogarr/module-expenses/client/use-recurring";
 import { EXPENSE_RECURRING_FAILURES, EXPENSE_RECURRING_STATUSES } from "@fogarr/module-expenses/domain/recurring";
@@ -203,6 +204,7 @@ export function RecurringPage({ household }: { household: HouseholdView }) {
         }}
       >
         <p>{t("expenses.recurring.pauseBody")}</p>
+        {pausing && pausing.nextRunDate < todayIn(household.timezone, new Date()) ? <p>{t("expenses.recurring.pauseOverdue", { date: date(pausing.nextRunDate) })}</p> : null}
         {pause.isError ? (
           <p role="alert" className="text-danger">
             {failureText(pause.error, t)}

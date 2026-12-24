@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { requirePermission } from "@/core/household";
-import { parseAnalyticsSearch } from "@/modules/expenses/components/analytics-search";
+import { parseAnalyticsSearch } from "@/modules/expenses/pages/analytics-search";
 import { AnalyticsPage } from "@/modules/expenses/pages/analytics-page";
 
 // Fichero fino: la pantalla vive en `src/modules/expenses/pages`. El periodo y la persona van en la URL.

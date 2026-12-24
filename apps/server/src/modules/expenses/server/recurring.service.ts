@@ -46,6 +46,7 @@ const SERIES_COLUMNS = [
   "every",
   "anchorDay",
   "startDate",
+  "firstDate",
   "endDate",
   "nextRunDate",
   "status",
@@ -107,6 +108,7 @@ function toSeries(row: SeriesRow, parts: readonly StoredPart[], order: ReadonlyM
     every: row.every,
     anchorDay: row.anchorDay,
     startDate: row.startDate,
+    firstDate: row.firstDate ?? row.startDate,
     endDate: row.endDate,
     nextRunDate: row.nextRunDate,
     status: row.status,
@@ -187,7 +189,7 @@ export async function insertSeriesParts(tx: TenantDb, seriesId: string, parts: r
 /**
  * Escribe una serie nueva con su reparto y emite `expenses.recurringSeries.created`, DENTRO de
  * la transacción de quien llama. `startDate` es el ancla (de ella se calculan todas las fechas)
- * y `nextRunDate`, la primera que creará el trabajo. De un gasto «Por líneas» conserva la parte
+ * y `nextRunDate`, la primera que creará el trabajo; `firstDate`, la del primer gasto si no es el ancla. De un gasto «Por líneas» conserva la parte
  * de cada uno como importes fijos (`CUSTOM`).
  */
 export async function insertSeries(
@@ -195,7 +197,7 @@ export async function insertSeries(
   tx: TenantDb,
   content: SeriesContent,
   rule: { unit: ExpenseRecurringUnit; every: number },
-  dates: { startDate: PlainDate; nextRunDate: PlainDate; anchorDay: number | null; endDate?: PlainDate | null },
+  dates: { startDate: PlainDate; nextRunDate: PlainDate; anchorDay: number | null; endDate?: PlainDate | null; firstDate?: PlainDate | null },
 ): Promise<string> {
   const id = createId();
   const itemized = content.splitStrategy === "ITEMIZED";
@@ -217,6 +219,7 @@ export async function insertSeries(
       every: rule.every,
       anchorDay: dates.anchorDay,
       startDate: dates.startDate,
+      firstDate: dates.firstDate ?? null,
       endDate: dates.endDate ?? null,
       nextRunDate: dates.nextRunDate,
       status: "ACTIVE",

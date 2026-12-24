@@ -496,6 +496,29 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: pasar a un hogar compa
       await assertLedgers(s.mine, s.ana);
     });
 
+    it("RF-GAS-08 CA5, RF-GAS-52 CA3: tras cambiar cada cuánto se repite, el primer gasto sigue siendo el primero y uno posterior no lo es", async () => {
+      const s = await scene();
+      const start = daysAgo(15);
+      const own = await newExpense(s.mine, { description: "Internet", amountCents: 3000, date: start, recurrence: { unit: "WEEK", every: 1 } });
+      expect(await materialize(s.mine)).toBe(2);
+      const [series] = await seriesOf(s.mine);
+      if (!series) throw new Error("sin serie");
+      await ok(s.mine, "PUT", `/expenses/recurring/${series.id}`, {
+        description: series.description, amountCents: series.amountCents, categoryId: series.categoryId, paidByMemberId: series.paidByMemberId,
+        notes: series.notes, tagIds: series.tagIds, unit: "WEEK", every: 2, endDate: null, expectedUpdatedAt: series.updatedAt,
+      });
+      expect(await seriesOf(s.mine)).toMatchObject([{ firstDate: start }]);
+      // El primer gasto de la regla nueva no es el primero de la serie.
+      const [edited] = await seriesOf(s.mine);
+      const later = await integrationDb().selectFrom("expenses_expense").select("id").where("seriesId", "=", series.id).orderBy("occurrenceDate", "desc").executeTakeFirstOrThrow();
+      await integrationDb().updateTable("expenses_expense").set({ occurrenceDate: edited!.startDate }).where("id", "=", later.id).execute();
+      await shared(s.mine, later.id, s.ana, {});
+      expect(await seriesOf(s.ana)).toHaveLength(0);
+      await shared(s.mine, own.id, s.ana, {});
+      expect(await seriesOf(s.mine)).toMatchObject([{ status: "ENDED" }]);
+      expect(await seriesOf(s.ana)).toMatchObject([{ firstDate: start }]);
+    });
+
     it("RF-GAS-08 CA5: otra ocurrencia, o una serie terminada, no se la lleva", async () => {
       const s = await scene();
       const own = await newExpense(s.mine, { date: daysAgo(8), recurrence: { unit: "WEEK", every: 1 } });

@@ -7,7 +7,7 @@ import { analyticsRange, monthsBetween } from "@fogarr/module-expenses/domain/an
 import { addMonths, monthOf } from "@fogarr/module-expenses/domain/budgets";
 import type { HouseholdView } from "@/core/household";
 import { renderWithApp } from "@/testing/render";
-import { analyticsFilters, parseAnalyticsSearch, type AnalyticsSearch } from "../components/analytics-search";
+import { analyticsFilters, parseAnalyticsSearch, type AnalyticsSearch } from "./analytics-search";
 import { AnalyticsPage } from "./analytics-page";
 import { BudgetsPage } from "./budgets-page";
 

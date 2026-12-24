@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PlainDate } from "@fogarr/core/lib/dates";
-import { anchorDayOf, dueOccurrences, editedAnchor, isPastEnd, MAX_OCCURRENCES_PER_RUN, nextOccurrenceAfter, normalizeRecurrence, occurrenceDate, RecurrenceError, resumeDate, upcomingDates, type RecurrenceRule } from "./recurring";
+import { anchorDayOf, dueOccurrences, editedAnchor, isPastEnd, MAX_OCCURRENCES_PER_RUN, nextOccurrenceAfter, normalizeRecurrence, occurrenceDate, recreateStartBounds, RecurrenceError, resumeDate, upcomingDates, type RecurrenceRule } from "./recurring";
 
 const day = (value: string) => value as PlainDate;
 const rule = (unit: RecurrenceRule["unit"], startDate: string, every = 1, endDate: string | null = null): RecurrenceRule => ({ unit, every, startDate: day(startDate), endDate: endDate === null ? null : day(endDate) });
@@ -175,7 +175,7 @@ describe("gastos recurrentes: gestión de una serie", () => {
     const back = editedAnchor({ ...changed, nextRunDate: day("2026-04-30") }, { unit: "MONTH", every: 1 });
     expect(first({ ...rule("MONTH", "2025-12-31"), ...back }, 3)).toEqual(["2026-04-30", "2026-05-31", "2026-06-30"]);
     expect(editedAnchor(monthly, { unit: "WEEK", every: 1 })).toEqual({ startDate: "2026-02-28", anchorDay: null });
-    expect(editedAnchor(monthly, { unit: "YEAR", every: 1 })).toEqual({ startDate: "2026-02-28", anchorDay: 28 });
+    expect(editedAnchor(monthly, { unit: "YEAR", every: 1 })).toEqual({ startDate: "2026-02-28", anchorDay: 31 });
   });
 
   it("RF-GAS-52 CA2: las próximas fechas van desde el rango pedido, sin las atrasadas, hasta el fin de la serie y con un máximo; solo de una serie activa", () => {
@@ -186,5 +186,24 @@ describe("gastos recurrentes: gestión de una serie", () => {
     expect(upcomingDates(series, day("2026-07-01"), day("2027-01-01"), 100)).toEqual([]);
     expect(upcomingDates({ ...series, status: "PAUSED" }, day("2026-01-01"), day("2026-12-31"), 100)).toEqual([]);
     expect(upcomingDates({ ...active(rule("WEEK", "2020-01-06"), "2020-01-13") }, day("2026-01-01"), day("2027-01-01"), 1_000)).toHaveLength(52);
+  });
+});
+
+describe("cambios de regla y pausas largas", () => {
+  it("RF-GAS-52 CA3: el día 31 se conserva de meses a años y de vuelta, con la próxima en febrero; por semanas se pierde", () => {
+    const monthly = { unit: "MONTH" as const, every: 1, startDate: "2026-12-31", anchorDay: 31, endDate: null, nextRunDate: "2027-02-28" };
+    const yearly = editedAnchor(monthly, { unit: "YEAR", every: 1 });
+    expect(yearly).toEqual({ startDate: "2027-02-28", anchorDay: 31 });
+    const back = editedAnchor({ ...monthly, ...yearly, unit: "YEAR" }, { unit: "MONTH", every: 1 });
+    expect(nextOccurrenceAfter({ unit: "MONTH", every: 1, ...back }, "2027-02-28")).toBe("2027-03-31");
+    const weekly = editedAnchor(monthly, { unit: "WEEK", every: 1 });
+    expect(editedAnchor({ ...monthly, ...weekly, unit: "WEEK" }, { unit: "MONTH", every: 1 }).anchorDay).toBe(28);
+  });
+
+  it("RF-GAS-51 CA12, RF-GAS-52 CA1: la fecha propuesta de una serie en pausa siempre vale, aunque pase de un año", () => {
+    const proposed = resumeDate({ unit: "YEAR", every: 2, startDate: "2024-03-01", anchorDay: 1, endDate: null, nextRunDate: "2026-03-01" }, "2026-12-24");
+    expect(proposed).toBe("2028-03-01");
+    expect(recreateStartBounds("2026-03-01", "2026-12-24", proposed)).toEqual({ min: "2026-03-01", max: "2028-03-01" });
+    expect(recreateStartBounds("2026-03-01", "2026-12-24")).toEqual({ min: "2026-03-01", max: "2027-12-24" });
   });
 });

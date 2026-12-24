@@ -11,7 +11,7 @@ import { errorCode } from "@/core/api";
 import type { HouseholdView } from "@/core/household";
 import { Button, Card } from "@/ui";
 import { AnalyticsFilters } from "../components/analytics-filters";
-import { analyticsFilters, type AnalyticsSearch } from "../components/analytics-search";
+import { analyticsFilters, type AnalyticsSearch } from "./analytics-search";
 import { BalanceLine, MonthlyBars, ShareBar } from "../components/charts";
 import { ExpensesTabs } from "../components/expenses-tabs";
 import { useMoney } from "../components/use-money";

@@ -179,9 +179,10 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: presupuestos por miemb
       const inbox = await api<{ items: Array<{ type: string; title: string; body: string; path: string | null }> }>(h.bea, "GET", "/notifications");
       const texts = inbox.items.filter((item) => item.type === TYPE).map((item) => ({ ...item, body: item.body.replace(/\s/g, " "), title: item.title.replace(/\s/g, " ") }));
       const name = (await api<{ items: Array<{ id: string; name: string }> }>(h.ana, "GET", "/expenses/categories")).items.find((item) => item.id === FOOD)?.name;
+      const monthName = new Intl.DateTimeFormat("es", { month: "long", timeZone: "Europe/Madrid" }).format(new Date());
       expect(texts).toMatchObject([
-        { title: "Presupuesto al 100 %", body: `${name}: 100,00 € de 100,00 € este mes`, path: `/h/${h.id}/expenses/budgets` },
-        { title: "Presupuesto al 80 %", body: `${name}: 80,00 € de 100,00 € este mes`, path: `/h/${h.id}/expenses/budgets` },
+        { title: "Presupuesto al 100 %", body: `${name}: 100,00 € de 100,00 € en ${monthName}`, path: `/h/${h.id}/expenses/budgets` },
+        { title: "Presupuesto al 80 %", body: `${name}: 80,00 € de 100,00 € en ${monthName}`, path: `/h/${h.id}/expenses/budgets` },
       ]);
     });
 

@@ -106702,6 +106702,9 @@
                           "startDate": {
                             "type": "string"
                           },
+                          "firstDate": {
+                            "type": "string"
+                          },
                           "endDate": {
                             "anyOf": [
                               {
@@ -107436,6 +107439,9 @@
                       ]
                     },
                     "startDate": {
+                      "type": "string"
+                    },
+                    "firstDate": {
                       "type": "string"
                     },
                     "endDate": {
@@ -108276,6 +108282,9 @@
                       ]
                     },
                     "startDate": {
+                      "type": "string"
+                    },
+                    "firstDate": {
                       "type": "string"
                     },
                     "endDate": {
@@ -109547,6 +109556,9 @@
                     "startDate": {
                       "type": "string"
                     },
+                    "firstDate": {
+                      "type": "string"
+                    },
                     "endDate": {
                       "anyOf": [
                         {
@@ -110380,6 +110392,9 @@
                         "startDate": {
                           "type": "string"
                         },
+                        "firstDate": {
+                          "type": "string"
+                        },
                         "endDate": {
                           "anyOf": [
                             {
@@ -110565,6 +110580,9 @@
                           ]
                         },
                         "startDate": {
+                          "type": "string"
+                        },
+                        "firstDate": {
                           "type": "string"
                         },
                         "endDate": {
@@ -111842,6 +111860,9 @@
                     "startDate": {
                       "type": "string"
                     },
+                    "firstDate": {
+                      "type": "string"
+                    },
                     "endDate": {
                       "anyOf": [
                         {
@@ -112584,6 +112605,9 @@
                       ]
                     },
                     "startDate": {
+                      "type": "string"
+                    },
+                    "firstDate": {
                       "type": "string"
                     },
                     "endDate": {

@@ -66,11 +66,12 @@ export function recreateDraft(series: RecurringSeries, context: RecreateDraftCon
   const split = series.allParticipants ? null : draftFromSplits(series.splitStrategy, kept, context.decimalSeparator);
   // Una periodicidad que esta versión no conoce se propone mensual: el usuario la ve y la cambia.
   const unit: ExpenseRecurringUnit = EXPENSE_RECURRING_UNITS.find((known) => known === series.unit) ?? "MONTH";
+  const date = series.status === "PAUSED" ? (resumeDate({ ...series, unit }, context.today) ?? context.today) : series.nextRunDate;
   return {
     fields: {
       description: series.description,
       amountText: formatAmountInput(series.amountCents, context.decimalSeparator),
-      date: series.status === "PAUSED" ? (resumeDate({ ...series, unit }, context.today) ?? context.today) : series.nextRunDate,
+      date,
       categoryId: context.categoryIds.includes(series.categoryId) ? series.categoryId : context.fallbackCategoryId,
       paidByMemberId: payerReplaced ? context.selfMemberId : series.paidByMemberId,
       notes: series.notes ?? "",
@@ -79,7 +80,7 @@ export function recreateDraft(series: RecurringSeries, context: RecreateDraftCon
     split,
     unit,
     every: series.every,
-    bounds: recreateStartBounds(series.nextRunDate, context.today),
+    bounds: recreateStartBounds(series.nextRunDate, context.today, date),
     removedMemberIds,
     payerReplaced,
   };

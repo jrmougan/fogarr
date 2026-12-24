@@ -300,8 +300,8 @@ Por usuario: 10 escaneos cada 5 minutos (kb03 RN-09). Por hogar: 100 al día (NU
 **RF-GAS-30 · Trazabilidad de escaneos · MVP (registro) / v1 (salud) · NUEVO**
 Cada escaneo guarda proveedor y modelo que respondieron, intentos fallidos, duración, estado y resultado validado; la respuesta original se borra pasados 30 días, como dice CA1b.
 - CA1: en el detalle del gasto, un administrador ve con qué proveedor se leyó el ticket. Una lectura (`receipts.getScan`) solo la ve quien la hizo o un administrador; para los demás responde 404.
-- CA1b: la respuesta original se borra a los 30 días: el trabajo diario `expenses.receiptScans.purge` recorre todos los hogares, también los archivados, y además cada lectura purga las de su hogar.
-- CA2 (v1): si el primer proveedor de la cadena falla en 5 lecturas seguidas del hogar, aunque otro las salve, `OWNER` y `ADMIN` reciben un aviso. Es uno por racha: las siguientes que fallen no lo repiten, y si vuelve a funcionar y a fallar otras 5, hay otro. Cambiar de primer proveedor empieza la cuenta. (Precisado, 2026-12-24)
+- CA1b: la respuesta original se borra a los 30 días: el trabajo diario `expenses.receiptScans.purge` recorre los hogares con Gastos activado, también los archivados, y además cada lectura purga las de su hogar. Con el módulo desactivado no se purga hasta que se reactive (límite conocido: los trabajos de hogar no visitan módulos desactivados).
+- CA2 (v1): si el primer proveedor de la cadena falla en 5 lecturas seguidas del hogar, aunque otro las salve, `OWNER` y `ADMIN` reciben un aviso. Es uno por racha: las siguientes que fallen no lo repiten, y si vuelve a funcionar y a fallar otras 5, hay otro. Cambiar de primer proveedor empieza la cuenta. Si la racha dura más de 90 días, que es lo que se conservan los avisos, se avisa otra vez. (Precisado, 2026-12-24)
 
 **RF-GAS-31 · OCR desactivable · MVP**
 Con `FOGARR_OCR_PROVIDER=none` (valor por defecto) el botón de escaneo se sustituye por «Adjuntar foto del ticket» y el alta manual, el desglose a mano y el reparto por líneas funcionan igual.
@@ -447,7 +447,7 @@ El presupuesto es una regla vigente desde un mes hasta que se cambie o se borre 
 **RF-GAS-50 · Consumo por miembro y avisos · v1 · NUEVO**
 Existe en el servidor y en la web (revisión 52; `docs/cambios/2026-12-24-gastos-comodidad.md`).
 - CA1: cada presupuesto puede desplegar el consumo por miembro (suma de las partes de cada uno, que suman lo gastado). La parte de un menor con tutores es suya. En el hogar personal no se despliega.
-- CA2: al alcanzar el 80 % y el 100 % se notifica una vez por mes, categoría y umbral a los miembros con cuenta que ven los presupuestos, también a quien apuntó el gasto. Un gasto que pasa los dos umbrales a la vez da un solo aviso, el del mayor. Solo cuenta el mes en curso (en la zona del hogar) y solo avisa un hogar `ACTIVE`. Vale para cualquier gasto que cuente (a mano, de una serie, importado, de otro módulo, pasado a compartido) y para bajar el límite; si lo gastado baja y vuelve a subir, no se repite.
+- CA2: al alcanzar el 80 % y el 100 % se notifica una vez por mes, categoría y umbral a los miembros con cuenta que ven los presupuestos, también a quien apuntó el gasto. Un gasto que pasa los dos umbrales a la vez da un solo aviso, el del mayor. Solo cuenta el mes en curso (en la zona del hogar) al procesar el cambio: lo alcanzado en el último minuto del mes puede no avisar y solo avisa un hogar `ACTIVE`. Vale para cualquier gasto que cuente (a mano, de una serie, importado, de otro módulo, pasado a compartido) y para bajar el límite; si lo gastado baja y vuelve a subir, no se repite.
 - CA3: un repaso diario (`expenses.budgets.sweep`, 09:00) avisa de lo que se alcanzó sin ningún cambio ese día, como un gasto apuntado con fecha del mes siguiente. (NUEVO, 2026-12-24)
 
 **RF-GAS-51 · Gastos recurrentes · MVP**
@@ -468,9 +468,9 @@ Un gasto puede marcarse como recurrente (semanal, mensual, anual) desde su formu
 
 **RF-GAS-52 · Gestión de series · v1 · NUEVO**
 Pantalla de series con próxima fecha, pausa y reanudación, fecha de fin, cada N periodos y edición del contenido para las ocurrencias futuras. Existe en el servidor y en la web (revisión 52; `docs/cambios/2026-12-24-gastos-comodidad.md`). Exige `expenses.recurring.manage`.
-- CA1: una serie pausada no genera ocurrencias ni las recupera al reanudar: sigue en su primera fecha programada de hoy en adelante. Pausar o reanudar dos veces no falla ni deja rastro doble.
+- CA1: una serie pausada no genera ocurrencias ni las recupera al reanudar: sigue en su primera fecha programada de hoy en adelante. Si al pausarla ya había gastos sin crear, tampoco se crearán, y la confirmación lo dice. Pausar o reanudar dos veces no falla ni deja rastro doble.
 - CA2: las próximas ocurrencias de las series activas aparecen en el calendario del hogar, de hoy en adelante y con su importe.
-- CA3: editar cambia solo lo que la serie aún no ha creado, también lo atrasado que no pudo crear (RF-GAS-51 CA10); los gastos ya creados y sus asientos no cambian. La próxima fecha no se mueve; si cambia cada cuánto se repite, la regla nueva se cuenta desde ella y conserva el día de fin de mes. (NUEVO, 2026-12-24)
+- CA3: editar cambia solo lo que la serie aún no ha creado, también lo atrasado que no pudo crear (RF-GAS-51 CA10); los gastos ya creados y sus asientos no cambian. La próxima fecha no se mueve; si cambia cada cuánto se repite, la regla nueva se cuenta desde ella y conserva el día del mes (una del 31 sigue siendo del 31, también al pasar de meses a años); al pasar a semanas ese día se pierde. El primer gasto de la serie sigue siendo el primero para RF-GAS-08 CA5. (NUEVO, 2026-12-24)
 - CA4: la fecha de fin es la última en la que puede haber gasto y no puede ser anterior a la próxima (422 `INVALID_END_DATE`). Pasada, la serie termina sola; una pausada cuya fecha de fin ya pasó no se reanuda hasta cambiarla (409 `SERIES_PAST_END`). (NUEVO, 2026-12-24)
 - CA5: si la serie cambió desde que se abrió (otra persona, o el trabajo que crea sus gastos), guardar responde 409 `SERIES_CONFLICT` y el formulario conserva lo tecleado. (NUEVO, 2026-12-24)
 
@@ -1280,7 +1280,7 @@ Con el valor por defecto `FOGARR_PUSH_CONTENT=generic`, **todos** los avisos pus
 | `expenses.settlement.confirmed` | Deudor | «Pago confirmado» | «{nombre} ha confirmado tu pago de {importe}» | `/expenses/settlements/{id}` |
 | `expenses.settlement.rejected` | Deudor | «Pago rechazado» | «{nombre} ha rechazado tu pago de {importe}» (el motivo no viaja en el aviso) | `/expenses/settlements/{id}` |
 | `expenses.settlement.proposed` | Cada deudor | «Toca saldar cuentas» | «Debes {importe} a {nombre} en {hogar}» | `/expenses/settlements/{id}` |
-| `expenses.budget.thresholdReached` | Miembros con acceso al módulo | «Presupuesto al {umbral} %» | «{categoría}: {gastado} de {límite} este mes» | `/expenses/budgets` |
+| `expenses.budget.thresholdReached` | Miembros con acceso al módulo | «Presupuesto al {umbral} %» | «{categoría}: {gastado} de {límite} en {mes}» | `/expenses/budgets` |
 | `expenses.recurring.failed` (RF-GAS-51 CA13) | `OWNER` y `ADMIN` del hogar; solo dentro de fogarr | «Gasto recurrente sin crear» | «No se pudo crear «{descripción}». Revisa quién lo paga y entre quiénes se reparte» | `/expenses/recurring` (`solo web`: la aplicación la abre en la web; **por construir** en ella: hoy, al tocar el aviso, busca un gasto que no existe) |
 | `expenses.ocr.degraded` | `OWNER` y `ADMIN` del hogar | «El OCR está fallando» | «El proveedor principal de lectura de tickets lleva 5 fallos seguidos» | Sin entidad: abre las notificaciones del hogar |
 | `expenses.receiptScan.ready` | Quien hizo la foto (§6.6) | «Ticket listo para revisar» | «Ya se ha leído el ticket de «{descripción}». Revísalo antes de usar sus datos.» | `/expenses/{expenseId}/review` |

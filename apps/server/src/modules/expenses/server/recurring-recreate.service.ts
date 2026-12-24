@@ -73,11 +73,10 @@ export async function recreateSeries(ctx: HouseholdContext, input: RecurringRecr
     if (old.status === "ENDED") throw new PolicyError("SERIES_ENDED", "La serie ya está terminada");
 
     const today = todayIn(ctx.household.timezone, ctx.now);
-    const bounds = recreateStartBounds(old.nextRunDate, today);
     // Lo que tocó durante una pausa no se recupera (RF-GAS-52 CA1), salvo que se pida esa fecha.
     const pending = old.status === "PAUSED" ? resumeDate({ ...old, endDate: null }, today) : old.nextRunDate;
     const startDate = (input.startDate ?? pending ?? old.nextRunDate) as PlainDate;
-    if (!isWithinBounds(startDate, bounds)) {
+    if (!isWithinBounds(startDate, recreateStartBounds(old.nextRunDate, today, pending))) {
       throw new ExpenseInputError("INVALID_START_DATE", "La primera fecha no puede ser anterior a la próxima fecha pendiente de la serie ni pasar de un año");
     }
 

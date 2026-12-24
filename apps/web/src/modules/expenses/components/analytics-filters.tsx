@@ -4,7 +4,7 @@ import type { Member } from "@fogarr/core/contract";
 import { ANALYTICS_DEFAULT_MONTHS, ANALYTICS_MAX_MONTHS, analyticsRange } from "@fogarr/module-expenses/domain/analytics";
 import { addMonths, type Month } from "@fogarr/module-expenses/domain/budgets";
 import { Button, SelectField, TextField } from "@/ui";
-import { ANALYTICS_PRESETS, type AnalyticsSearch } from "./analytics-search";
+import { ANALYTICS_PRESETS, type AnalyticsSearch } from "../pages/analytics-search";
 
 const CUSTOM = "custom";
 

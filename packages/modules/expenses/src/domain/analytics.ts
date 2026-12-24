@@ -28,6 +28,8 @@ export function monthsBetween(from: Month, to: Month): Month[] {
  */
 export function analyticsRange(currentMonth: Month, from?: string, to?: string): { from: Month; to: Month } | null {
   if ((from !== undefined && !isMonth(from)) || (to !== undefined && !isMonth(to))) return null;
+  // Fuera de aquí, sumar meses se sale de lo que admite una fecha civil.
+  if ([from, to].some((month) => month !== undefined && (month < "1900-01" || month > "2999-12"))) return null;
   const end = to ?? (from !== undefined && from > currentMonth ? addMonths(from, ANALYTICS_DEFAULT_MONTHS - 1) : currentMonth);
   const start = from ?? addMonths(end, -(ANALYTICS_DEFAULT_MONTHS - 1));
   if (start > end || monthsBetween(start, end).length > ANALYTICS_MAX_MONTHS) return null;

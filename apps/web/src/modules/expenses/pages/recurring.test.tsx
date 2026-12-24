@@ -120,6 +120,12 @@ describe("lista de series", () => {
     expect(document.activeElement).toBe(within(item).getByRole("button", { name: "Pausar «Alquiler»" }));
   });
 
+  it("RF-GAS-52 CA1: pausar una serie con gastos sin crear avisa de que tampoco se crearán", async () => {
+    await list()({ series: { failureCode: "PAYER_LEFT", nextRunDate: "2020-11-07" } });
+    fireEvent.click(within(await row()).getByRole("button", { name: "Pausar «Alquiler»" }));
+    expect(await screen.findByText(`Hay gastos sin crear desde el ${day("2020-11-07")}. Si la pausas ahora, tampoco se crearán.`)).toBeDefined();
+  });
+
   it("RF-GAS-52: reanudar una serie cuya fecha de fin ya pasó explica el motivo en su fila", async () => {
     await list()({ series: { status: "PAUSED", endDate: "2099-02-01" }, write: () => failure("SERIES_PAST_END", "La fecha de fin ya ha pasado") });
     const item = await row();
@@ -199,6 +205,14 @@ describe("editar una serie", () => {
     fireEvent.click(save());
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]?.body).not.toHaveProperty("split");
+  });
+
+  it("RF-GAS-52: una serie en pausa que se repite cada dos años también se puede guardar", async () => {
+    const { writes } = await show(edit(), { series: { status: "PAUSED", unit: "YEAR", every: 2, anchorDay: 1, startDate: "2020-03-01", nextRunDate: "2020-03-01" } });
+    await screen.findByTestId("expense-form");
+    expect(save().disabled).toBe(false);
+    fireEvent.click(save());
+    await waitFor(() => expect(writes).toHaveLength(1));
   });
 
   it("RF-GAS-52: si la serie cambió mientras tanto, lo tecleado sigue ahí; si no se puede volver a cargar, también; al cargarla, se guarda con la versión nueva", async () => {

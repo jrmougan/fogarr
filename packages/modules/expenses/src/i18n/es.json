@@ -537,7 +537,7 @@
       },
       "budgetThresholdReached": {
         "title": "Presupuesto al {percent} %",
-        "body": "{category}: {spent} de {limit} este mes"
+        "body": "{category}: {spent} de {limit} en {month}"
       },
       "ocrDegraded": {
         "title": "El OCR está fallando",
@@ -770,6 +770,7 @@
       "pauseOf": "Pausar «{name}»",
       "pauseTitle": "¿Pausar «{name}»?",
       "pauseBody": "Mientras esté en pausa no se creará ningún gasto. Los que tocaran en ese tiempo tampoco se crearán después, al reanudarla.",
+      "pauseOverdue": "Hay gastos sin crear desde el {date}. Si la pausas ahora, tampoco se crearán.",
       "paused": "«{name}» está en pausa",
       "resume": "Reanudar",
       "resumeOf": "Reanudar «{name}»",
