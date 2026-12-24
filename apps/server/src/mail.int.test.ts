@@ -311,8 +311,8 @@ describe.skipIf(!integrationDatabaseAvailable())("avisos por correo (PostgreSQL 
     const documentId = createId();
     await h.db().insertInto("core_document").values({ id: documentId, householdId: casa.id, title: "DNI", kind: "policy", searchText: "dni" }).execute();
     const cases: [string, string, string, string, boolean][] = [
-      ["pets", "vaccination", "v1", "Vacuna de la rabia", false],
-      ["maintenance", "contract", "c1", "Contrato de la luz", false],
+      ["pets", "vaccination", "vacuna-de-la-rabia", "Vacuna de la rabia", false],
+      ["maintenance", "contract", "contrato-de-la-luz", "Contrato de la luz", false],
       ["core", "document", documentId, "Caduca el DNI", false],
       ["vehicles", "vehicle", "coche1", "ITV del Ibiza", true],
     ];
