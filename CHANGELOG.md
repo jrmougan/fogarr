@@ -207,6 +207,9 @@ sección **Migración**.
   compartidos de quien borró su cuenta se siguen importando a nombre de su ficha. Tampoco devuelve al hogar personal
   un gasto que ya pasaste a uno compartido. Y admite las versiones de killbill hasta noviembre de 2026, con
   cantidades decimales en las listas.
+- Repetir la importación de killbill ya no pisa los gastos recurrentes que cambiaste, pausaste o terminaste en fogarr. Si
+  fogarr y killbill han creado el mismo gasto, queda uno; si no son iguales, se detiene y dice cuál es, en vez de fallar
+  con un error interno.
 - `FOGARR_BIND` elige en qué dirección se abre el puerto de `docker-compose.yml`; por defecto, como hasta
   ahora, en toda la red. **Migración**: no hay que cambiar nada. Si tienes un proxy inverso en la misma
   máquina, conviene añadir `FOGARR_BIND=127.0.0.1` a `.env` para que no se pueda entrar sin pasar por él.

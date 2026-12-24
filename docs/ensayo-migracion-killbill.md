@@ -130,7 +130,7 @@ fogarr y sale en el informe. Si esa persona no puede entrar, genera un enlace co
 `fogarr user reset-password <correo>`.
 
 Lo mismo con lo demás que se cambie en fogarr: miembros y papeles, perfil, nombre y estado del hogar,
-categorías y listas. La tabla completa de qué manda en cada dato está en `07`, apartado 8.3. En resumen:
+categorías, listas y gastos recurrentes. La tabla completa de qué manda en cada dato está en `07`, apartado 8.3. En resumen:
 
 | Si en fogarr… | Al repetir la importación |
 |---|---|
@@ -141,6 +141,7 @@ categorías y listas. La tabla completa de qué manda en cada dato está en `07`
 | un hogar está a la espera de borrarse | se queda como está; si lo recuperas, repite la importación |
 | pasaste un gasto personal a un hogar que no viene de killbill | no vuelve al personal; si era de una serie, termínala en killbill |
 | cambiaste un nombre, un papel, una marca | se queda lo de fogarr; el resto sigue llegando |
+| editaste, pausaste o terminaste un gasto recurrente | se queda lo de fogarr; los gastos que killbill siga creando llegan con lo de allí |
 | editaste un **gasto importado** | **vuelve a como está en killbill** |
 | apuntaste un gasto o un pago en un hogar compartido importado | la importación no se confirma (V-1) |
 
@@ -149,6 +150,16 @@ puede saber si se cambió en fogarr) y decide quién es propietario si sale `A-O
 
 Si repetiste la importación con una versión **anterior** al 2026-12-23, las listas que fueran privadas quedaron a la
 vista de todo el hogar, y eso no se puede detectar después: revísalas y vuelve a hacerlas privadas.
+
+**Gastos recurrentes mientras killbill siga en marcha.** Los dos crean el gasto de cada mes. Si son iguales, al repetir la
+importación queda uno. Si no, se detiene sin escribir nada:
+
+- `B-OCCURRENCE`: están los dos y no coinciden, por ejemplo porque subiste el alquiler solo en fogarr. Borra el de
+  fogarr y relanza: llegará el de killbill.
+- V-1 en rojo con `A-OCCURRENCE-EXTRA`: fogarr ya ha creado el suyo y killbill aún no. Espera a que lo cree, o borra el de fogarr.
+
+Para no encontrártelo cada mes, pausa en fogarr las series de los hogares compartidos y reanúdalas cuando apagues
+killbill: sus gastos siguen llegando con cada importación y las pausas se respetan.
 
 Lo que se borre en killbill entre dos importaciones se queda en fogarr (`A-STALE`): por ejemplo, los
 artículos quitados al vaciar una lista.
