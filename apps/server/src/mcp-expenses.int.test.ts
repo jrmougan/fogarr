@@ -48,6 +48,7 @@ interface Scene {
   expense: Expense;
   /** PENDING, de Luis a Ana. */
   settlement: Settlement;
+  seriesId: string;
 }
 
 describe.skipIf(!integrationDatabaseAvailable())("herramientas MCP de Gastos (PostgreSQL)", () => {
@@ -147,10 +148,13 @@ describe.skipIf(!integrationDatabaseAvailable())("herramientas MCP de Gastos (Po
       receipt: { lines: [{ description: "Pulpo", unitPriceCents: 2000, totalCents: 2000, assigneeMemberIds: [luis.memberId] }, { description: "Vino", unitPriceCents: 1000, totalCents: 1000 }] },
     });
     const settlement = await api<Settlement>(luis.key, "POST", `${householdId}/expenses/settlements`, { toMemberId: ana.memberId, amountCents: 500 });
-    return { householdId, ana, luis, eva, categoryId, tagId, attachmentId, scanId, expense, settlement };
+    // Nacida de un gasto que ya no está: no cuenta en saldos ni listados.
+    const recurring = await api<Expense>(ana.key, "POST", `${householdId}/expenses/expenses`, { description: "Cuota", amountCents: 100, split: equal(ana), recurrence: { unit: "MONTH" } });
+    await api(ana.key, "DELETE", `${householdId}/expenses/expenses/${recurring.id}`);
+    return { householdId, ana, luis, eva, categoryId, tagId, attachmentId, scanId, expense, settlement, seriesId: recurring.seriesId ?? "" };
   }
 
-  const WRITES = ["expenses_create_expense", "expenses_update_expense", "expenses_delete_expense", "expenses_create_settlement", "expenses_resolve_settlement", "expenses_scan_receipt"];
+  const WRITES = ["expenses_create_expense", "expenses_update_expense", "expenses_delete_expense", "expenses_create_settlement", "expenses_resolve_settlement", "expenses_scan_receipt", "expenses_set_recurring_status"];
 
   /** Argumentos válidos (para Ana) de CADA herramienta, sin `householdId`. */
   const argsFor = (s: Scene): Record<string, Args> => ({
@@ -169,6 +173,7 @@ describe.skipIf(!integrationDatabaseAvailable())("herramientas MCP de Gastos (Po
     expenses_list_categories: {},
     expenses_list_tags: {},
     expenses_list_recurring: {},
+    expenses_set_recurring_status: { seriesId: s.seriesId, action: "pause", idempotencyKey: newKey() },
   });
 
   /** Recorre TODAS las herramientas registradas: una nueva sin argumentos en la tabla hace fallar la prueba. */
@@ -374,9 +379,9 @@ describe.skipIf(!integrationDatabaseAvailable())("herramientas MCP de Gastos (Po
 
     const today = await mcp.ok<Expense>(ana.key, "expenses_create_expense", { householdId, description: "Gimnasio", amountCents: 900, categoryId: s.categoryId, recurrence: { unit: "MONTH" }, idempotencyKey: newKey() });
     const recurring = await mcp.ok<{ items: RecurringSeries[] }>(ana.key, "expenses_list_recurring", { householdId });
-    expect(recurring.items).toMatchObject([{ id: today.seriesId, description: "Gimnasio", unit: "MONTH", every: 1, status: "ACTIVE" }]);
+    expect(recurring.items.filter((item) => item.id !== s.seriesId)).toMatchObject([{ id: today.seriesId, description: "Gimnasio", unit: "MONTH", every: 1, status: "ACTIVE" }]);
     await mcp.ok(ana.key, "expenses_update_expense", { householdId, expenseId: today.id, recurrence: null });
-    expect((await mcp.ok<{ items: RecurringSeries[] }>(ana.key, "expenses_list_recurring", { householdId })).items).toMatchObject([{ status: "ENDED" }]);
+    expect((await mcp.ok<{ items: RecurringSeries[] }>(ana.key, "expenses_list_recurring", { householdId })).items.find((item) => item.id === today.seriesId)).toMatchObject({ status: "ENDED" });
 
     await api(ana.key, "PUT", `${householdId}/expenses/budgets/${s.categoryId}`, { amountCents: 100_000 });
     const month = today.date.slice(0, 7);
@@ -432,6 +437,18 @@ describe.skipIf(!integrationDatabaseAvailable())("herramientas MCP de Gastos (Po
     expect(await stored(s.householdId)).toEqual(before);
   });
 
+  it("RF-GAS-58, RF-GAS-52 CA1: pausar y reanudar una serie; repetirlo no hace nada más y una terminada falla con su código", async () => {
+    const { householdId, ana, seriesId } = await scene();
+    const set = (action: string) => mcp.ok<RecurringSeries>(ana.key, "expenses_set_recurring_status", { householdId, seriesId, action });
+    const [paused, again] = [await set("pause"), await set("pause")];
+    expect(paused.status).toBe("PAUSED");
+    expect(again).toEqual(paused);
+    expect(await set("resume")).toMatchObject({ status: "ACTIVE", nextRunDate: paused.nextRunDate });
+    expect((await mcp.callTool(ana.key, "expenses_set_recurring_status", { householdId, seriesId, action: "end" })).code).toBe("VALIDATION_ERROR");
+    await api(ana.key, "POST", `${householdId}/expenses/recurring/${seriesId}/end`, {});
+    for (const action of ["pause", "resume"]) expect((await mcp.callTool(ana.key, "expenses_set_recurring_status", { householdId, seriesId, action })).code).toBe("SERIES_ENDED");
+  });
+
   it("RF-GAS-58 (permisos por rol): cada servicio niega lo que su rol no puede y no escribe nada", async () => {
     const s = await scene();
     const { householdId, ana, luis, eva } = s;
@@ -448,6 +465,7 @@ describe.skipIf(!integrationDatabaseAvailable())("herramientas MCP de Gastos (Po
       ["quien paga confirma su propio pago", luis, "expenses_resolve_settlement", { settlementId: s.settlement.id, action: "confirm" }],
       ["quien paga rechaza su propio pago", luis, "expenses_resolve_settlement", { settlementId: s.settlement.id, action: "reject" }],
       ["un tercero cancela un pago", berta, "expenses_resolve_settlement", { settlementId: s.settlement.id, action: "cancel" }],
+      ["LIMITED pausa una serie", eva, "expenses_set_recurring_status", { seriesId: s.seriesId, action: "pause" }],
       ["GUEST ve presupuestos", guest, "expenses_list_budgets", {}],
       ["GUEST ve recurrentes", guest, "expenses_list_recurring", {}],
     ];
@@ -680,7 +698,7 @@ describe.skipIf(!integrationDatabaseAvailable())("herramientas MCP de Gastos (Po
 
   it("RF-NUC-147: cada herramienta registrada de Gastos se ha ejecutado de verdad en este fichero", () => {
     const tools = deps.mcpToolNames.filter((name) => name.startsWith("expenses_"));
-    expect(tools).toHaveLength(15);
+    expect(tools).toHaveLength(16);
     expect(tools.filter((name) => !mcp.succeeded.has(name))).toEqual([]);
   });
 });

@@ -360,7 +360,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `defineMcpTool`); el núcleo añade `householdId` e `idempotencyKey`, valida (claves desconocidas,
   error), comprueba hogar, módulo (`MODULE_DISABLED`) y permiso, aplica la idempotencia con la ruta
   `mcp.<herramienta>` y añade `…Formatted` a cada `…Cents`. Las altas exigen `idempotencyKey`.
-  Existen 12 del núcleo (`core_search`; 3 de recordatorios: `core/mcp/reminder-tools.ts`; 3 de imputar gastos, `core/mcp/cost-tools.ts`; `core_find_contact`, de `@/core/contacts`; y `core_list_calendar`, `core/mcp/calendar-tools.ts`), 15 de Gastos, 9 de Listas, 12 de Mantenimiento, 15 de Vehículos y 11 de Mascotas; las de los demás módulos nacen con ellos.
+  Existen 12 del núcleo (`core_search`; 3 de recordatorios: `core/mcp/reminder-tools.ts`; 3 de imputar gastos, `core/mcp/cost-tools.ts`; `core_find_contact`, de `@/core/contacts`; y `core_list_calendar`, `core/mcp/calendar-tools.ts`), 16 de Gastos, 9 de Listas, 12 de Mantenimiento, 15 de Vehículos y 11 de Mascotas; las de los demás módulos nacen con ellos.
   `bootstrap().mcpToolNames` las enumera y cada `mcp*.int.test.ts` falla si queda alguna sin
   ejecutar. Faltan: recursos y
   plantillas (RF-NUC-146) y OAuth (RF-NUC-150). Importes en céntimos, no en euros; sus
@@ -581,7 +581,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   cola no arranca, el servidor sigue atendiendo HTTP y lo reintenta cada 30 s. Trabajos:
   `core.attachments.purge` (04:30), `core.maintenance.cleanup` (cada hora, minuto 17), `core.household.purgeFiles` (al borrar un hogar y cada hora), `core.household.removeDue` (cada hora, minuto 7),
   `core.events.dispatch`, `core.export.run` y `core.worker.heartbeat` (cada minuto), `core.backup.manual` (al pedirla en `/admin/backups`), `core.reminders.scan` (cada 5 minutos), `core.costs.sync` (04:15), `core.activity.prune` (05:10) y `core.backup.run` (`FOGARR_BACKUP_CRON`). Los de los módulos se declaran en
-  `manifest.jobs` (hoy, `expenses.recurring.materialize`, cada hora en el minuto 5). Los
+  `manifest.jobs` (de Gastos, `expenses.recurring.materialize`, cada hora en el minuto 5, `expenses.receiptScans.purge`, 04:20, y `expenses.budgets.sweep`, 09:00). Los
   datos de un trabajo no llevan secretos ni se registran. Un trabajo de hogar recorre los
   hogares con `forEachHousehold(moduleId, { now }, fn)`: solo los `ACTIVE` con el módulo
   activado, y `fn` recibe un `HouseholdJobScope` (hogar, `db` acotada, actor `system`, `now`)
@@ -623,7 +623,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
 - Órdenes de la CLI pendientes: `user create`, `user set-admin`, `household` (de `user`
   existen `reset-password` y `disable-2fa`).
 - Las migraciones de los módulos son mínimas (de una a tres tablas por módulo; Gastos
-  tiene diecisiete); el resto de tablas de cada especificación está pendiente.
+  tiene veintitrés); el resto de tablas de cada especificación está pendiente.
 - **Gastos** (`expenses`, API revisión 16, `setReceipt` 19, lectura en segundo plano 20, liquidaciones idempotentes 21 y aviso tras liquidar 22; `docs/cambios/2026-12-09-gastos-base.md`,
   `2026-12-10-gastos-liquidaciones.md`, `2026-12-10-liquidaciones-idempotentes.md`, `2026-12-10-gastos-editar-tras-liquidar.md`, `2026-12-10-gastos-ticket-ocr.md`,
   `2026-12-10-gastos-presupuestos-y-recurrentes.md` y `2026-12-10-gastos-csv-y-analitica.md`):
@@ -648,8 +648,12 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   y la serie queda marcada (`failureCode`); `OWNER` y `ADMIN` reciben UN aviso por fallo, solo
   dentro de fogarr (`expenses.recurring.failed`, `push: false`; `failureNotifiedAt` evita repetirlo
   y hace avisar una vez a las series marcadas antes de que existiera). El cron real de pg-boss no se ha
-  ejecutado en ninguna prueba: se prueba el manejador. De las series solo existen `list`,
-  `get`, `end` y `recreate` (pausar, reanudar, fecha de fin y editar son RF-GAS-52, v1).
+  ejecutado en ninguna prueba: se prueba el manejador. Editar, pausar y reanudar una serie
+  (`recurring-update.service.ts`, RF-GAS-52, API revisión 52; `docs/cambios/2026-12-24-gastos-comodidad.md`) solo
+  toca lo que aún no ha creado: `nextRunDate` no se mueve al editar, y todo el que escribe una serie bloquea
+  antes a los miembros y sube `updatedAt` con `nextVersion`, que es su versión.
+  Los avisos de presupuesto (`budget-alerts.service.ts`, RF-GAS-50) repasan TODO el mes en curso en cada evento que cambie lo
+  gastado: quien añada una vía que lo cambie sin uno de esos eventos la suma a `consumes`. `expenses_budget_alert` impide repetirlos.
   «Terminar y crear otra igual» (`recreate`, API revisión 26, RF-GAS-51 CA12, solo web:
   `/expenses/recurring/{id}/recreate`; `docs/cambios/2026-12-11-gastos-terminar-y-crear-otra.md`)
   termina la serie y crea otra SIN gasto inicial desde su próxima fecha pendiente, en una
@@ -666,7 +670,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   pruebas NO llaman a ningún proveedor real ni hay proveedor «de prueba» en el servidor: se
   configura `openai-compatible` contra un servidor HTTP local (`expenses-receipts.int.test.ts`,
   `apps/web/e2e/support/fake-ocr-server.mjs`). NADIE ha probado un proveedor real. La
-  respuesta original se purga a los 30 días solo al hacer otra lectura en el hogar.
+  respuesta original se purga a los 30 días (`expenses.receiptScans.purge`). Cinco fallos seguidos del primer proveedor avisan
+  a `OWNER` y `ADMIN` (`receipt-scan-health.ts`).
   **Lectura en segundo plano** (`docs/cambios/2026-12-10-gastos-ocr-al-volver.md`, API
   revisión 20): `setReceipt` con `scanInBackground: true` (solo lo envía la cola de la
   aplicación con una foto sin leer hecha SIN conexión o cuyo envío tuvo que esperar) anota una fila en
@@ -684,10 +689,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   con el que web y aplicación avisan de que cambiará un saldo ya liquidado. El asiento se sigue
   REEMPLAZANDO: el libro de solo inserción con asientos de ajuste queda para otra propuesta.
   Sus decisiones están confirmadas en la propuesta. Faltan:
-  el consumo por miembro y los avisos de presupuesto (RF-GAS-50, v1),
-  el aviso de salud del OCR (RF-GAS-30 CA2, v1),
-  el push y el correo de los
-  avisos y el resto de tipos de RF-GAS-60, en la aplicación el ticket en cola SIN gasto
+  en la aplicación el ticket en cola SIN gasto
   y la cámara propia (apartado «Aplicación») y la migración desde killbill. `SETTLING` lo respetan los servicios de Gastos (corta los gastos
   y deja saldar) y lo fija el `OWNER` desde los ajustes del hogar en la web. Las decisiones conservadoras
   (confirmadas el 2026-12-18, también adelantar al MVP RF-GAS-40, RF-GAS-04 CA5 y los tres avisos de pagos de RF-GAS-60) están en las cinco propuestas; cada una vive en un solo sitio (`domain/policy.ts`,
@@ -703,8 +705,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `docs/cambios/2026-12-11-gastos-lapida-al-borrar.md`): la vista previa
   (`imports.preview`) marca esas filas «Borrado antes» y solo vuelven marcándolas a mano
   (`includeDeleted`); «pasar a compartido» escribe `MOVED`. La
-  aplicación no importa CSV. En la interfaz no hay selector de rango ni vista
-  por miembro de la analítica (la API los admite).
+  aplicación no importa CSV. El periodo y el miembro de la analítica van en la URL de la web.
   **Dinero entre personas** (RF-GAS-08, 19 y 42, API revisión 51, migración `expenses/0014`;
   `docs/cambios/2026-12-20-gastos-dinero-entre-personas.md`): *tutores*: lo que se carga a cada tutor vive en
   `expenses_split_charge`, por gasto, y quien escriba partes escribe sus cargos con la MISMA función

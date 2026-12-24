@@ -237,3 +237,78 @@ test("RF-GAS-53 CA3 y CA4 (web): la vista previa avisa de las filas idénticas d
   await expect(page.getByTestId("import-result")).toHaveText("3 añadidos · 0 omitidos");
   expect(problems).toEqual([]);
 });
+
+test("RF-GAS-55 CA2 (web): el periodo y la persona de la analítica van en la URL y los textos dicen de quién son; en el hogar personal no hay persona que elegir", async ({ page }, testInfo) => {
+  const problems: string[] = [];
+  watchCsp(page, problems);
+  const home = await createHome(page, `Periodo ${testInfo.project.name} ${testInfo.retry}`);
+  const household = `/api/v1/households/${home.slice("/h/".length)}`;
+  const headers = { origin: new URL(page.url()).origin };
+  const added = await page.request.post(`${household}/members`, { headers, data: { displayName: "Bruno" } });
+  expect(added.ok()).toBe(true);
+  const { id: brunoId } = (await added.json()) as { id: string };
+  // Uno de enero de 2025, entero de Bruno: fuera de los últimos 6 meses.
+  const old = await page.request.post(`${household}/expenses/expenses`, {
+    headers,
+    data: { description: "Matrícula", amountCents: 12000, date: "2025-01-15", split: { strategy: "EXCLUSIVE", participants: [{ memberId: brunoId }] } },
+  });
+  expect(old.status()).toBe(201);
+  const showing = page.getByTestId("analytics-showing");
+  const months = page.getByTestId("chart-monthly").locator("[data-month]");
+
+  await test.step("«Últimos 3 meses» y otra persona cambian la URL, los datos y los textos", async () => {
+    await page.goto(`${home}/expenses/analytics`);
+    await expect(showing).toContainText("tu parte y tu saldo");
+    await expect(months).toHaveCount(6);
+    await page.getByLabel("Periodo", { exact: true }).selectOption({ label: "Últimos 3 meses" });
+    await expect(months).toHaveCount(3);
+    await expect(page).toHaveURL(/months=3/);
+    await page.getByLabel("Ver la parte de").selectOption({ label: "Bruno" });
+    await expect(showing).toContainText("parte y saldo de Bruno");
+    await expect(page.getByRole("heading", { name: "Evolución del saldo de Bruno" })).toBeVisible();
+    await expect(page.getByTestId("expenses-analytics")).not.toContainText(/mi parte|mi saldo/i);
+    await expect(page.getByText("Según los tickets de los últimos 3 meses de todo el hogar")).toBeVisible();
+  });
+
+  await test.step("dos meses elegidos: más de 24 se explica y no se pide; los que caben se ven y sobreviven a recargar", async () => {
+    await page.getByLabel("Periodo", { exact: true }).selectOption({ label: "Elegir meses" });
+    await page.getByLabel("Desde el mes").fill("2023-01");
+    await page.getByLabel("Hasta el mes").fill("2025-01");
+    await page.getByRole("button", { name: "Ver estos meses" }).click();
+    await expect(page.getByRole("alert")).toContainText("caben 24 meses como mucho");
+    await page.getByLabel("Desde el mes").fill("2024-12");
+    await page.getByRole("button", { name: "Ver estos meses" }).click();
+    await expect(showing).toHaveText("De diciembre de 2024 a enero de 2025 · parte y saldo de Bruno");
+    await expect(page.getByTestId("stat-month-total-value")).toHaveText(/120,00\s€/);
+    await expect(page.getByTestId("stat-month-total")).toContainText(/Parte de Bruno: 120,00\s€/);
+    await page.reload();
+    await expect(showing).toHaveText("De diciembre de 2024 a enero de 2025 · parte y saldo de Bruno");
+    await expect(page.getByLabel("Desde el mes")).toHaveValue("2024-12");
+  });
+
+  await test.step("un enlace con un periodo que no vale lo explica y ofrece volver a los últimos 6 meses", async () => {
+    await page.goto(`${home}/expenses/analytics?from=2020-01&to=2025-01`);
+    await expect(page.getByTestId("analytics-error")).toContainText("Ese periodo no vale");
+    await page.getByRole("button", { name: "Ver los últimos 6 meses" }).click();
+    await expect(months).toHaveCount(6);
+    await expect(page).toHaveURL(new RegExp(`${home}/expenses/analytics$`));
+  });
+
+  await test.step("en el hogar personal la página está, con periodo y sin persona", async () => {
+    const { items } = (await (await page.request.get("/api/v1/households")).json()) as { items: { id: string; type: string }[] };
+    const personal = items.find((item) => item.type === "PERSONAL");
+    await page.goto(`/h/${personal?.id}/expenses`);
+    await tab(page, "Analítica").click();
+    await expect(page.getByTestId("chart-monthly")).toBeVisible();
+    await page.getByLabel("Periodo", { exact: true }).selectOption({ label: "Últimos 12 meses" });
+    await expect(months).toHaveCount(12);
+    await expect(page.getByLabel("Ver la parte de")).toHaveCount(0);
+  });
+
+  // 360 px: ninguna pantalla nueva obliga a desplazarse de lado.
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(`${home}/expenses/analytics?from=2024-12&to=2025-01&member=${brunoId}`);
+  await expect(showing).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  expect(problems).toEqual([]);
+});

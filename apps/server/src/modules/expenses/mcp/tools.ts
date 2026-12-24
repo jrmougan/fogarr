@@ -10,6 +10,7 @@ import { listCategories } from "../server/categories.service";
 import { requireActiveHousehold } from "../server/errors";
 import { createExpense, getExpense, getReceiptLines, listExpenses, removeExpense, updateExpense } from "../server/expenses.service";
 import { getOcrStatus, scanReceipt } from "../server/receipt-scans.service";
+import { pauseSeries, resumeSeries } from "../server/recurring-update.service";
 import { listSeries } from "../server/recurring.service";
 import { cancelSettlement, confirmSettlement, createSettlement, listSettlements, rejectSettlement } from "../server/settlements.service";
 import { listTags } from "../server/tags.service";
@@ -210,7 +211,7 @@ export const expensesTools: readonly McpTool[] = [
   defineMcpTool({
     name: "expenses_list_budgets",
     title: "Presupuestos de un mes",
-    description: "Presupuesto de cada categoría en un mes, con lo gastado, el porcentaje y su estado (OK, WARNING desde el 80 %, OVER si se ha pasado), y en unbudgeted lo gastado en las categorías sin presupuesto.",
+    description: "Presupuesto de cada categoría en un mes, con lo gastado, el porcentaje y su estado (OK, WARNING desde el 80 %, OVER si se ha pasado) y, en members, la parte de cada miembro en lo gastado; en unbudgeted, lo gastado en las categorías sin presupuesto.",
     access: "read",
     permission: "expenses.budget.read",
     input: z.object({ month: monthSchema.optional().describe("Mes AAAA-MM. Por defecto, el mes en curso en la zona horaria del hogar.") }),
@@ -242,5 +243,18 @@ export const expensesTools: readonly McpTool[] = [
     permission: "expenses.recurring.read",
     input: NO_INPUT,
     handler: (ctx) => listSeries(ctx),
+  }),
+  defineMcpTool({
+    name: "expenses_set_recurring_status",
+    title: "Pausar o reanudar un gasto recurrente",
+    description:
+      "pause: la serie deja de crear gastos hasta que se reanude. resume: sigue en su primera fecha de hoy en adelante; lo que tocaba durante la pausa NO se crea. Los gastos ya creados no cambian. Repetirla no hace nada más. Una serie terminada falla con SERIES_ENDED, y al reanudar una cuya fecha de fin ya no deja ninguna fecha, con SERIES_PAST_END. Antes de llamarla, di a la persona de qué serie se trata y espera a que lo confirme.",
+    access: "write",
+    permission: "expenses.recurring.manage",
+    input: z.object({
+      seriesId: idSchema.describe("Id de la serie (expenses_list_recurring)."),
+      action: z.enum(["pause", "resume"]).describe("Qué hacer con la serie."),
+    }),
+    handler: (ctx, { seriesId, action }) => (action === "pause" ? pauseSeries(ctx, { seriesId }) : resumeSeries(ctx, { seriesId })),
   }),
 ];

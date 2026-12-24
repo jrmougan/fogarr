@@ -31,6 +31,11 @@ export function scaleY(value: number, low: number, high: number): number {
   return PLOT.top + PLOT_HEIGHT - (span <= 0 ? 0 : ((value - low) / span) * PLOT_HEIGHT);
 }
 
+/** Con más de un año no caben todos los meses en el eje: se rotula uno de cada tres, el último siempre. */
+export function showsLabel(index: number, count: number): boolean {
+  return count <= 12 || (count - 1 - index) % 3 === 0;
+}
+
 function Axis({ ticks, low, high, format }: { ticks: readonly number[]; low: number; high: number; format(cents: number): string }) {
   return (
     <g aria-hidden="true">
@@ -82,9 +87,11 @@ export function MonthlyBars({ months, alt, totalLabel, mineLabel, formatAxis, fo
             <path d={barPath(center + 1, base, bar, base - scaleY(month.shareCents, 0, high))} className="fill-chart-2">
               <title>{`${month.name} · ${mineLabel}: ${formatValue(month.shareCents)}`}</title>
             </path>
-            <text x={center} y={HEIGHT - 8} textAnchor="middle" aria-hidden="true" className="fill-muted text-[10px]">
-              {month.label}
-            </text>
+            {showsLabel(index, months.length) ? (
+              <text x={center} y={HEIGHT - 8} textAnchor="middle" aria-hidden="true" className="fill-muted text-[10px]">
+                {month.label}
+              </text>
+            ) : null}
           </g>
         );
       })}
@@ -122,9 +129,11 @@ export function BalanceLine({ points, alt, formatAxis, formatValue }: { points: 
           <circle cx={xOf(index)} cy={yOf(point.balanceCents)} r={4} className="fill-chart-1 stroke-surface" strokeWidth={2}>
             <title>{`${point.name}: ${formatValue(point.balanceCents)}`}</title>
           </circle>
-          <text x={xOf(index)} y={HEIGHT - 8} textAnchor="middle" aria-hidden="true" className="fill-muted text-[10px]">
-            {point.label}
-          </text>
+          {showsLabel(index, points.length) ? (
+            <text x={xOf(index)} y={HEIGHT - 8} textAnchor="middle" aria-hidden="true" className="fill-muted text-[10px]">
+              {point.label}
+            </text>
+          ) : null}
         </g>
       ))}
       {last ? (

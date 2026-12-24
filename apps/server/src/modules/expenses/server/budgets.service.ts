@@ -3,7 +3,7 @@ import { todayIn } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
 import { budgetProgress, canSetFrom, isMonth, monthDates, monthOf, planBudgetRemove, planBudgetSet, ruleFor, type Month } from "@fogarr/module-expenses/domain/budgets";
 import { MAX_AMOUNT_CENTS } from "@fogarr/module-expenses/domain/splits";
-import type { Budget, BudgetList, BudgetListInput, BudgetSetInput } from "@fogarr/module-expenses/domain/types";
+import type { Budget, BudgetItem, BudgetList, BudgetListInput, BudgetSetInput } from "@fogarr/module-expenses/domain/types";
 import { sumInt, type TenantDb } from "@/core/db";
 import { emit } from "@/core/events";
 import type { Translate } from "@/core/i18n";
@@ -12,6 +12,7 @@ import { requirePermission } from "@/core/permissions";
 import { categoryName, loadEffectiveCategories, type CategoryRow } from "./categories.service";
 import { ExpenseInputError, isUniqueViolation, requireActiveHousehold, requireNotEphemeral } from "./errors";
 import { budgetLockKey } from "./locks";
+import { loadMembers } from "./members";
 
 // Presupuestos mensuales por categoría (docs/spec/02-gastos.md, RF-GAS-48 y RF-GAS-49). Un
 // presupuesto es una regla vigente desde un mes hasta que se cambie o se quite; qué filas
@@ -43,29 +44,66 @@ async function spentByCategory(db: TenantDb, month: Month): Promise<Map<string, 
   return new Map(rows.map((row) => [row.categoryId, row.spentCents]));
 }
 
+/** Cada categoría del hogar en un mes: su regla vigente, si la tiene, y lo gastado. */
+export async function loadBudgetMonth(db: TenantDb, month: Month): Promise<Array<{ category: CategoryRow; rule: Budget | null; spentCents: number }>> {
+  const categories = await loadEffectiveCategories(db);
+  const rules = await db.selectFrom("expenses_budget").select(RULE_COLUMNS).execute();
+  const spent = await spentByCategory(db, month);
+  return categories.map((category) => ({
+    category,
+    rule: ruleFor(rules.filter((candidate) => candidate.categoryId === category.id), month),
+    spentCents: spent.get(category.id) ?? 0,
+  }));
+}
+
+/**
+ * La parte de cada miembro en lo gastado en un mes, por categoría y en orden canónico (RF-GAS-50 CA1), también
+ * la de quien ya salió. La de un menor con tutores es suya: esto es consumo, no deuda.
+ */
+async function sharesByCategory(db: TenantDb, month: Month): Promise<Map<string, NonNullable<BudgetItem["members"]>>> {
+  const { from, to } = monthDates(month);
+  const rows = await db
+    .selectFrom("expenses_split")
+    .innerJoin("expenses_expense", "expenses_expense.id", "expenses_split.expenseId")
+    .select((eb) => ["expenses_expense.categoryId", "expenses_split.memberId", sumInt(eb, "expenses_split.amountCents").as("shareCents")])
+    .where("expenses_expense.date", ">=", from)
+    .where("expenses_expense.date", "<=", to)
+    .groupBy(["expenses_expense.categoryId", "expenses_split.memberId"])
+    .execute();
+  const order = new Map((await loadMembers(db)).map((member, index) => [member.id, index]));
+  const shares = new Map<string, NonNullable<BudgetItem["members"]>>();
+  for (const { categoryId, memberId, shareCents } of rows.sort((a, b) => (order.get(a.memberId) ?? 0) - (order.get(b.memberId) ?? 0))) {
+    if (shareCents === 0) continue;
+    shares.set(categoryId, [...(shares.get(categoryId) ?? []), { memberId, shareCents }]);
+  }
+  return shares;
+}
+
 /**
  * Presupuestos de un mes (`contract.expenses.budgets.list`): por cada categoría con regla
- * vigente ese mes, lo gastado, el porcentaje y el semáforo; el resto de categorías va en
- * «Sin presupuesto» (RF-GAS-48 CA4). Sin `month`, el mes en curso; se puede consultar
- * cualquier mes (RF-GAS-49 CA3). Vale también en hogares archivados: es una lectura.
+ * vigente ese mes, lo gastado, el porcentaje, el semáforo y la parte de cada miembro; el resto
+ * de categorías va en «Sin presupuesto» (RF-GAS-48 CA4). Sin `month`, el mes en curso; se puede
+ * consultar cualquier mes (RF-GAS-49 CA3). Vale también en hogares archivados: es una lectura.
+ * Todo sale de la misma instantánea: las partes suman lo gastado aunque a la vez se cree un gasto.
  */
 export async function listBudgets(ctx: HouseholdContext, input: BudgetListInput): Promise<BudgetList> {
   requirePermission(ctx, "expenses.budget.read");
   const currentMonth = currentMonthOf(ctx);
   const month = input.month ?? currentMonth;
   if (!isMonth(month)) throw new ExpenseInputError("INVALID_MONTH", "El mes debe tener la forma AAAA-MM");
-  const [categories, rules, spent] = await Promise.all([loadEffectiveCategories(ctx.db), ctx.db.selectFrom("expenses_budget").select(RULE_COLUMNS).execute(), spentByCategory(ctx.db, month)]);
+  const { rows, shares } = await ctx.db.transaction(
+    async (tx) => ({ rows: await loadBudgetMonth(tx, month), shares: await sharesByCategory(tx, month) }),
+    { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
 
   const output: BudgetList = { items: [], nextCursor: null, month, currentMonth, unbudgeted: [] };
-  for (const category of categories) {
-    const spentCents = spent.get(category.id) ?? 0;
-    const rule = ruleFor(rules.filter((candidate) => candidate.categoryId === category.id), month);
+  for (const { category, rule, spentCents } of rows) {
     if (!rule) {
       output.unbudgeted.push({ categoryId: category.id, spentCents });
       continue;
     }
     const progress = budgetProgress(spentCents, rule.amountCents);
-    output.items.push({ budget: rule, spentCents, percentage: progress.percentage, status: progress.status });
+    output.items.push({ budget: rule, spentCents, percentage: progress.percentage, status: progress.status, members: shares.get(category.id) ?? [] });
   }
   return output;
 }

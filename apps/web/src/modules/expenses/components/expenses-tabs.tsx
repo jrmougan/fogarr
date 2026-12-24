@@ -53,7 +53,7 @@ function TabsNav({ household }: { household: HouseholdView }) {
         </Link>
       ) : null}
       {can(household, "expenses.analytics.read") ? (
-        <Link to="/h/$householdId/expenses/analytics" params={params} className={tabClass}>
+        <Link to="/h/$householdId/expenses/analytics" params={params} activeOptions={{ includeSearch: false }} className={tabClass}>
           {t("expenses.nav.analytics")}
         </Link>
       ) : null}

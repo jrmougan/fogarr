@@ -17,6 +17,7 @@ import { OcrCancelledError, runOcrChain, type ChainOutcome } from "./ocr/chain";
 import { imageSource } from "./ocr/image";
 import { receiptPrompt } from "./ocr/prompt";
 import { configuredProviders } from "./ocr/providers";
+import { reportDegradedOcr } from "./receipt-scan-health";
 
 // Lecturas de tickets por OCR (docs/spec/02-gastos.md, apartados 3.3 y 5.4).
 //
@@ -137,7 +138,7 @@ export async function readTicket(input: {
 /**
  * Guarda una lectura DENTRO de una transacción y emite `expenses.receiptScan.completed` (sin
  * auditoría y sin contenido). Purga antes la respuesta original de las lecturas viejas del
- * hogar (RF-GAS-30).
+ * hogar (RF-GAS-30) y avisa después si el primer proveedor lleva varios fallos seguidos (CA2).
  */
 export async function saveScan(
   source: EventSource,
@@ -166,12 +167,12 @@ export async function saveScan(
     .execute();
   // Sin auditoría y sin contenido: solo qué lectura, cómo acabó y con qué proveedor.
   await emitFrom(source, "expenses.receiptScan.completed", { scanId: scan.id, status: outcome.ok ? outcome.status : "FAILED", provider: outcome.ok ? outcome.provider : null });
+  await reportDegradedOcr(source, outcome.attempts);
 }
 
 /**
  * Anula la respuesta original de las lecturas de ESTE hogar con más de 30 días (RF-GAS-30).
- * Se hace al leer otro ticket porque el núcleo aún no ofrece trabajos por hogar
- * (`forEachHousehold`): un hogar que deja de escanear conserva las suyas hasta entonces.
+ * La llaman el trabajo diario `expenses.receiptScans.purge` y, además, cada lectura.
  */
 export async function purgeRawResponses(db: TenantDb, now: Date): Promise<void> {
   const limit = new Date(now.getTime() - RAW_RESPONSE_DAYS * 86_400_000);

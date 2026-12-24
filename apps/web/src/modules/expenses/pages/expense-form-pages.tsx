@@ -14,7 +14,7 @@ import { SettlingNotice } from "../components/settling-notice";
  * `ARCHIVED` no se pinta el formulario: el servidor lo rechazaría al guardar y se perdería lo
  * tecleado. El aviso del estado lo dan `SettlingNotice` y la franja del hogar.
  */
-function NotWritable({ onDone }: { onDone(): void }) {
+export function NotWritable({ onDone }: { onDone(): void }) {
   const t = useTranslations();
   return (
     <Card>

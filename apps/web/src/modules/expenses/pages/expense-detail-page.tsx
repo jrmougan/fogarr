@@ -157,6 +157,16 @@ export function ExpenseDetailPage({ household, registry, expenseId, onRemoved }:
                     {t("expenses.detail.seeSeries")}
                   </Link>
                 ) : null}
+                {(data.recurrence.status === "ACTIVE" || data.recurrence.status === "PAUSED") && household.status === "ACTIVE" && can(household, "expenses.recurring.manage") ? (
+                  <Link
+                    to="/h/$householdId/expenses/recurring/$seriesId/edit"
+                    params={{ householdId: household.id, seriesId: data.recurrence.seriesId }}
+                    className="text-primary hover:underline"
+                    data-testid="expense-edit-series"
+                  >
+                    {t("expenses.detail.editSeries")}
+                  </Link>
+                ) : null}
                 {(data.recurrence.status === "ACTIVE" || data.recurrence.status === "PAUSED") &&
                 household.status === "ACTIVE" &&
                 can(household, "expenses.recurring.manage") &&

@@ -1,6 +1,6 @@
 # Gastos: comodidad
 
-- **Estado:** en curso
+- **Estado:** propuesto
 
 ## Por qué
 

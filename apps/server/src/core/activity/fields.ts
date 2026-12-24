@@ -52,7 +52,18 @@ export const ACTIVITY_FIELDS: Readonly<Record<string, Readonly<Record<string, Fi
   },
   "expenses.memberProfile": { guardians: "members" },
   "expenses.budget": { amountCents: "cents" },
-  "expenses.recurringSeries": { status: { labels: "expenses.recurring.status" }, every: "number", unit: { labels: "expenses.activity.unit" } },
+  "expenses.recurringSeries": {
+    status: { labels: "expenses.recurring.status" },
+    description: "text",
+    amountCents: "cents",
+    paidByMemberId: "member",
+    categoryId: "changed",
+    splitStrategy: { labels: "expenses.strategy" },
+    every: "number",
+    unit: { labels: "expenses.activity.unit" },
+    endDate: "date",
+    nextRunDate: "date",
+  },
 
   "lists.list": { name: "text", description: "changed", icon: "icon", color: "changed", visibility: { labels: "lists.activity.visibility" } },
 

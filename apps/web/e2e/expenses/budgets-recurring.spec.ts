@@ -164,6 +164,7 @@ test("RF-GAS-51 (web): un gasto se marca como recurrente al crearlo, su serie ap
   });
 
   await test.step("RF-GAS-51 CA8: terminar la serie, con confirmación; pasa a «Terminados» y el gasto se conserva", async () => {
+    await page.getByTestId("series-more").locator("summary").click();
     await page.getByRole("button", { name: "Terminar «Alquiler e2e»" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText("No se crearán más gastos de esta serie");
@@ -219,6 +220,7 @@ test("RF-GAS-51 CA12 (web): «Terminar y crear otra igual» abre el alta precarg
   });
 
   await test.step("desde la lista: se corrige el importe y se guarda; la antigua pasa a «Terminados» y la nueva queda activa con el importe nuevo", async () => {
+    await page.getByTestId("series-more").locator("summary").click();
     await page.getByRole("link", { name: `Terminar «${name}» y crear otra igual` }).click();
     const form = page.getByTestId("expense-form");
     await expect(form.getByLabel("Primera fecha")).toHaveValue(firstDate);
@@ -239,5 +241,149 @@ test("RF-GAS-51 CA12 (web): «Terminar y crear otra igual» abre el alta precarg
     await expect(page.getByTestId("expenses-list").locator(`[data-expense="${name}"]`)).toHaveCount(1);
   });
 
+  expect(problems).toEqual([]);
+});
+
+/** Crea por la API un gasto mensual de hoy y devuelve su serie. */
+async function monthlySeries(page: Page, home: string, description: string, amountCents: number): Promise<{ id: string; nextRunDate: string }> {
+  const api = `/api/v1/households/${home.slice("/h/".length)}/expenses`;
+  const created = await page.request.post(`${api}/expenses`, { headers: { origin: new URL(page.url()).origin }, data: { description, amountCents, recurrence: { unit: "MONTH" } } });
+  expect(created.status()).toBe(201);
+  const { items } = (await (await page.request.get(`${api}/recurring`)).json()) as { items: { id: string; description: string; nextRunDate: string }[] };
+  const series = items.find((item) => item.description === description);
+  if (!series) throw new Error(`No hay ninguna serie «${description}»`);
+  return series;
+}
+
+const liveSeries = (page: Page, name: string) => page.getByTestId("recurring-list").locator(`[data-series="${name}"]`);
+
+test("RF-GAS-52 CA1 (web): editar una serie, ponerle fecha de fin, pausarla y reanudarla; el gasto ya creado no cambia", async ({ page }, testInfo) => {
+  const problems: string[] = [];
+  watchCsp(page, problems);
+  const home = await createHome(page, `Gestionar serie ${testInfo.project.name} ${testInfo.retry}`);
+  const { nextRunDate } = await monthlySeries(page, home, "Gimnasio e2e", 3000);
+
+  await test.step("desde el detalle del gasto: el formulario trae la serie y dice la próxima fecha, que no se cambia ahí", async () => {
+    await page.goto(`${home}/expenses`);
+    await page.getByTestId("expenses-list").locator('[data-expense="Gimnasio e2e"]').getByRole("link").first().click();
+    await page.getByTestId("expense-edit-series").click();
+    await expect(page.getByTestId("recurring-edit-intro")).toContainText("Los gastos ya creados no cambian. El próximo se creará el");
+    const form = page.getByTestId("expense-form");
+    await expect(form.getByLabel("Descripción")).toHaveValue("Gimnasio e2e");
+    await expect(form.locator('input[type="date"]')).toHaveCount(1);
+    await expect(page.getByTestId("recurring-edit-recreate")).toBeVisible();
+  });
+
+  await test.step("se cambian el importe y cada cuánto, y se pone una fecha de fin", async () => {
+    const form = page.getByTestId("expense-form");
+    await form.getByLabel(/^Importe/).fill("35");
+    await form.getByLabel("Se repite cada").fill("2");
+    await expect(form.getByTestId("series-rule-summary")).toContainText("Cada 2 meses. La próxima fecha no se mueve");
+    // El día antes de la próxima fecha no vale.
+    const before = new Date(`${nextRunDate}T00:00:00Z`);
+    before.setUTCDate(before.getUTCDate() - 1);
+    await form.getByLabel("Fecha de fin").fill(before.toISOString().slice(0, 10));
+    await expect(form.getByText("No puede ser anterior a la próxima fecha")).toBeVisible();
+    await expect(form.getByRole("button", { name: "Guardar", exact: true })).toBeDisabled();
+    await form.getByLabel("Fecha de fin").fill(nextRunDate);
+    await form.getByRole("button", { name: "Guardar", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${home}/expenses/recurring$`));
+    const series = liveSeries(page, "Gimnasio e2e");
+    await expect(series).toContainText("Cada 2 meses");
+    await expect(series).toContainText("Próximo:");
+    await expect(series).toContainText("Hasta el");
+    await expect(series).toContainText(/35,00\s€/);
+  });
+
+  await test.step("pausar avisa de que lo de la pausa no se recupera y quita la próxima fecha; reanudar la devuelve", async () => {
+    const series = liveSeries(page, "Gimnasio e2e");
+    await series.getByRole("button", { name: "Pausar «Gimnasio e2e»" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("tampoco se crearán después");
+    await dialog.getByRole("button", { name: "Pausar" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(series).toHaveAttribute("data-status", "PAUSED");
+    await expect(series).not.toContainText("Próximo");
+    await expect(series.getByTestId("series-status")).toContainText("no se crea ningún gasto hasta que la reanudes");
+    await series.getByRole("button", { name: "Reanudar «Gimnasio e2e»" }).click();
+    await expect(series).toHaveAttribute("data-status", "ACTIVE");
+    await expect(series).toContainText("Próximo:");
+  });
+
+  await test.step("se quita la fecha de fin y el gasto de hoy sigue con su importe", async () => {
+    await liveSeries(page, "Gimnasio e2e").getByRole("link", { name: "Editar «Gimnasio e2e»" }).click();
+    const form = page.getByTestId("expense-form");
+    await expect(form.getByLabel("Fecha de fin")).toHaveValue(nextRunDate);
+    await form.getByRole("button", { name: "Quitar la fecha de fin" }).click();
+    await form.getByRole("button", { name: "Guardar", exact: true }).click();
+    await expect(liveSeries(page, "Gimnasio e2e")).toBeVisible();
+    await expect(liveSeries(page, "Gimnasio e2e")).not.toContainText("Hasta el");
+    await tab(page, "Gastos").click();
+    const expense = page.getByTestId("expenses-list").locator('[data-expense="Gimnasio e2e"]');
+    await expect(expense).toHaveCount(1);
+    await expect(expense).toContainText(/30,00\s€/);
+  });
+
+  expect(problems).toEqual([]);
+});
+
+test("RF-GAS-52 (web): dos pestañas editan la misma serie; la segunda no pisa a la primera, conserva lo tecleado y puede volver a cargar", async ({ page, context }, testInfo) => {
+  const home = await createHome(page, `Serie en conflicto ${testInfo.project.name} ${testInfo.retry}`);
+  const { id } = await monthlySeries(page, home, "Internet e2e", 4000);
+  const url = `${home}/expenses/recurring/${id}/edit`;
+  const other = await context.newPage();
+  await page.goto(url);
+  await other.goto(url);
+  await expect(page.getByTestId("expense-form").getByLabel("Descripción")).toHaveValue("Internet e2e");
+  await expect(other.getByTestId("expense-form").getByLabel("Descripción")).toHaveValue("Internet e2e");
+
+  const theirs = other.getByTestId("expense-form");
+  await theirs.getByLabel("Descripción").fill("Internet y móvil");
+  await theirs.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(liveSeries(other, "Internet y móvil")).toBeVisible();
+
+  await page.bringToFront();
+  const form = page.getByTestId("expense-form");
+  await form.getByLabel(/^Importe/).fill("45");
+  await form.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(page.getByTestId("expense-form-error")).toContainText("La serie ha cambiado");
+  await expect(form.getByLabel(/^Importe/)).toHaveValue("45");
+  await expect(form.getByLabel("Descripción")).toHaveValue("Internet e2e");
+
+  await page.getByTestId("expense-reload").click();
+  await expect(form.getByLabel("Descripción")).toHaveValue("Internet y móvil");
+  await expect(page.getByTestId("expense-form-error")).toHaveCount(0);
+  await form.getByLabel(/^Importe/).fill("45");
+  await form.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(liveSeries(page, "Internet y móvil")).toContainText(/45,00\s€/);
+  await other.close();
+});
+
+test("RF-GAS-50 CA1 (web): un presupuesto despliega quién ha gastado, con la parte y el importe de cada uno", async ({ page }, testInfo) => {
+  const problems: string[] = [];
+  watchCsp(page, problems);
+  const home = await createHome(page, `Quién gasta ${testInfo.project.name} ${testInfo.retry}`);
+  const household = `/api/v1/households/${home.slice("/h/".length)}`;
+  const headers = { origin: new URL(page.url()).origin };
+  const { items: categories } = (await (await page.request.get(`${household}/expenses/categories`)).json()) as { items: { id: string; name: string }[] };
+  const categoryId = categories.find((category) => category.name === CATEGORY)?.id;
+  const { items: members } = (await (await page.request.get(`${household}/members`)).json()) as { items: { id: string; isSelf: boolean; displayName: string }[] };
+  const self = members.find((member) => member.isSelf);
+  const added = await page.request.post(`${household}/members`, { headers, data: { displayName: "Bruno" } });
+  expect(added.ok()).toBe(true);
+  const { id: brunoId } = (await added.json()) as { id: string };
+  expect((await page.request.put(`${household}/expenses/budgets/${categoryId}`, { headers, data: { amountCents: 20000 } })).status()).toBe(200);
+  const spent = await page.request.post(`${household}/expenses/expenses`, {
+    headers,
+    data: { description: "Compra", amountCents: 10000, categoryId, split: { strategy: "PERCENT", participants: [{ memberId: self?.id, value: 7500 }, { memberId: brunoId, value: 2500 }] } },
+  });
+  expect(spent.status()).toBe(201);
+
+  await page.goto(`${home}/expenses/budgets`);
+  const details = budget(page).getByTestId("budget-members");
+  await expect(details.locator('[data-member="Bruno"]')).toBeHidden();
+  await details.locator("summary").click();
+  await expect(details.locator(`[data-member="${self?.displayName}"]`)).toContainText(/75\s%\s*75,00\s€/);
+  await expect(details.locator('[data-member="Bruno"]')).toContainText(/25\s%\s*25,00\s€/);
   expect(problems).toEqual([]);
 });

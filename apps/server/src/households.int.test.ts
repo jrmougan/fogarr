@@ -653,6 +653,9 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       "expenses.budgets.remove": {},
       "expenses.recurring.end": {},
       "expenses.recurring.recreate": { description: "Intrusa", amountCents: 100, unit: "MONTH" },
+      "expenses.recurring.update": { description: "Intrusa", amountCents: 100, unit: "MONTH", expectedUpdatedAt: "2026-01-01T00:00:00.000Z" },
+      "expenses.recurring.pause": {},
+      "expenses.recurring.resume": {},
       // Importación: un lote que un miembro de Casa A vería aceptado.
       "expenses.imports.create": { rows: [{ date: "2024-01-05", amountCents: 999, description: "Intruso" }] },
       "expenses.imports.preview": { rows: [{ date: "2024-01-05", amountCents: 999, description: "Intruso" }] },

@@ -7,7 +7,7 @@ import { createId } from "@fogarr/core/lib/ids";
 import { useCategories } from "@fogarr/module-expenses/client/use-categories";
 import { useExpenseDraft } from "@fogarr/module-expenses/client/use-expense-draft";
 import { useCreateExpense, useUpdateExpense } from "@fogarr/module-expenses/client/use-expenses";
-import { useRecreateRecurringSeries } from "@fogarr/module-expenses/client/use-recurring";
+import { useRecreateRecurringSeries, useUpdateRecurringSeries } from "@fogarr/module-expenses/client/use-recurring";
 import { useDismissReceiptReview, useOcrStatus, useReceiptReview, useReceiptScan } from "@fogarr/module-expenses/client/use-receipt";
 import { useExpensesSettings, useMemberProfiles } from "@fogarr/module-expenses/client/use-settings";
 import { useSplitEditor } from "@fogarr/module-expenses/client/use-split-editor";
@@ -20,8 +20,8 @@ import { followsLinesAtStart, itemizesAfterAssigning, receiptSubmission } from "
 import { defaultDraft, draftFromSplits, formatAmountInput, type SplitDraft } from "@fogarr/module-expenses/domain/split-draft";
 import { recalculateExpenseSplit } from "@fogarr/module-expenses/domain/receipt";
 import { SplitError, type SplitPart } from "@fogarr/module-expenses/domain/splits";
-import { EXPENSE_RECURRING_UNITS, type ExpenseRecurringUnit } from "@fogarr/module-expenses/domain/recurring";
-import { recreateDraft, recurringRecreateInput } from "@fogarr/module-expenses/domain/recurring-draft";
+import { EXPENSE_RECURRING_UNITS, MAX_RECURRENCE_EVERY, type ExpenseRecurringUnit } from "@fogarr/module-expenses/domain/recurring";
+import { checkRecurrenceDraft, recreateDraft, recurringRecreateInput, recurringUpdateInput } from "@fogarr/module-expenses/domain/recurring-draft";
 import { SUPPORTED_SPLIT_STRATEGIES, type Category, type Expense, type InputSplitStrategy, type MemberProfile, type ReceiptScan, type RecurringSeries, type Tag } from "@fogarr/module-expenses/domain/types";
 import { errorCode, failureText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
@@ -53,9 +53,14 @@ interface ExpenseFormProps {
    * precarga con ella y, al guardar, la termina y crea la nueva (sin gasto inicial).
    */
   replaces?: RecurringSeries;
+  /**
+   * Edición de una serie (RF-GAS-52): su contenido, su regla y su fecha de fin, para lo que aún no
+   * ha creado. La próxima fecha no se cambia. Tras un 409 `SERIES_CONFLICT`, `onReload`.
+   */
+  edits?: RecurringSeries;
   onSaved(expense: Expense): void;
-  /** Con `replaces`, en lugar de `onSaved`: la serie nueva ya existe y la antigua está terminada. */
-  onReplaced?(): void;
+  /** Con `replaces` o `edits`, en lugar de `onSaved`: la serie ya está sustituida o cambiada. */
+  onSeriesSaved?(): void;
   onCancel(): void;
   /**
    * Edición rechazada porque otra persona cambió el gasto (409 `EXPENSE_CONFLICT`, RF-GAS-04
@@ -127,15 +132,16 @@ export function ExpenseForm(props: ExpenseFormProps) {
   );
 }
 
-function LoadedForm({ household, expense: openedExpense, replaces, onSaved, onReplaced, onCancel, onReload, data, storedScan = null }: ExpenseFormProps & { data: FormData }) {
+function LoadedForm({ household, expense: openedExpense, replaces, edits: openedSeries, onSaved, onSeriesSaved, onCancel, onReload, data, storedScan = null }: ExpenseFormProps & { data: FormData }) {
   const t = useTranslations();
-  const { decimal } = useMoney();
+  const { decimal, date: formatDate } = useMoney();
   const ruleLabel = useRecurrenceLabel();
   const create = useCreateExpense();
   const update = useUpdateExpense();
   const recreateSeries = useRecreateRecurringSeries();
+  const updateSeries = useUpdateRecurringSeries();
   const createTag = useCreateTag();
-  const mutation = openedExpense ? update : replaces ? recreateSeries : create;
+  const mutation = openedExpense ? update : openedSeries ? updateSeries : replaces ? recreateSeries : create;
 
   // Identificador de cliente del alta: un reenvío (doble pulsación, reintento tras un corte)
   // devuelve el mismo gasto en vez de duplicarlo (RF-GAS-01 CA6).
@@ -146,10 +152,13 @@ function LoadedForm({ household, expense: openedExpense, replaces, onSaved, onRe
   const [expense] = useState(openedExpense);
   // «Hoy» en la zona del hogar, fijado al abrir el formulario.
   const [today] = useState(() => todayIn(data.timezone, new Date()));
-  // La serie nueva, precargada con la que se termina (RF-GAS-51 CA12), fijada al abrir.
-  const [recreate] = useState(() =>
-    replaces && !openedExpense
-      ? recreateDraft(replaces, {
+  // La serie que se edita (RF-GAS-52), con la versión con la que se abrió el formulario.
+  const [editedSeries] = useState(openedSeries);
+  // Una serie que se sustituye (RF-GAS-51 CA12) o se edita: su contenido, fijado al abrir.
+  const [recreate] = useState(() => {
+    const source = openedSeries ?? replaces;
+    return source && !openedExpense
+      ? recreateDraft(source, {
           today,
           activeMemberIds: data.members.filter((member) => member.status === "ACTIVE").map((member) => member.id),
           selfMemberId: household.member.id,
@@ -158,8 +167,11 @@ function LoadedForm({ household, expense: openedExpense, replaces, onSaved, onRe
           tagIds: data.tags.map((tag) => tag.id),
           decimalSeparator: decimal,
         })
-      : null,
-  );
+      : null;
+  });
+  // La regla de la serie que se edita, tal como se teclea.
+  const [rule, setRule] = useState(() => ({ everyText: String(editedSeries?.every ?? 1), endDate: editedSeries?.endDate ?? "" }));
+  const ruleCheck = editedSeries ? checkRecurrenceDraft(rule, editedSeries.nextRunDate) : null;
   const [newTag, setNewTag] = useState("");
   // En una edición, el reparto solo se envía si se ha tocado: si no, al cambiar el importe
   // el servidor reaplica la estrategia guardada (RF-GAS-17).
@@ -297,9 +309,9 @@ function LoadedForm({ household, expense: openedExpense, replaces, onSaved, onRe
   if (!sendsSplit && !(expense && !splitTouched)) splitError = null;
   // Lo que el dominio no admite del reparto (sin importe, el problema es el importe).
   if (splitError === null && check.problems.split) splitError = check.problems.split;
-  const canSubmit = check.valid && splitError === null && linesValid && !scanner.busy && !mutation.isPending;
+  const canSubmit = check.valid && (ruleCheck?.valid ?? true) && splitError === null && linesValid && !scanner.busy && !mutation.isPending;
   const noCategories = data.categories.length === 0;
-  const conflict = mutation.isError && errorCode(mutation.error) === "EXPENSE_CONFLICT";
+  const conflict = mutation.isError && ["EXPENSE_CONFLICT", "SERIES_CONFLICT"].includes(errorCode(mutation.error) ?? "");
 
   /** «Usar estos datos» (RF-GAS-24 CA2): importe propuesto (RF-GAS-25 CA2), líneas, categoría sugerida, fecha y, si estaba vacía, la descripción. */
   function applyScan(scan: ReceiptScan): void {
@@ -327,25 +339,37 @@ function LoadedForm({ household, expense: openedExpense, replaces, onSaved, onRe
       lines: review.summary.inputs,
       dirty: review.dirty,
     });
-    if (replaces && recreate) {
-      const unit = recurrence === "none" || recurrence === "keep" ? recreate.unit : recurrence;
+    const unit = recurrence === "none" || recurrence === "keep" ? recreate?.unit : recurrence;
+    if (editedSeries && unit) {
+      if (!ruleCheck?.every) return;
+      updateSeries.mutate(
+        {
+          householdId: household.id,
+          seriesId: editedSeries.id,
+          ...recurringUpdateInput(fields, { amountCents, split, unit, every: ruleCheck.every, endDate: rule.endDate, expectedUpdatedAt: editedSeries.updatedAt }),
+        },
+        { onSuccess: () => onSeriesSaved?.() },
+      );
+      return;
+    }
+    if (replaces && recreate && unit) {
       recreateSeries.mutate(
         { householdId: household.id, seriesId: replaces.id, ...recurringRecreateInput(fields, { amountCents, split, unit, every: recreate.every }) },
-        { onSuccess: () => onReplaced?.() },
+        { onSuccess: () => onSeriesSaved?.() },
       );
       return;
     }
     const extra = receipt ? { receipt } : {};
-    const rule = recurrence !== "none" && recurrence !== "keep" ? { recurrence: { unit: recurrence } } : {};
+    const newSeries = recurrence !== "none" && recurrence !== "keep" ? { recurrence: { unit: recurrence } } : {};
     if (expense) {
       // Solo se envía la recurrencia si cambia: `null` termina la serie viva.
-      const change = liveSeries ? (recurrence === "none" ? { recurrence: null } : {}) : rule;
+      const change = liveSeries ? (recurrence === "none" ? { recurrence: null } : {}) : newSeries;
       update.mutate(
         { householdId: household.id, expenseId: expense.id, ...expenseUpdateInput(fields, { amountCents, split, expectedUpdatedAt: expense.updatedAt }), ...extra, ...change },
         { onSuccess: onSaved },
       );
     } else {
-      create.mutate({ householdId: household.id, ...expenseCreateInput(fields, { id: clientId, amountCents, split }), ...extra, ...rule }, { onSuccess: onSaved });
+      create.mutate({ householdId: household.id, ...expenseCreateInput(fields, { id: clientId, amountCents, split }), ...extra, ...newSeries }, { onSuccess: onSaved });
     }
   }
 
@@ -393,24 +417,33 @@ function LoadedForm({ household, expense: openedExpense, replaces, onSaved, onRe
         />
         {/* Una fecha a más de un día en el futuro no se puede guardar (RF-GAS-01 CA3): el campo lo dice. */}
         {/* Al sustituir una serie, la fecha es la primera de la nueva: desde la próxima pendiente de la antigua (RF-GAS-51 CA12). */}
+        {/* Al editar una serie no hay fecha que poner: su próxima fecha no se mueve (RF-GAS-52). */}
+        {editedSeries ? null : (
         <TextField
           label={recreate ? t("expenses.form.recreateStart") : t("expenses.form.date")}
           type="date"
           value={fields.date}
           {...(recreate ? { min: recreate.bounds.min, max: recreate.bounds.max } : { max: latestExpenseDate(today) })}
-          onChange={(event) => set("date", event.target.value || (recreate ? recreate.bounds.min : today))}
+          onChange={(event) => set("date", event.target.value || (recreate ? recreate.fields.date : today))}
           required
-          {...(check.problems.date ? { hint: t(`expenses.errors.${check.problems.date}`), "aria-invalid": true } : recreate ? { hint: t("expenses.form.recreateStartHint") } : {})}
+          {...(check.problems.date ? { hint: t(`expenses.errors.${check.problems.date}`), "aria-invalid": true } : recreate ? { hint: t(replaces?.status === "PAUSED" ? "expenses.form.recreateStartPausedHint" : "expenses.form.recreateStartHint") } : {})}
         />
+        )}
+        {/* La nueva hereda la fecha de fin si aún cabe alguna fecha: depende de la primera que se elija. */}
+        {recreate && !editedSeries && replaces?.endDate ? (
+          <p className="text-sm text-muted" aria-live="polite" data-testid="recreate-end-date">
+            {t(replaces.endDate >= fields.date ? "expenses.form.recreateEndKept" : "expenses.form.recreateEndDropped", { date: formatDate(replaces.endDate) })}
+          </p>
+        ) : null}
         <SelectField
-          label={t("expenses.form.paidBy")}
+          label={t(editedSeries ? "expenses.form.seriesPaidBy" : "expenses.form.paidBy")}
           value={fields.paidByMemberId}
           onChange={(event) => set("paidByMemberId", event.target.value)}
           options={payers.map((member) => ({ value: member.id, label: member.isSelf ? `${member.displayName} (${t("core.member.you")})` : member.displayName }))}
         />
       </Card>
 
-      {/* Una serie no copia el ticket (RF-GAS-51 CA5): al sustituirla no hay ticket que poner. */}
+      {/* Una serie no copia el ticket (RF-GAS-51 CA5): al sustituirla o editarla no hay ticket que poner. */}
       {recreate ? null : (
       <ReceiptSection
         householdId={household.id}
@@ -488,8 +521,56 @@ function LoadedForm({ household, expense: openedExpense, replaces, onSaved, onRe
       </Card>
       ) : null}
 
+      {editedSeries ? (
+        <Card title={t("expenses.form.recurrence")}>
+          <div className="flex flex-col gap-3" data-testid="series-rule">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <TextField
+                label={t("expenses.form.every")}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={MAX_RECURRENCE_EVERY}
+                step={1}
+                required
+                value={rule.everyText}
+                onChange={(event) => setRule((current) => ({ ...current, everyText: event.target.value }))}
+                error={ruleCheck?.problems.every ? t("expenses.form.everyInvalid") : undefined}
+              />
+              <SelectField
+                label={t("expenses.form.unit")}
+                value={recurrence}
+                onChange={(event) => setRecurrence(event.target.value as ExpenseRecurringUnit)}
+                options={EXPENSE_RECURRING_UNITS.map((unit) => ({ value: unit, label: t(`expenses.form.units.${unit}`) }))}
+              />
+            </div>
+            <p className="text-sm text-muted" aria-live="polite" data-testid="series-rule-summary">
+              {ruleCheck?.every
+                ? recurrence === editedSeries.unit && ruleCheck.every === editedSeries.every
+                  ? t("expenses.form.ruleKept", { rule: ruleLabel(recurrence, ruleCheck.every) })
+                  : t("expenses.form.ruleChanged", { rule: ruleLabel(recurrence, ruleCheck.every), date: formatDate(editedSeries.nextRunDate) })
+                : null}
+            </p>
+            <TextField
+              label={t("expenses.form.endDate")}
+              type="date"
+              min={editedSeries.nextRunDate}
+              value={rule.endDate}
+              hint={t("expenses.form.endDateHint")}
+              onChange={(event) => setRule((current) => ({ ...current, endDate: event.target.value }))}
+              error={ruleCheck?.problems.endDate ? t("expenses.form.endDateInvalid", { date: formatDate(editedSeries.nextRunDate) }) : undefined}
+            />
+            {rule.endDate ? (
+              <Button variant="secondary" className="self-start" onClick={() => setRule((current) => ({ ...current, endDate: "" }))}>
+                {t("expenses.form.endDateClear")}
+              </Button>
+            ) : null}
+          </div>
+        </Card>
+      ) : null}
+
       <Card title={t("expenses.form.more")}>
-        {canRecur ? (
+        {canRecur && !editedSeries ? (
           <div data-testid="expense-recurrence">
             <SelectField
               label={t("expenses.form.recurrence")}
@@ -577,7 +658,8 @@ function LoadedForm({ household, expense: openedExpense, replaces, onSaved, onRe
           <p role="alert" className="text-sm text-danger" data-testid="expense-form-error">
             {failureText(mutation.error, t)}
           </p>
-          {/* Otra persona cambió el gasto: reintentar repetiría el 409; hay que volver a cargarlo (RF-GAS-04 CA5). */}
+          {/* Otra persona cambió el gasto o la serie: reintentar repetiría el 409; hay que volver a cargar (RF-GAS-04 CA5). */}
+          {conflict && editedSeries ? <p className="text-sm text-muted">{t("expenses.recurring.conflictNote")}</p> : null}
           {conflict && onReload ? (
             <Button variant="secondary" onClick={onReload} data-testid="expense-reload">
               {t("expenses.form.reload")}
@@ -590,7 +672,7 @@ function LoadedForm({ household, expense: openedExpense, replaces, onSaved, onRe
           {t("common.cancel")}
         </Button>
         <Button type="submit" disabled={!canSubmit}>
-          {expense ? t("common.save") : recreate ? t("expenses.form.recreateSubmit") : t("expenses.form.create")}
+          {expense || editedSeries ? t("common.save") : recreate ? t("expenses.form.recreateSubmit") : t("expenses.form.create")}
         </Button>
       </div>
     </form>

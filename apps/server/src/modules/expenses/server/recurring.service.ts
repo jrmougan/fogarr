@@ -7,6 +7,7 @@ import {
   anchorDayOf,
   dueOccurrences,
   EXPENSE_RECURRING_FAILURES,
+  MAX_OCCURRENCES_PER_RUN,
   nextOccurrenceAfter,
   normalizeRecurrence,
   type ExpenseRecurringFailure,
@@ -65,10 +66,21 @@ function findSeriesRows(db: TenantDb, ids?: readonly string[]) {
   return query.execute();
 }
 
-type SeriesRow = Awaited<ReturnType<typeof findSeriesRows>>[number];
+export type SeriesRow = Awaited<ReturnType<typeof findSeriesRows>>[number];
+
+/** Bloquea una serie y la lee ya bloqueada: lo que se decida con ella vale hasta el final de la transacción. */
+export async function lockSeriesRow(tx: TenantDb, seriesId: string): Promise<SeriesRow | undefined> {
+  return tx.selectFrom("expenses_recurring_series").select(SERIES_COLUMNS).where("id", "=", seriesId).forUpdate().executeTakeFirst();
+}
+
+/**
+ * `updatedAt` que deja un cambio de la serie. Es la versión con la que se detectan las ediciones
+ * cruzadas (RF-GAS-52): siempre posterior a la anterior, aunque caigan en el mismo milisegundo.
+ */
+export const nextVersion = (previous: Date, now: Date): Date => (now.getTime() > previous.getTime() ? now : new Date(previous.getTime() + 1));
 type StoredPart = { seriesId: string; memberId: string; amountCents: number | null; inputValue: number | null };
 
-async function findSeriesParts(db: TenantDb, seriesIds: readonly string[]): Promise<StoredPart[]> {
+export async function findSeriesParts(db: TenantDb, seriesIds: readonly string[]): Promise<StoredPart[]> {
   if (seriesIds.length === 0) return [];
   return db.selectFrom("expenses_recurring_split").select(["seriesId", "memberId", "amountCents", "inputValue"]).where("seriesId", "in", [...seriesIds]).execute();
 }
@@ -165,6 +177,13 @@ export interface SeriesSource extends SeriesContent {
   date: PlainDate;
 }
 
+export async function insertSeriesParts(tx: TenantDb, seriesId: string, parts: readonly SplitPart[], now: Date): Promise<void> {
+  await tx
+    .insertInto("expenses_recurring_split")
+    .values(parts.map((part) => ({ id: createId(), seriesId, memberId: part.memberId, amountCents: part.amountCents, inputValue: part.inputValue, createdAt: now })))
+    .execute();
+}
+
 /**
  * Escribe una serie nueva con su reparto y emite `expenses.recurringSeries.created`, DENTRO de
  * la transacción de quien llama. `startDate` es el ancla (de ella se calculan todas las fechas)
@@ -176,11 +195,11 @@ export async function insertSeries(
   tx: TenantDb,
   content: SeriesContent,
   rule: { unit: ExpenseRecurringUnit; every: number },
-  dates: { startDate: PlainDate; nextRunDate: PlainDate; anchorDay: number | null },
+  dates: { startDate: PlainDate; nextRunDate: PlainDate; anchorDay: number | null; endDate?: PlainDate | null },
 ): Promise<string> {
   const id = createId();
   const itemized = content.splitStrategy === "ITEMIZED";
-  const splitStrategy = (itemized ? "CUSTOM" : content.splitStrategy) as "EQUAL" | "CUSTOM" | "EXCLUSIVE" | "PERCENT" | "SHARES";
+  const splitStrategy = (itemized ? "CUSTOM" : content.splitStrategy) as SeriesRow["splitStrategy"];
   const allParticipants = content.allParticipants && (splitStrategy === "EQUAL" || splitStrategy === "SHARES");
   await tx
     .insertInto("expenses_recurring_series")
@@ -198,6 +217,7 @@ export async function insertSeries(
       every: rule.every,
       anchorDay: dates.anchorDay,
       startDate: dates.startDate,
+      endDate: dates.endDate ?? null,
       nextRunDate: dates.nextRunDate,
       status: "ACTIVE",
       createdByMemberId: ctx.member.id,
@@ -206,10 +226,7 @@ export async function insertSeries(
     })
     .execute();
   if (!allParticipants) {
-    await tx
-      .insertInto("expenses_recurring_split")
-      .values(content.parts.map((part) => ({ id: createId(), seriesId: id, memberId: part.memberId, amountCents: part.amountCents, inputValue: itemized ? null : part.inputValue, createdAt: ctx.now })))
-      .execute();
+    await insertSeriesParts(tx, id, itemized ? content.parts.map((part) => ({ ...part, inputValue: null })) : content.parts, ctx.now);
   }
   await emit(ctx, "expenses.recurringSeries.created", { seriesId: id }, { tx, ref: seriesRef(id), summaryParams: { description: content.description }, changes: { unit: { from: null, to: rule.unit }, every: { from: null, to: rule.every } } });
   return id;
@@ -240,28 +257,27 @@ export async function createReplacementSeries(
   tx: TenantDb,
   content: SeriesContent,
   rule: { unit: ExpenseRecurringUnit; every: number },
-  dates: { startDate: PlainDate; anchorDay: number | null },
+  dates: { startDate: PlainDate; anchorDay: number | null; endDate: PlainDate | null },
 ): Promise<string> {
   requirePermission(ctx, "expenses.recurring.manage");
-  return insertSeries(ctx, tx, content, rule, { startDate: dates.startDate, nextRunDate: dates.startDate, anchorDay: dates.anchorDay });
+  return insertSeries(ctx, tx, content, rule, { ...dates, nextRunDate: dates.startDate });
 }
 
 /**
  * Termina una serie dentro de una transacción (CA8): queda `ENDED`, nunca se borra, y las
- * ocurrencias creadas se conservan. La transición es condicional: terminar una serie ya
- * terminada no hace nada ni deja rastro. Devuelve si la terminó.
+ * ocurrencias creadas se conservan. Terminar una serie ya terminada no hace nada ni deja
+ * rastro. Devuelve si la terminó.
  */
 export async function endSeriesIn(ctx: HouseholdContext, tx: TenantDb, seriesId: string): Promise<boolean> {
   requirePermission(ctx, "expenses.recurring.manage");
-  const ended = await tx
+  const series = await lockSeriesRow(tx, seriesId);
+  if (!series || series.status === "ENDED") return false;
+  await tx
     .updateTable("expenses_recurring_series")
-    .set({ status: "ENDED", failureCode: null, failedAt: null, updatedAt: ctx.now })
+    .set({ status: "ENDED", failureCode: null, failedAt: null, updatedAt: nextVersion(series.updatedAt, ctx.now) })
     .where("id", "=", seriesId)
-    .where("status", "<>", "ENDED")
-    .returning(["id", "description"])
-    .executeTakeFirst();
-  if (!ended) return false;
-  await emit(ctx, "expenses.recurringSeries.ended", { seriesId }, { tx, ref: seriesRef(seriesId), summaryParams: { description: ended.description }, changes: { status: { from: "ACTIVE", to: "ENDED" } } });
+    .execute();
+  await emit(ctx, "expenses.recurringSeries.ended", { seriesId }, { tx, ref: seriesRef(seriesId), summaryParams: { description: series.description }, changes: { status: { from: series.status, to: "ENDED" } } });
   return true;
 }
 
@@ -270,6 +286,8 @@ export async function endSeries(ctx: HouseholdContext, input: { seriesId: string
   requirePermission(ctx, "expenses.recurring.manage");
   requireActiveHousehold(ctx);
   return ctx.db.transaction(async (tx) => {
+    // El hogar y los miembros antes que la serie, como todo lo que la bloquea.
+    await lockActiveMembers(tx);
     const exists = await tx.selectFrom("expenses_recurring_series").select("id").where("id", "=", input.seriesId).executeTakeFirst();
     if (!exists) throw new NotFoundError("Serie no encontrada");
     await endSeriesIn(ctx, tx, input.seriesId);
@@ -332,30 +350,56 @@ async function occurrenceParts(tx: TenantDb, series: SeriesRow, members: readonl
 
 /**
  * Reparto de una ocurrencia, con los tutores de HOY (RF-GAS-19): la serie guarda partes, no a quién se
- * cargan. La pertenencia y los tutores quedan congelados hasta confirmar, como en un alta a mano.
+ * cargan. Quien llama ya ha bloqueado a los miembros (`lockActiveMembers`).
  */
 async function occurrenceShares(tx: TenantDb, series: SeriesRow): Promise<ExpenseShares> {
-  await lockActiveMembers(tx);
   const members = await loadMembers(tx);
   return sharesOf(await occurrenceParts(tx, series, members), await loadGuardians(tx, members));
 }
 
 /**
+ * Reclama la ocurrencia `due` (CA3): bloquea la serie y avanza `nextRunDate` solo si sigue activa
+ * y esperando esa fecha. La siguiente se calcula con la regla que se lee YA bloqueada: si alguien la
+ * editó desde que empezó la pasada, vale la nueva (RF-GAS-52). Nulo si no hay nada que reclamar.
+ */
+async function claimOccurrence(tx: TenantDb, seriesId: string, due: PlainDate, today: PlainDate, now: Date): Promise<{ series: SeriesRow; following: PlainDate | null } | null> {
+  const series = await lockSeriesRow(tx, seriesId);
+  if (!series || series.nextRunDate !== due) return null;
+  const plan = dueOccurrences(series, today, 1);
+  if (plan.dates.length === 0) return null;
+  const following = plan.following[0] ?? null;
+  await tx
+    .updateTable("expenses_recurring_series")
+    .set({ nextRunDate: following ?? due, status: following === null ? "ENDED" : "ACTIVE", failureCode: null, failedAt: null, updatedAt: nextVersion(series.updatedAt, now) })
+    .where("id", "=", seriesId)
+    .execute();
+  return { series, following };
+}
+
+type OccurrenceOutcome =
+  | { status: "created"; following: PlainDate | null }
+  | { status: "skipped" }
+  /** `version`: el `updatedAt` de la serie con la que falló. */
+  | { status: "failed"; code: ExpenseRecurringFailure; version: Date };
+
+/**
  * Crea UNA ocurrencia, en una transacción: reclama la fecha, escribe el gasto con sus partes,
  * sus etiquetas y su asiento, y emite el evento.
  *
- * La reclamación es una actualización condicional (CA3): `nextRunDate` solo avanza si sigue
- * valiendo la fecha que se va a crear. Dos ejecuciones simultáneas compiten por esa fila: la
- * segunda espera a la primera, ve que la fecha ya avanzó y no hace nada. Además, el índice
- * único `(seriesId, occurrenceDate)` impide dos gastos para la misma fecha programada.
+ * Dos ejecuciones simultáneas compiten por la fila de la serie: la segunda espera a la primera,
+ * ve que la fecha ya avanzó y no hace nada. Además, el índice único `(seriesId, occurrenceDate)`
+ * impide dos gastos para la misma fecha programada.
  */
-async function materializeOccurrence(scope: HouseholdJobScope, seriesId: string, due: PlainDate, following: PlainDate | null): Promise<"created" | "skipped"> {
-  const advance = { nextRunDate: following ?? due, status: following === null ? ("ENDED" as const) : ("ACTIVE" as const), failureCode: null, failedAt: null, updatedAt: scope.now };
-  const claim = (db: TenantDb) => db.updateTable("expenses_recurring_series").set(advance).where("id", "=", seriesId).where("status", "=", "ACTIVE").where("nextRunDate", "=", due);
+async function materializeOccurrence(scope: HouseholdJobScope, seriesId: string, due: PlainDate, today: PlainDate): Promise<OccurrenceOutcome> {
+  let version = scope.now;
   try {
     return await scope.db.transaction(async (tx) => {
-      const series = await claim(tx).returning(SERIES_COLUMNS).executeTakeFirst();
-      if (!series) return "skipped";
+      // La pertenencia y los tutores, congelados hasta confirmar; y antes que la serie, como al editarla.
+      await lockActiveMembers(tx);
+      const claimed = await claimOccurrence(tx, seriesId, due, today, scope.now);
+      if (!claimed) return { status: "skipped" };
+      const { series, following } = claimed;
+      version = series.updatedAt;
 
       const shares = await occurrenceShares(tx, series);
       const tagIds = series.tagIds.length === 0 ? [] : (await tx.selectFrom("expenses_tag").select("id").where("id", "in", series.tagIds).execute()).map((tag) => tag.id);
@@ -396,14 +440,15 @@ async function materializeOccurrence(scope: HouseholdJobScope, seriesId: string,
       if (following === null) {
         await emitFrom(source, "expenses.recurringSeries.ended", { seriesId: series.id }, { ref: seriesRef(series.id), summaryParams: { description: series.description }, changes: { status: { from: "ACTIVE", to: "ENDED" } } });
       }
-      return "created";
+      return { status: "created", following };
     });
   } catch (error) {
+    if (error instanceof SeriesFailure) return { status: "failed", code: error.code, version };
     // Ya existe un gasto de esta serie para esa fecha programada: la ocurrencia está hecha.
     // Solo queda avanzar la serie (si otro proceso no lo ha hecho ya).
     if (!isUniqueViolation(error, OCCURRENCE_UNIQUE)) throw error;
-    await claim(scope.db).execute();
-    return "skipped";
+    await scope.db.transaction((tx) => claimOccurrence(tx, seriesId, due, today, scope.now));
+    return { status: "skipped" };
   }
 }
 
@@ -421,12 +466,13 @@ const noticeDescription = (description: string) => (description.length <= 200 ? 
  *
  * Solo avisa quien marca de verdad. La condición mira el motivo GUARDADO, no el que se leyó al
  * empezar la pasada: los reintentos y las ejecuciones simultáneas no repiten el aviso, y sí hay
- * otro si la ocurrencia anterior se creó (y limpió la marca) en esta misma pasada.
+ * otro si la ocurrencia anterior se creó (y limpió la marca) en esta misma pasada. Y solo marca
+ * la versión que falló: si alguien la editó entretanto, el fallo ya no es suyo.
  *
  * Una serie marcada sin `failureNotifiedAt` viene de antes de que existiera el aviso: avisa una
  * vez, sin cambiar desde cuándo falla. Lo recuerda la serie y no el aviso, que se borra a los 90 días.
  */
-async function markFailure(scope: HouseholdJobScope, seriesId: string, due: PlainDate, code: ExpenseRecurringFailure): Promise<void> {
+async function markFailure(scope: HouseholdJobScope, seriesId: string, { code, version }: { code: ExpenseRecurringFailure; version: Date }): Promise<void> {
   await scope.db.transaction(async (tx) => {
     const marked = await tx
       .updateTable("expenses_recurring_series")
@@ -434,11 +480,11 @@ async function markFailure(scope: HouseholdJobScope, seriesId: string, due: Plai
         failureCode: code,
         failedAt: eb.case().when("failureCode", "=", code).then(eb.ref("failedAt")).else(scope.now).end(),
         failureNotifiedAt: scope.now,
-        updatedAt: scope.now,
+        updatedAt: nextVersion(version, scope.now),
       }))
       .where("id", "=", seriesId)
       .where("status", "=", "ACTIVE")
-      .where("nextRunDate", "=", due)
+      .where("updatedAt", "=", version)
       .where((eb) => eb.or([eb("failureCode", "is", null), eb("failureCode", "<>", code), eb("failureNotifiedAt", "is", null)]))
       .returning(["description", "failedAt"])
       .executeTakeFirst();
@@ -479,7 +525,7 @@ export async function materializeHousehold(scope: HouseholdJobScope): Promise<Ma
   const today = todayIn(scope.household.timezone, scope.now);
   const due = await scope.db
     .selectFrom("expenses_recurring_series")
-    .select(["id", "unit", "every", "startDate", "anchorDay", "endDate", "nextRunDate", "status"])
+    .select(["id", "nextRunDate"])
     .where("status", "=", "ACTIVE")
     .where("nextRunDate", "<=", today)
     .orderBy("nextRunDate", "asc")
@@ -487,19 +533,18 @@ export async function materializeHousehold(scope: HouseholdJobScope): Promise<Ma
     .execute();
 
   for (const series of due) {
-    const plan = dueOccurrences(series, today);
-    for (const [index, date] of plan.dates.entries()) {
-      try {
-        const outcome = await materializeOccurrence(scope, series.id, date, plan.following[index] ?? null);
-        // Otro proceso se ha hecho cargo de esta serie: se le deja el resto.
-        if (outcome === "skipped") break;
-        result.created += 1;
-      } catch (error) {
-        if (!(error instanceof SeriesFailure)) throw error;
+    let date: PlainDate | null = series.nextRunDate;
+    for (let count = 0; date !== null && date <= today && count < MAX_OCCURRENCES_PER_RUN; count += 1) {
+      const outcome = await materializeOccurrence(scope, series.id, date, today);
+      // Otro proceso se ha hecho cargo de esta serie, o alguien la ha parado: se deja el resto.
+      if (outcome.status === "skipped") break;
+      if (outcome.status === "failed") {
         result.failed += 1;
-        await markFailure(scope, series.id, date, error.code);
+        await markFailure(scope, series.id, outcome);
         break;
       }
+      result.created += 1;
+      date = outcome.following;
     }
   }
   return result;

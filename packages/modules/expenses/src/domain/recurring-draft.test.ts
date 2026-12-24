@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PlainDate } from "@fogarr/core/lib/dates";
 import { checkExpenseDraft } from "./expense-draft";
 import { dueOccurrences, isWithinBounds, nextOccurrenceAfter, occurrenceDate, recreateStartBounds, replacementAnchorDay } from "./recurring";
-import { recreateDraft, recurringRecreateInput, type RecreateDraftContext } from "./recurring-draft";
+import { checkRecurrenceDraft, recreateDraft, recurringRecreateInput, recurringUpdateInput, type RecreateDraftContext } from "./recurring-draft";
 import { draftToInput, previewSplit } from "./split-draft";
 import type { RecurringSeries } from "./types";
 
@@ -64,6 +64,19 @@ describe("«Terminar y crear otra igual»: borrador de la serie nueva", () => {
     for (const date of created) expect(isWithinBounds(date, draft.bounds)).toBe(false);
     expect(isWithinBounds("2027-01-06", draft.bounds)).toBe(false);
     expect(isWithinBounds("2027-01-07", draft.bounds)).toBe(true);
+  });
+
+  it("RF-GAS-52 CA1, RF-GAS-51 CA12: de una serie en pausa se propone la primera fecha de hoy en adelante, no lo que tocó en la pausa; hoy, si ya pasó su fecha de fin", () => {
+    const start = (overrides: Partial<RecurringSeries>) => {
+      const draft = recreateDraft(series(overrides), context);
+      expect(isWithinBounds(draft.fields.date, draft.bounds)).toBe(true);
+      return recurringRecreateInput(draft.fields, { amountCents: 1, split: null, unit: draft.unit, every: draft.every }).startDate;
+    };
+    expect(start({ status: "PAUSED", nextRunDate: "2026-10-07" })).toBe("2027-01-07");
+    expect(start({ status: "PAUSED", nextRunDate: "2027-03-07" })).toBe("2027-03-07");
+    expect(start({ status: "PAUSED", nextRunDate: "2026-10-07", endDate: "2026-12-31" })).toBe(TODAY);
+    // Una activa atascada sigue empezando en su fecha pendiente.
+    expect(start({ status: "ACTIVE", nextRunDate: "2026-10-07" })).toBe("2026-10-07");
   });
 
   it("RF-GAS-51 CA12: la primera fecha puede retrasarse hasta un año, y si la serie estaba atascada en el pasado, empezar en esa fecha pasada", () => {
@@ -148,5 +161,37 @@ describe("«Terminar y crear otra igual»: borrador de la serie nueva", () => {
     expect(replacementAnchorDay(old, "WEEK", day("2027-02-28"))).toBeNull();
     // Sin ancla mayor, las fechas son las de siempre.
     expect(occurrenceDate({ unit: "MONTH", every: 1, startDate: day("2027-01-31"), anchorDay: 31 }, 1)).toBe("2027-02-28");
+  });
+});
+
+describe("editar una serie: su regla y la entrada de la API", () => {
+  it("RF-GAS-52: «cada N» es un entero de 1 a 99 y la fecha de fin, opcional, no puede ser anterior a la próxima", () => {
+    const next = "2027-01-07";
+    expect(checkRecurrenceDraft({ everyText: "2", endDate: "" }, next)).toEqual({ every: 2, problems: {}, valid: true });
+    expect(checkRecurrenceDraft({ everyText: " 99 ", endDate: next }, next)).toMatchObject({ every: 99, valid: true });
+    for (const everyText of ["", "0", "100", "1,5", "-1", "1e1"]) {
+      expect(checkRecurrenceDraft({ everyText, endDate: "" }, next)).toEqual({ every: null, problems: { every: "INVALID_RECURRENCE" }, valid: false });
+    }
+    for (const endDate of ["2027-01-06", "2027-02-30", "nunca"]) {
+      expect(checkRecurrenceDraft({ everyText: "1", endDate }, next)).toEqual({ every: 1, problems: { endDate: "INVALID_END_DATE" }, valid: false });
+    }
+  });
+
+  it("RF-GAS-52: la entrada lleva el contenido, la regla, la fecha de fin y la versión abierta, nunca la próxima fecha; vaciar la fecha de fin la quita", () => {
+    const { fields } = recreateDraft(series(), context);
+    const input = recurringUpdateInput(fields, { amountCents: 95_000, split: null, unit: "WEEK", every: 2, endDate: "2027-06-30", expectedUpdatedAt: series().updatedAt });
+    expect(input).toEqual({
+      description: "Alquiler",
+      amountCents: 95_000,
+      categoryId: "home",
+      paidByMemberId: "a",
+      notes: "Piso de la calle Real",
+      tagIds: ["t1"],
+      unit: "WEEK",
+      every: 2,
+      endDate: "2027-06-30",
+      expectedUpdatedAt: "2026-12-07T10:00:00.000Z",
+    });
+    expect(recurringUpdateInput(fields, { amountCents: 1, split: null, unit: "WEEK", every: 2, endDate: "", expectedUpdatedAt: "x" }).endDate).toBeNull();
   });
 });
