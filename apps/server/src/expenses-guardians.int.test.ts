@@ -510,6 +510,27 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: tutores económicos (P
     await sound(home);
   });
 
+  it("RF-GAS-19 CA4: confirmar o anular un pago que hace el menor no recalcula lo que su tutora ya había asumido", async () => {
+    const home = await newHome("Pago del menor");
+    const { ana: tutora, dani: otra, nico } = home.m;
+    const [first, second] = [await spend(home, nico, { [otra]: 200 }), await spend(home, nico, { [otra]: 200 })];
+    await spend(home, otra, { [nico]: 300 });
+    await spend(home, otra, { [nico]: 500 });
+    await guard(home, nico, [tutora]);
+    expect(await shownOf(home)).toMatchObject({ [tutora]: -400, [otra]: 400, [nico]: 0 });
+    // Dos correcciones que dejan lo asumido donde un recálculo entero no lo dejaría.
+    await edit(home, first.id, { amountCents: 1000, paidByMemberId: otra, split: custom({ [otra]: 1000 }) });
+    await edit(home, first.id, { amountCents: 100, paidByMemberId: nico, split: custom({ [otra]: 100 }) });
+    await edit(home, second.id, { paidByMemberId: otra });
+    const before = { [tutora]: -700, [otra]: 700, [nico]: 0 };
+    expect(await shownOf(home)).toMatchObject(before);
+    const payment = (await h.as(ana).ok("POST", home.E("/settlements"), { fromMemberId: nico, toMemberId: otra, amountCents: 300 })).json as Settlement;
+    await h.as(dani).ok("POST", home.E(`/settlements/${payment.id}/confirm`), {});
+    expect(await shownOf(home)).toMatchObject({ [tutora]: -700, [otra]: 400, [nico]: 300 });
+    await h.as(ana).ok("POST", home.E(`/settlements/${payment.id}/void`), {});
+    expect(await shownOf(home)).toMatchObject(before);
+  });
+
   it("RF-GAS-19 CA4 y RF-GAS-42: nombrar tutores cancela las propuestas de cierre del menor y asumen toda su deuda", async () => {
     const home = await newHome("Propuesta");
     await spend(home, home.m.carlos, { [home.m.nico]: 1000 });
