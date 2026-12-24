@@ -664,6 +664,8 @@ export const budgetItemSchema = z.object({
   percentage: z.number().int(),
   /** `OVER`: más del 100 %. `WARNING`: del 80 % al 100 %. `OK`: el resto. */
   status: openEnum(BUDGET_STATUSES),
+  /** @since 52 La parte de cada miembro en `spentCents`, en orden canónico; sin quien no tiene parte (RF-GAS-50 CA1). */
+  members: z.array(z.object({ memberId: z.string(), shareCents: z.number().int() })).optional(),
 });
 export type BudgetItem = z.infer<typeof budgetItemSchema>;
 
@@ -751,6 +753,17 @@ export type RecurringRecreateInput = z.infer<typeof recurringRecreateInputSchema
 /** La serie que termina y la que la sustituye. */
 export const recurringRecreateOutputSchema = z.object({ ended: recurringSeriesSchema, created: recurringSeriesSchema });
 export type RecurringRecreateOutput = z.infer<typeof recurringRecreateOutputSchema>;
+
+/**
+ * Editar una serie (RF-GAS-52): su contenido y su regla COMPLETOS, para lo que aún no ha creado. Lo que se
+ * omita queda como en un alta: sin `split`, se reparte entre los participantes por defecto; sin `endDate`, no acaba.
+ */
+export const recurringUpdateInputSchema = recurringRecreateInputSchema.omit({ startDate: true }).extend({
+  endDate: z.string().max(32).nullable().optional(),
+  /** `updatedAt` de la serie que se cargó: si ha cambiado, 409 `SERIES_CONFLICT`. */
+  expectedUpdatedAt: z.string().max(64),
+});
+export type RecurringUpdateInput = z.infer<typeof recurringUpdateInputSchema>;
 
 // ---------------------------------------------------------------------------------------
 // Perfiles de reparto y ajustes (RF-GAS-18, RF-GAS-20)
@@ -965,7 +978,7 @@ export const expenseSharedEventSchema = z.object({ expenseId: z.string(), target
 /** Tutores de un miembro cambiados (RF-GAS-19). */
 export const memberGuardiansEventSchema = z.object({ memberId: z.string() });
 export const budgetChangedEventSchema = z.object({ categoryId: z.string() });
-/** Serie creada o terminada. */
+/** Serie creada, cambiada (también al pausarla o reanudarla) o terminada. */
 export const recurringSeriesEventSchema = z.object({ seriesId: z.string() });
 export const categoryDeletedEventSchema = z.object({ categoryId: z.string(), reassignedToId: z.string() });
 export const settlementRequestedEventSchema = z.object({ settlementId: z.string(), fromMemberId: z.string(), toMemberId: z.string(), amountCents: z.number().int() });

@@ -48,6 +48,7 @@ import {
   receiptSetInputSchema,
   recurringRecreateInputSchema,
   recurringRecreateOutputSchema,
+  recurringUpdateInputSchema,
   recurringSeriesListSchema,
   recurringSeriesSchema,
   removedSchema,
@@ -101,6 +102,7 @@ const EXPENSE_INPUT_ERRORS = {
 /** Presupuestos y recurrentes no existen en hogares efímeros (RF-GAS-48, RF-GAS-51). */
 const NOT_AVAILABLE_IN_EPHEMERAL = { status: 403, message: "No disponible en este tipo de hogar" } as const;
 const ALREADY_RECURRING = { status: 409, message: "El gasto ya pertenece a una serie activa" } as const;
+const SERIES_CONFLICT = { status: 409, message: "La serie ha cambiado desde que se cargó" } as const;
 const SERIES_ENDED = { status: 409, message: "La serie ya está terminada" } as const;
 const BUDGET_CONFLICT = { status: 409, message: "La categoría de destino ya tiene un presupuesto en los mismos meses" } as const;
 
@@ -395,7 +397,7 @@ export const expensesContract = {
   },
   // Series de gastos recurrentes (RF-GAS-51). Se crean desde el gasto (`expenses.create` con
   // `recurrence`); aquí se consultan, se terminan y se sustituyen por otra («Terminar y crear
-  // otra igual», CA12). Editar, pausar y reanudar: RF-GAS-52 (v1).
+  // otra igual», CA12), se pausan, se reanudan y se editan (RF-GAS-52).
   recurring: {
     list: base
       .meta({ module: "expenses", permission: "expenses.recurring.read", since: 15 })
@@ -426,6 +428,30 @@ export const expensesContract = {
       .route({ method: "POST", path: householdRoute("/expenses/recurring/{seriesId}/recreate"), successStatus: 201, summary: "Termina una serie y crea otra que la sustituye desde su próxima fecha pendiente" })
       .input(seriesParams.extend(recurringRecreateInputSchema.shape))
       .output(recurringRecreateOutputSchema),
+    // Las tres solo afectan a lo que la serie aún no ha creado; los gastos ya creados no cambian.
+    update: base
+      .meta({ module: "expenses", permission: "expenses.recurring.manage", since: 52 })
+      .errors({
+        ...EXPENSE_INPUT_ERRORS,
+        INVALID_END_DATE: unprocessable("La fecha de fin no puede ser anterior a la próxima fecha de la serie"),
+        SERIES_ENDED,
+        SERIES_CONFLICT,
+      })
+      .route({ method: "PUT", path: householdRoute("/expenses/recurring/{seriesId}"), summary: "Cambia el contenido, la regla y la fecha de fin de una serie para sus próximas ocurrencias" })
+      .input(seriesParams.extend(recurringUpdateInputSchema.shape))
+      .output(recurringSeriesSchema),
+    pause: base
+      .meta({ module: "expenses", permission: "expenses.recurring.manage", since: 52 })
+      .errors({ SERIES_ENDED })
+      .route({ method: "POST", path: householdRoute("/expenses/recurring/{seriesId}/pause"), summary: "Pausa una serie; lo que toque mientras tanto no se crea ni se recupera" })
+      .input(seriesParams)
+      .output(recurringSeriesSchema),
+    resume: base
+      .meta({ module: "expenses", permission: "expenses.recurring.manage", since: 52 })
+      .errors({ SERIES_ENDED, SERIES_PAST_END: { status: 409, message: "La fecha de fin de la serie ya ha pasado" } })
+      .route({ method: "POST", path: householdRoute("/expenses/recurring/{seriesId}/resume"), summary: "Reanuda una serie pausada desde su primera fecha de hoy en adelante" })
+      .input(seriesParams)
+      .output(recurringSeriesSchema),
   },
   // Importación de CSV bancario (RF-GAS-53). El fichero se analiza en el cliente: aquí llegan
   // filas normalizadas, que se validan todas o ninguna. No es `offline`.

@@ -201,3 +201,36 @@ export function replacementAnchorDay(
 export function isWithinBounds(date: string, bounds: DateBounds): boolean {
   return isPlainDate(date) && date >= bounds.min && date <= bounds.max;
 }
+
+/**
+ * Próxima fecha de una serie que se reanuda (RF-GAS-52 CA1): la primera programada de hoy en adelante. Lo que
+ * tocó durante la pausa no se recupera, y una fecha posterior a hoy se conserva. Nulo si ya no queda ninguna.
+ */
+export function resumeDate(series: RecurrenceRule & { nextRunDate: PlainDate }, today: PlainDate): PlainDate | null {
+  if (series.nextRunDate < today) return nextOccurrenceAfter(series, addToPlainDate(today, { days: -1 }));
+  return isPastEnd(series) ? null : series.nextRunDate;
+}
+
+/**
+ * Ancla de una serie al editarla (RF-GAS-52): con la misma regla no cambia; con otra, se cuenta desde su próxima
+ * fecha, que es la misma que tenía, y conserva el día de fin de mes (`replacementAnchorDay`).
+ */
+export function editedAnchor(
+  series: RecurrenceRule & { anchorDay: number | null; nextRunDate: PlainDate },
+  rule: { unit: ExpenseRecurringUnit; every: number },
+): { startDate: PlainDate; anchorDay: number | null } {
+  if (series.unit === rule.unit && series.every === rule.every) return { startDate: series.startDate, anchorDay: series.anchorDay };
+  return { startDate: series.nextRunDate, anchorDay: replacementAnchorDay(series, rule.unit, series.nextRunDate) };
+}
+
+/** Fechas que creará una serie en `[from, to]`, como mucho `max` (RF-GAS-52 CA2). Solo una serie activa crea algo. */
+export function upcomingDates(series: RecurrenceRule & { status: string; nextRunDate: PlainDate }, from: PlainDate, to: PlainDate, max: number): PlainDate[] {
+  const dates: PlainDate[] = [];
+  if (series.status !== "ACTIVE") return dates;
+  let cursor: PlainDate | null = series.nextRunDate >= from ? series.nextRunDate : nextOccurrenceAfter(series, addToPlainDate(from, { days: -1 }));
+  while (cursor !== null && cursor <= to && !(series.endDate && cursor > series.endDate) && dates.length < max) {
+    dates.push(cursor);
+    cursor = nextOccurrenceAfter(series, cursor);
+  }
+  return dates;
+}

@@ -719,6 +719,15 @@ export interface ExpensesBudget {
   validTo: string | null;
 }
 
+export interface ExpensesBudgetAlert {
+  categoryId: string;
+  createdAt: Generated<Timestamp>;
+  householdId: string;
+  id: string;
+  month: string;
+  percent: number;
+}
+
 export interface ExpensesCategory {
   archivedAt: Timestamp | null;
   createdAt: Generated<Timestamp>;
@@ -1894,6 +1903,7 @@ export interface DB {
   core_user: CoreUser;
   core_verification: CoreVerification;
   expenses_budget: ExpensesBudget;
+  expenses_budget_alert: ExpensesBudgetAlert;
   expenses_category: ExpensesCategory;
   expenses_expense: ExpensesExpense;
   expenses_expense_tag: ExpensesExpenseTag;

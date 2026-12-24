@@ -75,8 +75,6 @@ export const expensesDescriptor: ModuleDescriptor = {
     // del GASTO; es el destino del aviso «Ticket listo para revisar».
     { type: "receiptReview", labelKey: "expenses.entity.receiptReview", icon: "Receipt", attachable: false, remindable: false, costable: false, href: (id) => `/expenses/${id}/review` },
   ],
-  // Pendiente del apartado 9 de docs/spec/02-gastos.md: umbrales de presupuesto y
-  // `recurringSeries.updated` (v1).
   events: [
     { name: "expenses.expense.created", schema: expenseCreatedEventSchema, audit: true },
     { name: "expenses.expense.updated", schema: expenseUpdatedEventSchema, audit: true },
@@ -86,6 +84,7 @@ export const expensesDescriptor: ModuleDescriptor = {
     { name: "expenses.category.deleted", schema: categoryDeletedEventSchema, audit: true },
     { name: "expenses.budget.changed", schema: budgetChangedEventSchema, audit: true },
     { name: "expenses.recurringSeries.created", schema: recurringSeriesEventSchema, audit: true },
+    { name: "expenses.recurringSeries.updated", schema: recurringSeriesEventSchema, audit: true },
     { name: "expenses.recurringSeries.ended", schema: recurringSeriesEventSchema, audit: true },
     { name: "expenses.settlement.requested", schema: settlementRequestedEventSchema, audit: true },
     { name: "expenses.settlement.updated", schema: settlementEventSchema, audit: true },
