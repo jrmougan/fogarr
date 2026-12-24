@@ -97,7 +97,7 @@ test("RF-NUC-23 (hogares del usuario y último hogar), RF-NUC-56: cambiar de hog
     await expect(members).toContainText(ADMIN.name);
     await expect(members).toContainText("Propietario");
     await page.getByTestId("member-add").getByLabel("Nombre").fill("Nico");
-    await page.getByRole("button", { name: "Añadir" }).click();
+    await page.getByTestId("member-add").getByRole("button", { name: "Añadir" }).click();
     await expect(members.locator("li")).toHaveCount(2);
     await expect(members.locator('[data-member="Nico"]')).toContainText("Sin cuenta");
     // RF-NUC-38: expulsarlo pide confirmación.

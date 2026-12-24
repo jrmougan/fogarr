@@ -71,6 +71,14 @@ export async function createHome(page: Page, name: string): Promise<string> {
   return new URL(page.url()).pathname;
 }
 
+/** Abre la hoja del botón «+» (en la barra inferior o en la lateral, la que se vea) y la devuelve. */
+export async function openQuickActions(page: Page): Promise<Locator> {
+  await page.getByTestId((await hasBottomBar(page)) ? "nav-quick" : "nav-quick-sidebar").click();
+  const sheet = page.getByTestId("quick-actions-sheet");
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+
 /** Activa o desactiva un módulo desde `/h/{id}/settings/modules` (desactivar pide confirmación). */
 export async function setModule(page: Page, home: string, label: RegExp, enabled: boolean): Promise<void> {
   if (new URL(page.url()).pathname !== `${home}/settings/modules`) await page.goto(`${home}/settings/modules`);

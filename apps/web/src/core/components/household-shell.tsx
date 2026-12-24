@@ -2,12 +2,13 @@ import { Link, useLocation, useMatches } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { can, moduleNavigation, navigationLayout, visibleNavigation, type HouseholdView, type WebRegistry } from "@/core/household";
-import { Icon } from "@/ui";
+import { Button, Icon } from "@/ui";
 import { AppHeader } from "./app-header";
 import { HouseholdSearch } from "./household-search";
 import { MoreSheet } from "./more-sheet";
 import { NotificationBell } from "./notification-bell";
 import { OfflineBanner } from "./offline-banner";
+import { QuickActionsSheet, useQuickActions } from "./quick-actions";
 
 const sideLinkClass =
   "flex min-h-11 items-center gap-2 rounded-card px-3 text-sm whitespace-nowrap text-muted hover:bg-surface hover:text-text data-[status=active]:bg-surface data-[status=active]:font-medium data-[status=active]:text-primary";
@@ -33,9 +34,12 @@ declare module "@tanstack/react-router" {
  *
  * - escritorio (≥ 1024 px): barra lateral con «Inicio», todas las entradas, «Calendario»,
  *   «Recordatorios», «Contactos», «Documentos», «Actividad» y «Ajustes»;
- * - por debajo: barra inferior con «Inicio», hasta tres módulos y «Más», que abre una hoja
+ * - por debajo: barra inferior con «Inicio», hasta tres módulos (los que elija el miembro) y «Más», que abre una hoja
  *   con el resto de módulos, las entradas secundarias, «Calendario», «Recordatorios»,
  *   «Contactos», «Documentos», «Actividad» y «Ajustes».
+ *
+ * El botón «+» (RF-NUC-66) encabeza la barra lateral y, en móvil, va DENTRO de la barra inferior,
+ * antes de «Más»: así nunca tapa el contenido.
  *
  * Las dos se calculan con el hogar que la guarda de la ruta vuelve a pedir en cada
  * navegación: activar o desactivar un módulo las cambia en la siguiente.
@@ -53,18 +57,22 @@ export function HouseholdShell({
   children: ReactNode;
 }) {
   const t = useTranslations();
-  const { sidebar, bar, more } = navigationLayout(visibleNavigation(household, moduleNavigation(registry.descriptors)));
+  const { sidebar, bar, more } = navigationLayout(visibleNavigation(household, moduleNavigation(registry.descriptors)), household.preferences?.bar);
   const params = { householdId: household.id };
   const seesReminders = can(household, "core.calendar.read");
   const seesContacts = can(household, "core.contact.read");
   const seesDocuments = can(household, "core.document.read");
   const seesActivity = can(household, "core.activity.read");
   const pathname = useLocation({ select: (location) => location.pathname });
-  // La hoja «Más» recuerda en qué ruta se abrió: al navegar (también con «atrás») deja de
+  // Cada hoja recuerda en qué ruta se abrió: al navegar (también con «atrás») deja de
   // estar abierta sin necesidad de un efecto.
   const [moreOpenAt, setMoreOpenAt] = useState<string | null>(null);
   const moreOpen = moreOpenAt === pathname;
   const closeMore = () => setMoreOpenAt(null);
+  const quickActions = useQuickActions(household, registry.descriptors);
+  const [quickOpenAt, setQuickOpenAt] = useState<string | null>(null);
+  const quickOpen = quickOpenAt === pathname;
+  const openQuick = () => setQuickOpenAt(pathname);
   const fullScreen = useMatches({ select: (matches) => matches.some((match) => match.staticData.fullScreen === true) });
 
   if (fullScreen) {
@@ -108,6 +116,12 @@ export function HouseholdShell({
       ) : null}
       <div className="flex flex-1 flex-col lg:flex-row">
         <nav aria-label={t("core.nav.modules")} className="hidden w-56 shrink-0 border-r border-border p-2 lg:block" data-testid="nav-sidebar">
+          {quickActions.length > 0 ? (
+            <Button className="mb-2 w-full" aria-haspopup="dialog" aria-expanded={quickOpen} onClick={openQuick} data-testid="nav-quick-sidebar">
+              <Icon name="Plus" />
+              {t("core.nav.quickActions")}
+            </Button>
+          ) : null}
           <ul className="flex flex-col gap-1">
             <li>
               <Link to="/h/$householdId" params={params} activeOptions={{ exact: true }} className={sideLinkClass}>
@@ -194,6 +208,24 @@ export function HouseholdShell({
               </Link>
             </li>
           ))}
+          {quickActions.length > 0 ? (
+            <li className="w-12 shrink-0">
+              <button
+                type="button"
+                className="flex min-h-14 w-full items-center justify-center"
+                aria-label={t("core.nav.quickActions")}
+                title={t("core.nav.quickActions")}
+                aria-haspopup="dialog"
+                aria-expanded={quickOpen}
+                onClick={openQuick}
+                data-testid="nav-quick"
+              >
+                <span className="flex size-10 items-center justify-center rounded-full bg-primary text-on-primary">
+                  <Icon name="Plus" />
+                </span>
+              </button>
+            </li>
+          ) : null}
           <li className="min-w-0 flex-1">
             <button type="button" className={barLinkClass} aria-haspopup="dialog" aria-expanded={moreOpen} onClick={() => setMoreOpenAt(pathname)} data-testid="nav-more">
               <Icon name="Ellipsis" />
@@ -202,6 +234,7 @@ export function HouseholdShell({
           </li>
         </ul>
       </nav>
+      <QuickActionsSheet householdId={household.id} actions={quickActions} open={quickOpen} onClose={() => setQuickOpenAt(null)} linkClass={sheetLinkClass} />
       <MoreSheet open={moreOpen} onClose={closeMore}>
         <ul className="flex flex-col gap-1">
           {more.map((item) => (

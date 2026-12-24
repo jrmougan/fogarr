@@ -233,15 +233,13 @@ describe.skipIf(!integrationDatabaseAvailable())("mantenimiento: tareas (Postgre
     const titles = async (query: string, user: User = h.ana) => ok(await user.send("GET", home.M(`/tasks${query}`))).items.map((item: { title: string }) => item.title);
 
     it("RF-MAN-26 (a, c): por fecha prevista, con las vencidas señaladas y paginado por cursor; las que no tienen fecha, al final", async () => {
-      await create({ title: "C", dueDate: day(20), priority: "HIGH", estimatedMinutes: 45 });
+      await create({ title: "C", dueDate: day(20) });
       await create({ title: "A", dueDate: day(-1) });
       await create({ title: "B", dueDate: today });
       const paused = await create({ title: "P" });
       ok(await h.ana.send("POST", home.M(`/tasks/${paused.id}/pause`)));
       const list = ok(await h.eva.send("GET", home.M("/tasks")));
       expect(list.items.map((item: { title: string; overdue: boolean }) => [item.title, item.overdue])).toEqual([["A", true], ["B", false], ["C", false]]);
-      // RF-MAN-27: prioridad y duración llegan al listado.
-      expect(list.items[2]).toMatchObject({ priority: "HIGH", estimatedMinutes: 45 });
       expect(await titles(`?dueBefore=${today}`)).toEqual(["A", "B"]);
       expect(await titles("?status=PAUSED")).toEqual(["P"]);
       const seen: string[] = [];
@@ -252,6 +250,23 @@ describe.skipIf(!integrationDatabaseAvailable())("mantenimiento: tareas (Postgre
         cursor = page.nextCursor;
       }
       expect(seen).toEqual(["A", "B", "C", "P"]);
+    });
+
+    it("RF-MAN-27: prioridad y duración llegan al listado, que se filtra por prioridad; en el inicio, lo urgente vencido va delante", async () => {
+      await create({ title: "urgente lejana", dueDate: day(20), priority: "HIGH", estimatedMinutes: 90 });
+      for (let days = 9; days >= 3; days -= 1) await create({ title: `atrasada ${days}`, dueDate: day(-days) });
+      await create({ title: "baja", dueDate: day(-2), priority: "LOW" });
+      await create({ title: "urgente reciente", dueDate: day(-1), priority: "HIGH" });
+      await create({ title: "urgente antigua", dueDate: day(-4), priority: "HIGH" });
+      const high = ok(await h.eva.send("GET", home.M("/tasks?priority=HIGH")));
+      expect(high.items.map((item: { title: string }) => item.title)).toEqual(["urgente antigua", "urgente reciente", "urgente lejana"]);
+      expect(high.items[2]).toMatchObject({ priority: "HIGH", estimatedMinutes: 90, overdue: false });
+      expect(await titles(`?priority=HIGH&dueBefore=${day(-1)}`)).toEqual(["urgente antigua", "urgente reciente"]);
+      expect(await titles("?priority=LOW")).toEqual(["baja"]);
+      expect((await h.ana.send("GET", home.M("/tasks?priority=URGENT"))).status).toBe(400);
+      const overdue = ok(await h.ana.send("GET", home.M("/overview"))).overdueTasks;
+      expect(overdue.total).toBe(10);
+      expect(overdue.items.map((item: { title: string }) => item.title)).toEqual(["urgente antigua", "urgente reciente", "atrasada 9", "atrasada 8", "atrasada 7"]);
     });
 
     it("RF-MAN-26 (b): «Mías» son las fijas del miembro, las de turnos cuando le toca y las de cualquiera", async () => {

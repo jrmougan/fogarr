@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Expense, ReceiptScan } from "@fogarr/module-expenses/domain/types";
-import type { HouseholdView } from "@/core/household";
+import { repeatQuickAction, type HouseholdView } from "@/core/household";
 import { renderWithApp } from "@/testing/render";
 import { ExpenseEditPage, ExpenseNewPage } from "../pages/expense-form-pages";
 import { ExpenseForm } from "./expense-form";
@@ -581,6 +581,30 @@ describe("formulario web de un gasto", () => {
     await user.click(screen.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(patches).toHaveLength(2));
     expect(patches[1]).toMatchObject({ description: "Luz (otra vez)", expectedUpdatedAt: "2026-12-02T09:30:00.000Z" });
+  });
+
+  it("RF-NUC-66: «Escanear ticket» abre el alta con el foco en el botón de escanear; sin él, el foco no se mueve", async () => {
+    const page = (scan: boolean) => <ExpenseNewPage household={household} scan={scan} onDone={() => undefined} onHousehold={() => undefined} />;
+    const view = await renderWithApp(page(true), { fetch: fakeServer().fetch });
+    const button = await screen.findByTestId("receipt-scan");
+    await waitFor(() => expect(document.activeElement).toBe(button));
+    view.unmount();
+    await renderWithApp(page(false), { fetch: fakeServer().fetch });
+    await screen.findByTestId("receipt-scan");
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("RF-NUC-66 (e): elegir otra vez «Escanear ticket» abre el selector de foto, con el foco en su botón y sin perder lo tecleado", async () => {
+    await renderWithApp(<ExpenseNewPage household={household} scan onDone={() => undefined} onHousehold={() => undefined} />, { fetch: fakeServer().fetch });
+    const button = await screen.findByTestId("receipt-scan");
+    const picker = vi.spyOn(screen.getByTestId<HTMLInputElement>("receipt-camera"), "click");
+    const description = screen.getByLabelText<HTMLInputElement>("Descripción");
+    await userEvent.type(description, "Cena");
+    repeatQuickAction("expenses.scanReceipt");
+    // En la propia pulsación: después, el navegador ya no dejaría abrirlo.
+    expect(picker).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(document.activeElement).toBe(button));
+    expect(description.value).toBe("Cena");
   });
 
   it("RF-GAS-09: con el hogar «Saldando cuentas» el alta y la edición no pintan el formulario: avisan y solo dejan volver", async () => {

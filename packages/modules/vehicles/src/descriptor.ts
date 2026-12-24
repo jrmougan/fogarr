@@ -132,7 +132,10 @@ export const vehiclesDescriptor: ModuleDescriptor = {
     { name: "vehicles.otherCost.deleted", schema: otherCostEventSchema, audit: true },
   ],
   dashboard: [{ id: "vehicles.upcoming", order: 40, size: "wide", permission: "vehicles.vehicle.read" }],
-  settings: { schema: vehiclesSettingsSchema, defaults: VEHICLES_DEFAULT_SETTINGS },
+  quickActions: [
+    { id: "vehicles.newRefuel", labelKey: "vehicles.quickAction.newRefuel", icon: "Fuel", href: "/vehicles/refuel", order: 40, permission: "vehicles.log.create" },
+  ],
+  settings: { schema: vehiclesSettingsSchema, defaults: VEHICLES_DEFAULT_SETTINGS, href: "/vehicles/settings", permission: "vehicles.settings.manage" },
   costs: { readPermission: "vehicles.vehicle.read" },
   offline: { level: "queue" },
 };

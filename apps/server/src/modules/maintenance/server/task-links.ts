@@ -191,8 +191,11 @@ export async function nextTasksOfAssets(ctx: HouseholdContext, assetIds: readonl
   return next;
 }
 
-/** Tareas activas (viviendas sin archivar) previstas entre dos días, por fecha: para la portada. `from` omitido: sin límite por abajo. */
-export async function dueTasks(ctx: HouseholdContext, filter: { propertyId?: string; from?: string; to: string; limit: number }): Promise<{ items: TaskSummary[]; total: number }> {
+/**
+ * Tareas activas (viviendas sin archivar) previstas entre dos días, por fecha: para la portada. `from`
+ * omitido: sin límite por abajo. `urgentFirst`: las de prioridad alta, delante.
+ */
+export async function dueTasks(ctx: HouseholdContext, filter: { propertyId?: string; from?: string; to: string; limit: number; urgentFirst?: boolean }): Promise<{ items: TaskSummary[]; total: number }> {
   const { propertyId, from, to, limit } = filter;
   let ids = ctx.db
     .selectFrom("maintenance_task")
@@ -204,11 +207,10 @@ export async function dueTasks(ctx: HouseholdContext, filter: { propertyId?: str
   if (from !== undefined) ids = ids.where("maintenance_task.nextDueDate", ">=", from);
   const { total } = await ids.select((eb) => eb.fn.countAll<string>().as("total")).executeTakeFirstOrThrow();
   if (Number(total) === 0 || limit === 0) return { items: [], total: Number(total) };
+  if (filter.urgentFirst) ids = ids.orderBy((eb) => eb.case().when("maintenance_task.priority", "=", "HIGH").then(0).else(1).end());
   const page = await ids.select("maintenance_task.id").orderBy("maintenance_task.nextDueDate").orderBy("maintenance_task.id").limit(limit).execute();
-  const rows = await taskQuery(ctx.db)
-    .where("id", "in", page.map((row) => row.id))
-    .orderBy("nextDueDate")
-    .orderBy("id")
-    .execute();
-  return { items: await toSummaries(ctx, rows), total: Number(total) };
+  const rows = await taskQuery(ctx.db).where("id", "in", page.map((row) => row.id)).execute();
+  const items = new Map((await toSummaries(ctx, rows)).map((item) => [item.id, item]));
+  // En el orden de la página, que es el de la consulta de arriba.
+  return { items: page.flatMap(({ id }) => items.get(id) ?? []), total: Number(total) };
 }

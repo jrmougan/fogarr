@@ -32,5 +32,6 @@ export {
   type MemberLimits,
   type RemoveMemberOptions,
 } from "./members.service";
+export { getMemberPreferences, setMemberPreferences } from "./preferences.service";
 export { getModuleSettings, setModuleSettings } from "./module-settings";
 export { setModuleEnabled, type SetModuleOptions } from "./modules.service";

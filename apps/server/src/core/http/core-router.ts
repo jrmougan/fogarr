@@ -35,6 +35,8 @@ import {
   createHousehold,
   createManagedMember,
   getHouseholdDetail,
+  getMemberPreferences,
+  setMemberPreferences,
   listHouseholdModules,
   listMembers,
   listMyHouseholds,
@@ -106,7 +108,7 @@ function reload(context: HandlerContext): Promise<LoadedHouseholdContext> {
 }
 
 async function detailOf(context: HandlerContext, { ctx, source }: LoadedHouseholdContext) {
-  return { ...(await getHouseholdDetail(ctx, source, listing(context))), firstSteps: await isFirstStepsOpen(ctx) };
+  return { ...(await getHouseholdDetail(ctx, source, listing(context))), firstSteps: await isFirstStepsOpen(ctx), preferences: await getMemberPreferences(ctx) };
 }
 
 async function freshDetail(context: HandlerContext) {
@@ -341,6 +343,7 @@ export const coreRouter = api.core.router({
     remove: api.core.members.remove.handler(async ({ input, context }) =>
       removeMember(context.ctx, input, { anonymousName: context.t("core.member.former"), call: await identityCall(context) }),
     ),
+    setPreferences: api.core.members.setPreferences.handler(({ input, context }) => setMemberPreferences(context.ctx, input)),
   },
   invites: {
     list: api.core.invites.list.handler(({ context }) => listInvites(context.ctx)),

@@ -62,7 +62,7 @@ export function InterventionNewPage({ household, preset, onSaved, onCancel }: { 
 function InterventionView({ household, intervention, warning, onEdit, onRemoved }: { household: HouseholdView; intervention: InterventionDetail; warning: Cost["warning"]; onEdit(): void; onRemoved(): void }) {
   const t = useTranslations();
   const label = useEnumLabel();
-  const { date } = useFormat();
+  const { date, duration } = useFormat();
   const memberName = useMemberName(household.id);
   const update = useUpdateIntervention();
   const remove = useRemoveIntervention();
@@ -105,7 +105,7 @@ function InterventionView({ household, intervention, warning, onEdit, onRemoved 
             ) : null}
           </DataRow>
           <DataRow label={t("maintenance.common.property")}>{intervention.propertyName}</DataRow>
-          <DataRow label={t("maintenance.work.duration")}>{intervention.durationMinutes ? t("maintenance.tasks.minutes", { minutes: intervention.durationMinutes }) : null}</DataRow>
+          <DataRow label={t("maintenance.work.duration")}>{intervention.durationMinutes ? duration(intervention.durationMinutes) : null}</DataRow>
           <DataRow label={t("maintenance.common.notes")}>{intervention.notes}</DataRow>
         </dl>
         {intervention.checklistDone.length > 0 ? (

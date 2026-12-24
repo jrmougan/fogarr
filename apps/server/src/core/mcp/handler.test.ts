@@ -1,7 +1,9 @@
 import { descriptors } from "@fogarr/api/descriptors";
 import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { createTranslatorFactory } from "@/core/i18n";
 import type { Actor } from "@/core/kernel";
+import { defineMcpPrompt, defineMcpResource } from "./define";
 import { createMcpHandler } from "./handler";
 import { createMcpCatalog } from "./tools";
 
@@ -27,7 +29,14 @@ async function setup() {
     now: () => new Date(),
     logger: { info: () => undefined, error: errors },
   };
-  const handler = createMcpHandler(deps, createMcpCatalog(deps, []));
+  const handler = createMcpHandler(deps, createMcpCatalog(deps, [
+    {
+      moduleId: "lists",
+      tools: [],
+      prompts: [defineMcpPrompt({ name: "lists_prueba", title: "t", description: "d", permission: "lists.list.read", input: z.object({}), build: () => "texto" })],
+      resources: [defineMcpResource({ name: "lists_prueba", title: "t", description: "d", path: "prueba", permission: "lists.list.read", read: async () => null })],
+    },
+  ]));
   /** Petición SIN `Content-Length`, en trozos de 1000 bytes; cuenta los que se leen. */
   const send = async (body: string, headers: Record<string, string>) => {
     let pulled = 0;
@@ -82,5 +91,24 @@ describe("manejador de /api/mcp", () => {
     expect(text).toContain("Internal error");
     expect(text).not.toContain("core_secreta");
     expect(errors).toHaveBeenCalledOnce();
+  });
+
+  it("RF-NUC-146 (errores): un fallo interno al pedir un prompt o leer un recurso se registra ENTERO y sale como «Internal error»", async () => {
+    for (const [method, params] of [
+      ["prompts/get", { name: "lists_prueba" }],
+      ["resources/read", { uri: "fogarr://households/hogar/lists/prueba" }],
+      ["prompts/list", {}],
+      ["resources/list", {}],
+      ["resources/templates/list", {}],
+    ] as const) {
+      const { send, errors } = await setup();
+      const { response } = await send(JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), KEY);
+      const reply = (await response.json()) as { error: { code: number; message: string; data?: unknown } };
+      expect(reply.error.code, method).toBe(-32603);
+      expect(reply.error.message, method).toMatch(/Internal error$/);
+      expect(reply.error.data, method).toBeUndefined();
+      expect(errors, method).toHaveBeenCalledOnce();
+      expect(errors.mock.calls[0]?.[0].err, method).toBeInstanceOf(Error);
+    }
   });
 });

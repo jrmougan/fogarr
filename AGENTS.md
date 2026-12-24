@@ -362,8 +362,9 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `mcp.<herramienta>` y añade `…Formatted` a cada `…Cents`. Las altas exigen `idempotencyKey`.
   Existen 12 del núcleo (`core_search`; 3 de recordatorios: `core/mcp/reminder-tools.ts`; 3 de imputar gastos, `core/mcp/cost-tools.ts`; `core_find_contact`, de `@/core/contacts`; y `core_list_calendar`, `core/mcp/calendar-tools.ts`), 16 de Gastos, 9 de Listas, 12 de Mantenimiento, 15 de Vehículos y 11 de Mascotas; las de los demás módulos nacen con ellos.
   `bootstrap().mcpToolNames` las enumera y cada `mcp*.int.test.ts` falla si queda alguna sin
-  ejecutar. Faltan: recursos y
-  plantillas (RF-NUC-146) y OAuth (RF-NUC-150). Importes en céntimos, no en euros; sus
+  ejecutar. Recursos y plantillas (RF-NUC-146): `providers.mcpResources` y `mcpPrompts`, con la misma cadena que las
+  herramientas y sin escribir nada; `mcp-prompts.int.test.ts` falla si queda alguno sin ejecutar, y una plantilla solo
+  puede nombrar herramientas que existan. Falta OAuth (RF-NUC-150). Importes en céntimos, no en euros; sus
   decisiones están confirmadas en la propuesta.
 - **Idempotencia** (`apps/server/src/core/http/idempotency.ts`, API revisión 10;
   `docs/cambios/2026-12-09-idempotencia-y-sincronizacion.md`): la cadena de guardas atiende
@@ -862,10 +863,19 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   widget y el widget del núcleo «Actividad reciente», y el tema (sistema, claro u oscuro;
   `fogarr_theme` en el navegador, aplicado por `public/theme.js`). Faltan: las entradas
   `secondary` de las pantallas que aún no existen (se pintan solas cuando su ruta se añade a
-  `SECONDARY_ROUTES`; hoy solo las de Gastos: saldos, presupuestos, recurrentes, categorías y ajustes; el historial de pagos se abre desde las pestañas de Gastos), personalizar el panel (v1) y guardar el tema en la cuenta. Los
+  `SECONDARY_ROUTES`; hoy solo las de Gastos: saldos, presupuestos, recurrentes, categorías y ajustes; el historial de pagos se abre desde las pestañas de Gastos) y guardar el tema en la cuenta. Los
   widgets de los módulos siguen siendo marcadores, salvo «Saldo», «Pagos por confirmar», «Últimos gastos» y «Listas». El acceso por módulo (RF-NUC-36) es v1:
   hoy un módulo solo se oculta a un miembro por los permisos de su rol. La web **no** es
   instalable: se retiró `manifest.webmanifest` (RF-NUC-06).
+- **Panel a gusto y acciones rápidas** (RF-NUC-59, 65 y 66, API revisión 54;
+  `docs/cambios/2026-12-24-panel-acciones-rapidas-y-mcp.md`): las reglas son puras (`packages/core/src/kernel/personalization.ts`) y valen
+  para los dos clientes. Lo guardado (`core_member.preferences`, claves `dashboard` y `bar`, siempre FUSIONANDO: ahí vive
+  también `firstSteps`) puede nombrar widgets o módulos que hoy no se ven: no se enseñan ni se pierden (`mergeArrangement`), y
+  lo que no nombra es nuevo y aparece. Una acción del botón «+» se declara en `descriptor.quickActions` y su destino web en
+  `QUICK_ACTION_ROUTES`; sin destino no se pinta. Los ajustes de un módulo viven en SU página (`descriptor.settings.href`); el
+  núcleo no tiene otra. Una pantalla con cambios sin guardar pregunta antes de salir con `<UnsavedChangesDialog when>` (hoy, solo
+  personalizar); elegir una acción estando ya en su pantalla la atiende `useQuickActionRepeat`. Falta la aplicación (los
+  *hooks* existen). Decisiones confirmadas (2026-12-24) en la propuesta.
 - **Aplicación** (`apps/mobile`; `docs/cambios/2026-12-10-app-conexion-y-emparejamiento.md`):
   existen la dirección del servidor (HTTPS; `http://` solo local y con aviso), la
   comprobación de versiones con `meta` (`MIN_SERVER_REVISION` = 7) y la pantalla bloqueante,
@@ -942,12 +952,12 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
   (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y qué enseña el widget
   de Listas.
-- Trazabilidad: `pnpm spec:check` da 385 de 453, con Listas para comprar mejor (RF-LIS-19, 20, 24, 25, 27 y 28), el correo y las preferencias de avisos (RF-NUC-49, 92 y 94), la cuenta y el ciclo de vida del hogar (RF-NUC-14, 17, 26, 28, 33, 141 y 172), con «Primeros pasos» y el código de instalación, «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (62 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (128 del núcleo, con la actividad y la búsqueda, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 390 de 453, con Listas para comprar mejor (RF-LIS-19, 20, 24, 25, 27 y 28), el correo y las preferencias de avisos (RF-NUC-49, 92 y 94), la cuenta y el ciclo de vida del hogar (RF-NUC-14, 17, 26, 28, 33, 141 y 172), con «Primeros pasos» y el código de instalación, «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (62 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (132 del núcleo, con la actividad y la búsqueda, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»).
   RF-NUC-125 y 127
-  están cubiertos en parte; del servidor MCP (v1), RF-NUC-143 a 148 salvo 146, RF-GAS-58 y
+  están cubiertos en parte; del servidor MCP (v1), RF-NUC-143 a 148, RF-GAS-58 y
   RF-LIS-31; y de la exportación de un hogar (v1), RF-NUC-134 y la parte de exportar de
   RF-GAS-61 y RF-LIS-34. El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
@@ -973,8 +983,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   También lo cambiado en fogarr de miembros, perfil, hogar, categorías, etiquetas y listas, campo a campo (`fogarr-changes.ts`, con huellas en el
   estado `import.killbill`; qué manda en cada dato, `07` §8.3): un campo nuevo que una persona pueda cambiar en esas tablas y que
   escriba el importador se añade ahí. Lo borrado en fogarr no vuelve, tampoco cuentas, hogares ni un gasto pasado a compartido
-  (`exclusions.ts`: `buildPlan` lo deja fuera; `docs/cambios/2026-12-24-importador-borrados-y-esquema.md`, con decisiones por
-  confirmar): de quien borró su cuenta solo se guarda el id. La visibilidad de una lista que ya existe NO se escribe nunca.
+  (`exclusions.ts`: `buildPlan` lo deja fuera; `docs/cambios/2026-12-24-importador-borrados-y-esquema.md`, decisiones
+  confirmadas el 2026-12-24): de quien borró su cuenta solo se guarda el id. La visibilidad de una lista que ya existe NO se escribe nunca.
   De una serie recurrente, igual (`docs/cambios/2026-12-24-importador-respeta-series.md`, con decisiones por confirmar): el importe va con
   sus partes y la regla con sus fechas, y que el trabajo adelante `nextRunDate` no es un cambio (`import-killbill/series.ts`). El gasto que
   crean los dos queda una vez, el de killbill; si no es igual, `B-OCCURRENCE`.

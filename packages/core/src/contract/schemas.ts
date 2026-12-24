@@ -17,6 +17,7 @@ import {
 import { CREATABLE_HOUSEHOLD_TYPES } from "../kernel/household-policy";
 import { INVITE_MAX_USES, INVITE_ROLES, INVITE_STATUSES, REGISTRATION_POLICIES } from "../kernel/invite-policy";
 import { ASSIGNABLE_ROLES, MANAGED_MEMBER_ROLES } from "../kernel/member-policy";
+import { MAX_SAVED_BAR_MODULES } from "../kernel/personalization";
 import {
   isReminderDate,
   isReminderInstant,
@@ -86,6 +87,28 @@ export const householdModuleSchema = z.object({
 });
 export type HouseholdModule = z.infer<typeof householdModuleSchema>;
 
+const widgetIdSchema = z.string().max(100).regex(/^[a-z][a-z0-9]*\.[a-zA-Z0-9]+$/);
+const dashboardArrangementSchema = z.object({ order: z.array(widgetIdSchema).max(200), hidden: z.array(widgetIdSchema).max(200) });
+
+/**
+ * Preferencias del miembro que valen para todos sus clientes (RF-NUC-65); `null`, lo original. Pueden
+ * nombrar widgets y módulos que hoy no se ven: cada cliente decide con `arrangeWidgets` y `barModules`.
+ */
+export const memberPreferencesSchema = z.object({
+  /** Orden de los widgets y cuáles están ocultos. */
+  dashboard: z.object({ order: z.array(z.string()), hidden: z.array(z.string()) }).nullable(),
+  /** Módulos elegidos para la barra inferior, en orden. Se enseñan los tres primeros que se puedan ver. */
+  bar: z.array(z.string()).nullable(),
+});
+export type MemberPreferences = z.infer<typeof memberPreferencesSchema>;
+
+/** `members.setPreferences`: lo que no se envía no cambia; `null` vuelve a lo original. */
+export const memberPreferencesInputSchema = z.object({
+  dashboard: dashboardArrangementSchema.nullable().optional(),
+  bar: z.array(z.string().max(40).regex(/^[a-z][a-z0-9]*$/)).min(1).max(MAX_SAVED_BAR_MODULES).nullable().optional(),
+});
+export type MemberPreferencesInput = z.infer<typeof memberPreferencesInputSchema>;
+
 /** `households.get`: hogar, mi miembro, módulos y permisos efectivos. */
 export const householdDetailSchema = z.object({
   id: z.string(),
@@ -108,6 +131,8 @@ export const householdDetailSchema = z.object({
   attachmentUsage: z.object({ usedBytes: z.number().int(), quotaBytes: z.number().int().nullable() }).optional(),
   /** @since 45 ¿Tengo abierta en este hogar la tarjeta «Primeros pasos» (RF-NUC-04)? */
   firstSteps: z.boolean().optional(),
+  /** @since 54 MI panel y MI barra inferior en este hogar (RF-NUC-65). */
+  preferences: memberPreferencesSchema.optional(),
 });
 export type HouseholdDetail = z.infer<typeof householdDetailSchema>;
 

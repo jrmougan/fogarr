@@ -1,16 +1,17 @@
-import { useRouter } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { useHouseholdModules, useSetModule } from "@fogarr/core/client";
 import type { HouseholdModule } from "@fogarr/core/contract";
 import { failureText } from "@/core/api";
-import type { HouseholdView, WebRegistry } from "@/core/household";
+import { can, MODULE_SETTINGS_ROUTES, type HouseholdView, type WebRegistry } from "@/core/household";
 import { ConfirmDialog, Icon, SwitchField } from "@/ui";
 
 /**
  * Módulos del hogar (RF-NUC-56 a 58): solo los que admite su tipo y existen en esta
  * instancia. Activar es inmediato; desactivar pide confirmación y avisa de que los datos
- * se conservan.
+ * se conservan. Los ajustes de cada módulo están en su propia página: aquí solo se enlaza a ella
+ * (RF-NUC-59).
  */
 export function SettingsModulesPage({ household, registry }: { household: HouseholdView; registry: WebRegistry }) {
   const t = useTranslations();
@@ -47,16 +48,23 @@ export function SettingsModulesPage({ household, registry }: { household: Househ
       ) : null}
       {modules.map((module) => {
         const descriptor = descriptorOf(module.id);
+        const settingsRoute = module.enabled && descriptor?.settings && can(household, descriptor.settings.permission) ? MODULE_SETTINGS_ROUTES[module.id] : undefined;
         return (
-          <SwitchField
-            key={module.id}
-            label={nameOf(module.id)}
-            {...(descriptor ? { description: t(descriptor.descriptionKey), leading: <Icon name={descriptor.icon} /> } : {})}
-            checked={module.enabled}
-            disabled={set.isPending}
-            data-module={module.id}
-            onChange={(event) => (event.target.checked ? apply(module, true) : setTarget(module))}
-          />
+          <div key={module.id} className="flex flex-col">
+            <SwitchField
+              label={nameOf(module.id)}
+              {...(descriptor ? { description: t(descriptor.descriptionKey), leading: <Icon name={descriptor.icon} /> } : {})}
+              checked={module.enabled}
+              disabled={set.isPending}
+              data-module={module.id}
+              onChange={(event) => (event.target.checked ? apply(module, true) : setTarget(module))}
+            />
+            {settingsRoute ? (
+              <Link to={settingsRoute} params={{ householdId: household.id }} className="inline-flex min-h-11 items-center self-start px-3 text-sm text-primary hover:underline" data-module-settings={module.id}>
+                {t("core.settings.moduleSettings", { name: nameOf(module.id) })}
+              </Link>
+            ) : null}
+          </div>
         );
       })}
       <ConfirmDialog

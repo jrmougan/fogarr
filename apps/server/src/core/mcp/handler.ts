@@ -1,12 +1,23 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError } from "@modelcontextprotocol/sdk/types.js";
+import {
+  CallToolRequestSchema,
+  ErrorCode,
+  GetPromptRequestSchema,
+  ListPromptsRequestSchema,
+  ListResourcesRequestSchema,
+  ListResourceTemplatesRequestSchema,
+  ListToolsRequestSchema,
+  McpError,
+  ReadResourceRequestSchema,
+} from "@modelcontextprotocol/sdk/types.js";
 import { isDomainError } from "@fogarr/core/kernel";
 import { InvalidCredentialError, readCredential, type ResolveActor } from "@/core/auth";
 import { SERVER_VERSION } from "@/core/config";
 import { pickLocale } from "@/core/i18n";
 import type { Actor } from "@/core/kernel";
-import type { McpCatalog, McpDeps } from "./tools";
+import type { McpCall, McpDeps } from "./run";
+import type { McpCatalog } from "./tools";
 
 const INSTRUCTIONS = [
   "fogarr es un ERP de hogar. Actúas en nombre de una persona, con sus mismos permisos.",
@@ -75,25 +86,32 @@ export function createMcpHandler(deps: McpHandlerDeps, catalog: McpCatalog): Mcp
   }
 
   function createServer(actor: Actor, request: Request, requestId: string): Server {
-    const server = new Server({ name: "fogarr", title: "fogarr", version: SERVER_VERSION }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS });
-    server.setRequestHandler(ListToolsRequestSchema, async () => {
+    const server = new Server({ name: "fogarr", title: "fogarr", version: SERVER_VERSION }, { capabilities: { tools: {}, resources: {}, prompts: {} }, instructions: INSTRUCTIONS });
+    const callOf = (extra: { signal: AbortSignal }): McpCall => ({
+      actor,
+      requestId,
+      acceptLanguage: request.headers.get("accept-language"),
+      signal: AbortSignal.any([extra.signal, request.signal]),
+    });
+    const listing = async <T>(method: string, list: () => Promise<T[]>): Promise<T[]> => {
       try {
-        return { tools: await catalog.list(actor) };
+        return await list();
       } catch (error) {
         // La persona ya no es miembro del hogar de su clave limitada.
-        if (isDomainError(error)) return { tools: [] };
+        if (isDomainError(error)) return [];
         // El SDK copiaría el mensaje del error en la respuesta.
-        deps.logger.error({ requestId, err: error }, "error no controlado en tools/list");
+        deps.logger.error({ requestId, err: error }, `error no controlado en ${method}`);
         throw new McpError(ErrorCode.InternalError, "Internal error");
       }
-    });
+    };
+    server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: await listing("tools/list", () => catalog.list(actor)) }));
+    server.setRequestHandler(ListPromptsRequestSchema, async () => ({ prompts: await listing("prompts/list", () => catalog.prompts.list(actor)) }));
+    server.setRequestHandler(ListResourcesRequestSchema, async () => ({ resources: await listing("resources/list", () => catalog.resources.list(actor)) }));
+    server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({ resourceTemplates: await listing("resources/templates/list", () => catalog.resources.templates(actor)) }));
+    server.setRequestHandler(GetPromptRequestSchema, ({ params }, extra) => catalog.prompts.get(params.name, params.arguments, callOf(extra)));
+    server.setRequestHandler(ReadResourceRequestSchema, ({ params }, extra) => catalog.resources.read(params.uri, callOf(extra)));
     server.setRequestHandler(CallToolRequestSchema, async ({ params }, extra) => {
-      const result = await catalog.call(params.name, params.arguments, {
-        actor,
-        requestId,
-        acceptLanguage: request.headers.get("accept-language"),
-        signal: AbortSignal.any([extra.signal, request.signal]),
-      });
+      const result = await catalog.call(params.name, params.arguments, callOf(extra));
       if (!result) throw new McpError(ErrorCode.InvalidParams, `Herramienta desconocida: ${params.name.slice(0, 100)}`);
       return result;
     });

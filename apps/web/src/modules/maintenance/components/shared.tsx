@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "use-intl";
 import { useMembers } from "@fogarr/core/client";
 import { formatPlainDate } from "@fogarr/core/lib/dates";
 import { formatMoney } from "@fogarr/core/lib/money";
+import { formatDuration } from "@fogarr/module-maintenance/domain/duration";
 import type { ContactRef } from "@fogarr/module-maintenance/domain/types";
 import { errorStatus, failureText } from "@/core/api";
 import { formatReminderDay, telHref } from "@/core/components";
@@ -27,6 +28,8 @@ export function useFormat() {
     decimal: new Intl.NumberFormat(locale).format(1.1).replace(/\d/g, "") || ",",
     money: (cents: number, currency: string) => formatMoney(cents, currency, locale),
     date: (plainDate: string) => formatPlainDate(plainDate, locale),
+    /** Minutos, legibles: «1 h 30 min». */
+    duration: (minutes: number) => formatDuration(minutes, locale),
     /** Con el día de la semana: «mié, 3 mar 2027». */
     day: (plainDate: string) => formatReminderDay(plainDate, locale),
   };

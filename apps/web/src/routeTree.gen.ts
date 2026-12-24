@@ -40,6 +40,7 @@ import { Route as AppAdminUsersUserIdRouteImport } from './routes/_app/admin/use
 import { Route as AppHHouseholdIdIndexRouteImport } from './routes/_app/h/$householdId/index'
 import { Route as AppHHouseholdIdActivityRouteImport } from './routes/_app/h/$householdId/activity'
 import { Route as AppHHouseholdIdCalendarRouteImport } from './routes/_app/h/$householdId/calendar'
+import { Route as AppHHouseholdIdCustomizeRouteImport } from './routes/_app/h/$householdId/customize'
 import { Route as AppHHouseholdIdExpensesRouteRouteImport } from './routes/_app/h/$householdId/expenses/route'
 import { Route as AppHHouseholdIdListsRouteRouteImport } from './routes/_app/h/$householdId/lists/route'
 import { Route as AppHHouseholdIdMaintenanceRouteRouteImport } from './routes/_app/h/$householdId/maintenance/route'
@@ -61,6 +62,7 @@ import { Route as AppHHouseholdIdExpensesNewRouteImport } from './routes/_app/h/
 import { Route as AppHHouseholdIdExpensesSettingsRouteImport } from './routes/_app/h/$householdId/expenses/settings'
 import { Route as AppHHouseholdIdExpensesTagsRouteImport } from './routes/_app/h/$householdId/expenses/tags'
 import { Route as AppHHouseholdIdListsIndexRouteImport } from './routes/_app/h/$householdId/lists/index'
+import { Route as AppHHouseholdIdListsAddRouteImport } from './routes/_app/h/$householdId/lists/add'
 import { Route as AppHHouseholdIdListsArchivedRouteImport } from './routes/_app/h/$householdId/lists/archived'
 import { Route as AppHHouseholdIdMaintenanceIndexRouteImport } from './routes/_app/h/$householdId/maintenance/index'
 import { Route as AppHHouseholdIdMaintenanceHistoryRouteImport } from './routes/_app/h/$householdId/maintenance/history'
@@ -80,6 +82,7 @@ import { Route as AppHHouseholdIdSettingsMembersRouteImport } from './routes/_ap
 import { Route as AppHHouseholdIdSettingsModulesRouteImport } from './routes/_app/h/$householdId/settings/modules'
 import { Route as AppHHouseholdIdVehiclesIndexRouteImport } from './routes/_app/h/$householdId/vehicles/index'
 import { Route as AppHHouseholdIdVehiclesNewRouteImport } from './routes/_app/h/$householdId/vehicles/new'
+import { Route as AppHHouseholdIdVehiclesRefuelRouteImport } from './routes/_app/h/$householdId/vehicles/refuel'
 import { Route as AppHHouseholdIdVehiclesSettingsRouteImport } from './routes/_app/h/$householdId/vehicles/settings'
 import { Route as AppHHouseholdIdExpensesExpenseIdIndexRouteImport } from './routes/_app/h/$householdId/expenses/$expenseId/index'
 import { Route as AppHHouseholdIdExpensesExpenseIdEditRouteImport } from './routes/_app/h/$householdId/expenses/$expenseId/edit'
@@ -336,6 +339,12 @@ const AppHHouseholdIdCalendarRoute = AppHHouseholdIdCalendarRouteImport.update({
   path: '/calendar',
   getParentRoute: () => AppHHouseholdIdRouteRoute,
 } as any)
+const AppHHouseholdIdCustomizeRoute =
+  AppHHouseholdIdCustomizeRouteImport.update({
+    id: '/customize',
+    path: '/customize',
+    getParentRoute: () => AppHHouseholdIdRouteRoute,
+  } as any)
 const AppHHouseholdIdExpensesRouteRoute =
   AppHHouseholdIdExpensesRouteRouteImport.update({
     id: '/expenses',
@@ -462,6 +471,11 @@ const AppHHouseholdIdListsIndexRoute =
     path: '/',
     getParentRoute: () => AppHHouseholdIdListsRouteRoute,
   } as any)
+const AppHHouseholdIdListsAddRoute = AppHHouseholdIdListsAddRouteImport.update({
+  id: '/add',
+  path: '/add',
+  getParentRoute: () => AppHHouseholdIdListsRouteRoute,
+} as any)
 const AppHHouseholdIdListsArchivedRoute =
   AppHHouseholdIdListsArchivedRouteImport.update({
     id: '/archived',
@@ -573,6 +587,12 @@ const AppHHouseholdIdVehiclesNewRoute =
   AppHHouseholdIdVehiclesNewRouteImport.update({
     id: '/new',
     path: '/new',
+    getParentRoute: () => AppHHouseholdIdVehiclesRouteRoute,
+  } as any)
+const AppHHouseholdIdVehiclesRefuelRoute =
+  AppHHouseholdIdVehiclesRefuelRouteImport.update({
+    id: '/refuel',
+    path: '/refuel',
     getParentRoute: () => AppHHouseholdIdVehiclesRouteRoute,
   } as any)
 const AppHHouseholdIdVehiclesSettingsRoute =
@@ -1219,6 +1239,7 @@ export interface FileRoutesByFullPath {
   '/admin/users/$userId': typeof AppAdminUsersUserIdRoute
   '/h/$householdId/activity': typeof AppHHouseholdIdActivityRoute
   '/h/$householdId/calendar': typeof AppHHouseholdIdCalendarRoute
+  '/h/$householdId/customize': typeof AppHHouseholdIdCustomizeRoute
   '/h/$householdId/notifications': typeof AppHHouseholdIdNotificationsRoute
   '/admin/users/': typeof AppAdminUsersIndexRoute
   '/h/$householdId/': typeof AppHHouseholdIdIndexRoute
@@ -1232,6 +1253,7 @@ export interface FileRoutesByFullPath {
   '/h/$householdId/expenses/new': typeof AppHHouseholdIdExpensesNewRoute
   '/h/$householdId/expenses/settings': typeof AppHHouseholdIdExpensesSettingsRoute
   '/h/$householdId/expenses/tags': typeof AppHHouseholdIdExpensesTagsRoute
+  '/h/$householdId/lists/add': typeof AppHHouseholdIdListsAddRoute
   '/h/$householdId/lists/archived': typeof AppHHouseholdIdListsArchivedRoute
   '/h/$householdId/maintenance/history': typeof AppHHouseholdIdMaintenanceHistoryRoute
   '/h/$householdId/maintenance/reports': typeof AppHHouseholdIdMaintenanceReportsRoute
@@ -1246,6 +1268,7 @@ export interface FileRoutesByFullPath {
   '/h/$householdId/settings/members': typeof AppHHouseholdIdSettingsMembersRoute
   '/h/$householdId/settings/modules': typeof AppHHouseholdIdSettingsModulesRoute
   '/h/$householdId/vehicles/new': typeof AppHHouseholdIdVehiclesNewRoute
+  '/h/$householdId/vehicles/refuel': typeof AppHHouseholdIdVehiclesRefuelRoute
   '/h/$householdId/vehicles/settings': typeof AppHHouseholdIdVehiclesSettingsRoute
   '/h/$householdId/contacts/': typeof AppHHouseholdIdContactsIndexRoute
   '/h/$householdId/documents/': typeof AppHHouseholdIdDocumentsIndexRoute
@@ -1383,6 +1406,7 @@ export interface FileRoutesByTo {
   '/admin/users/$userId': typeof AppAdminUsersUserIdRoute
   '/h/$householdId/activity': typeof AppHHouseholdIdActivityRoute
   '/h/$householdId/calendar': typeof AppHHouseholdIdCalendarRoute
+  '/h/$householdId/customize': typeof AppHHouseholdIdCustomizeRoute
   '/h/$householdId/notifications': typeof AppHHouseholdIdNotificationsRoute
   '/admin/users': typeof AppAdminUsersIndexRoute
   '/h/$householdId': typeof AppHHouseholdIdIndexRoute
@@ -1396,6 +1420,7 @@ export interface FileRoutesByTo {
   '/h/$householdId/expenses/new': typeof AppHHouseholdIdExpensesNewRoute
   '/h/$householdId/expenses/settings': typeof AppHHouseholdIdExpensesSettingsRoute
   '/h/$householdId/expenses/tags': typeof AppHHouseholdIdExpensesTagsRoute
+  '/h/$householdId/lists/add': typeof AppHHouseholdIdListsAddRoute
   '/h/$householdId/lists/archived': typeof AppHHouseholdIdListsArchivedRoute
   '/h/$householdId/maintenance/history': typeof AppHHouseholdIdMaintenanceHistoryRoute
   '/h/$householdId/maintenance/reports': typeof AppHHouseholdIdMaintenanceReportsRoute
@@ -1410,6 +1435,7 @@ export interface FileRoutesByTo {
   '/h/$householdId/settings/members': typeof AppHHouseholdIdSettingsMembersRoute
   '/h/$householdId/settings/modules': typeof AppHHouseholdIdSettingsModulesRoute
   '/h/$householdId/vehicles/new': typeof AppHHouseholdIdVehiclesNewRoute
+  '/h/$householdId/vehicles/refuel': typeof AppHHouseholdIdVehiclesRefuelRoute
   '/h/$householdId/vehicles/settings': typeof AppHHouseholdIdVehiclesSettingsRoute
   '/h/$householdId/contacts': typeof AppHHouseholdIdContactsIndexRoute
   '/h/$householdId/documents': typeof AppHHouseholdIdDocumentsIndexRoute
@@ -1558,6 +1584,7 @@ export interface FileRoutesById {
   '/_app/admin/users/$userId': typeof AppAdminUsersUserIdRoute
   '/_app/h/$householdId/activity': typeof AppHHouseholdIdActivityRoute
   '/_app/h/$householdId/calendar': typeof AppHHouseholdIdCalendarRoute
+  '/_app/h/$householdId/customize': typeof AppHHouseholdIdCustomizeRoute
   '/_app/h/$householdId/notifications': typeof AppHHouseholdIdNotificationsRoute
   '/_app/admin/users/': typeof AppAdminUsersIndexRoute
   '/_app/h/$householdId/': typeof AppHHouseholdIdIndexRoute
@@ -1571,6 +1598,7 @@ export interface FileRoutesById {
   '/_app/h/$householdId/expenses/new': typeof AppHHouseholdIdExpensesNewRoute
   '/_app/h/$householdId/expenses/settings': typeof AppHHouseholdIdExpensesSettingsRoute
   '/_app/h/$householdId/expenses/tags': typeof AppHHouseholdIdExpensesTagsRoute
+  '/_app/h/$householdId/lists/add': typeof AppHHouseholdIdListsAddRoute
   '/_app/h/$householdId/lists/archived': typeof AppHHouseholdIdListsArchivedRoute
   '/_app/h/$householdId/maintenance/history': typeof AppHHouseholdIdMaintenanceHistoryRoute
   '/_app/h/$householdId/maintenance/reports': typeof AppHHouseholdIdMaintenanceReportsRoute
@@ -1585,6 +1613,7 @@ export interface FileRoutesById {
   '/_app/h/$householdId/settings/members': typeof AppHHouseholdIdSettingsMembersRoute
   '/_app/h/$householdId/settings/modules': typeof AppHHouseholdIdSettingsModulesRoute
   '/_app/h/$householdId/vehicles/new': typeof AppHHouseholdIdVehiclesNewRoute
+  '/_app/h/$householdId/vehicles/refuel': typeof AppHHouseholdIdVehiclesRefuelRoute
   '/_app/h/$householdId/vehicles/settings': typeof AppHHouseholdIdVehiclesSettingsRoute
   '/_app/h/$householdId/contacts/': typeof AppHHouseholdIdContactsIndexRoute
   '/_app/h/$householdId/documents/': typeof AppHHouseholdIdDocumentsIndexRoute
@@ -1733,6 +1762,7 @@ export interface FileRouteTypes {
     | '/admin/users/$userId'
     | '/h/$householdId/activity'
     | '/h/$householdId/calendar'
+    | '/h/$householdId/customize'
     | '/h/$householdId/notifications'
     | '/admin/users/'
     | '/h/$householdId/'
@@ -1746,6 +1776,7 @@ export interface FileRouteTypes {
     | '/h/$householdId/expenses/new'
     | '/h/$householdId/expenses/settings'
     | '/h/$householdId/expenses/tags'
+    | '/h/$householdId/lists/add'
     | '/h/$householdId/lists/archived'
     | '/h/$householdId/maintenance/history'
     | '/h/$householdId/maintenance/reports'
@@ -1760,6 +1791,7 @@ export interface FileRouteTypes {
     | '/h/$householdId/settings/members'
     | '/h/$householdId/settings/modules'
     | '/h/$householdId/vehicles/new'
+    | '/h/$householdId/vehicles/refuel'
     | '/h/$householdId/vehicles/settings'
     | '/h/$householdId/contacts/'
     | '/h/$householdId/documents/'
@@ -1897,6 +1929,7 @@ export interface FileRouteTypes {
     | '/admin/users/$userId'
     | '/h/$householdId/activity'
     | '/h/$householdId/calendar'
+    | '/h/$householdId/customize'
     | '/h/$householdId/notifications'
     | '/admin/users'
     | '/h/$householdId'
@@ -1910,6 +1943,7 @@ export interface FileRouteTypes {
     | '/h/$householdId/expenses/new'
     | '/h/$householdId/expenses/settings'
     | '/h/$householdId/expenses/tags'
+    | '/h/$householdId/lists/add'
     | '/h/$householdId/lists/archived'
     | '/h/$householdId/maintenance/history'
     | '/h/$householdId/maintenance/reports'
@@ -1924,6 +1958,7 @@ export interface FileRouteTypes {
     | '/h/$householdId/settings/members'
     | '/h/$householdId/settings/modules'
     | '/h/$householdId/vehicles/new'
+    | '/h/$householdId/vehicles/refuel'
     | '/h/$householdId/vehicles/settings'
     | '/h/$householdId/contacts'
     | '/h/$householdId/documents'
@@ -2071,6 +2106,7 @@ export interface FileRouteTypes {
     | '/_app/admin/users/$userId'
     | '/_app/h/$householdId/activity'
     | '/_app/h/$householdId/calendar'
+    | '/_app/h/$householdId/customize'
     | '/_app/h/$householdId/notifications'
     | '/_app/admin/users/'
     | '/_app/h/$householdId/'
@@ -2084,6 +2120,7 @@ export interface FileRouteTypes {
     | '/_app/h/$householdId/expenses/new'
     | '/_app/h/$householdId/expenses/settings'
     | '/_app/h/$householdId/expenses/tags'
+    | '/_app/h/$householdId/lists/add'
     | '/_app/h/$householdId/lists/archived'
     | '/_app/h/$householdId/maintenance/history'
     | '/_app/h/$householdId/maintenance/reports'
@@ -2098,6 +2135,7 @@ export interface FileRouteTypes {
     | '/_app/h/$householdId/settings/members'
     | '/_app/h/$householdId/settings/modules'
     | '/_app/h/$householdId/vehicles/new'
+    | '/_app/h/$householdId/vehicles/refuel'
     | '/_app/h/$householdId/vehicles/settings'
     | '/_app/h/$householdId/contacts/'
     | '/_app/h/$householdId/documents/'
@@ -2440,6 +2478,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHHouseholdIdCalendarRouteImport
       parentRoute: typeof AppHHouseholdIdRouteRoute
     }
+    '/_app/h/$householdId/customize': {
+      id: '/_app/h/$householdId/customize'
+      path: '/customize'
+      fullPath: '/h/$householdId/customize'
+      preLoaderRoute: typeof AppHHouseholdIdCustomizeRouteImport
+      parentRoute: typeof AppHHouseholdIdRouteRoute
+    }
     '/_app/h/$householdId/expenses': {
       id: '/_app/h/$householdId/expenses'
       path: '/expenses'
@@ -2587,6 +2632,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHHouseholdIdListsIndexRouteImport
       parentRoute: typeof AppHHouseholdIdListsRouteRoute
     }
+    '/_app/h/$householdId/lists/add': {
+      id: '/_app/h/$householdId/lists/add'
+      path: '/add'
+      fullPath: '/h/$householdId/lists/add'
+      preLoaderRoute: typeof AppHHouseholdIdListsAddRouteImport
+      parentRoute: typeof AppHHouseholdIdListsRouteRoute
+    }
     '/_app/h/$householdId/lists/archived': {
       id: '/_app/h/$householdId/lists/archived'
       path: '/archived'
@@ -2718,6 +2770,13 @@ declare module '@tanstack/react-router' {
       path: '/new'
       fullPath: '/h/$householdId/vehicles/new'
       preLoaderRoute: typeof AppHHouseholdIdVehiclesNewRouteImport
+      parentRoute: typeof AppHHouseholdIdVehiclesRouteRoute
+    }
+    '/_app/h/$householdId/vehicles/refuel': {
+      id: '/_app/h/$householdId/vehicles/refuel'
+      path: '/refuel'
+      fullPath: '/h/$householdId/vehicles/refuel'
+      preLoaderRoute: typeof AppHHouseholdIdVehiclesRefuelRouteImport
       parentRoute: typeof AppHHouseholdIdVehiclesRouteRoute
     }
     '/_app/h/$householdId/vehicles/settings': {
@@ -3537,6 +3596,7 @@ const AppHHouseholdIdExpensesRouteRouteWithChildren =
   )
 
 interface AppHHouseholdIdListsRouteRouteChildren {
+  AppHHouseholdIdListsAddRoute: typeof AppHHouseholdIdListsAddRoute
   AppHHouseholdIdListsArchivedRoute: typeof AppHHouseholdIdListsArchivedRoute
   AppHHouseholdIdListsIndexRoute: typeof AppHHouseholdIdListsIndexRoute
   AppHHouseholdIdListsListIdShopRoute: typeof AppHHouseholdIdListsListIdShopRoute
@@ -3546,6 +3606,7 @@ interface AppHHouseholdIdListsRouteRouteChildren {
 
 const AppHHouseholdIdListsRouteRouteChildren: AppHHouseholdIdListsRouteRouteChildren =
   {
+    AppHHouseholdIdListsAddRoute: AppHHouseholdIdListsAddRoute,
     AppHHouseholdIdListsArchivedRoute: AppHHouseholdIdListsArchivedRoute,
     AppHHouseholdIdListsIndexRoute: AppHHouseholdIdListsIndexRoute,
     AppHHouseholdIdListsListIdShopRoute: AppHHouseholdIdListsListIdShopRoute,
@@ -3787,6 +3848,7 @@ const AppHHouseholdIdSettingsRouteRouteWithChildren =
 
 interface AppHHouseholdIdVehiclesRouteRouteChildren {
   AppHHouseholdIdVehiclesNewRoute: typeof AppHHouseholdIdVehiclesNewRoute
+  AppHHouseholdIdVehiclesRefuelRoute: typeof AppHHouseholdIdVehiclesRefuelRoute
   AppHHouseholdIdVehiclesSettingsRoute: typeof AppHHouseholdIdVehiclesSettingsRoute
   AppHHouseholdIdVehiclesIndexRoute: typeof AppHHouseholdIdVehiclesIndexRoute
   AppHHouseholdIdVehiclesVehicleIdCostsRoute: typeof AppHHouseholdIdVehiclesVehicleIdCostsRoute
@@ -3827,6 +3889,7 @@ interface AppHHouseholdIdVehiclesRouteRouteChildren {
 const AppHHouseholdIdVehiclesRouteRouteChildren: AppHHouseholdIdVehiclesRouteRouteChildren =
   {
     AppHHouseholdIdVehiclesNewRoute: AppHHouseholdIdVehiclesNewRoute,
+    AppHHouseholdIdVehiclesRefuelRoute: AppHHouseholdIdVehiclesRefuelRoute,
     AppHHouseholdIdVehiclesSettingsRoute: AppHHouseholdIdVehiclesSettingsRoute,
     AppHHouseholdIdVehiclesIndexRoute: AppHHouseholdIdVehiclesIndexRoute,
     AppHHouseholdIdVehiclesVehicleIdCostsRoute:
@@ -3911,6 +3974,7 @@ interface AppHHouseholdIdRouteRouteChildren {
   AppHHouseholdIdVehiclesRouteRoute: typeof AppHHouseholdIdVehiclesRouteRouteWithChildren
   AppHHouseholdIdActivityRoute: typeof AppHHouseholdIdActivityRoute
   AppHHouseholdIdCalendarRoute: typeof AppHHouseholdIdCalendarRoute
+  AppHHouseholdIdCustomizeRoute: typeof AppHHouseholdIdCustomizeRoute
   AppHHouseholdIdNotificationsRoute: typeof AppHHouseholdIdNotificationsRoute
   AppHHouseholdIdIndexRoute: typeof AppHHouseholdIdIndexRoute
   AppHHouseholdIdContactsContactIdRoute: typeof AppHHouseholdIdContactsContactIdRoute
@@ -3934,6 +3998,7 @@ const AppHHouseholdIdRouteRouteChildren: AppHHouseholdIdRouteRouteChildren = {
     AppHHouseholdIdVehiclesRouteRouteWithChildren,
   AppHHouseholdIdActivityRoute: AppHHouseholdIdActivityRoute,
   AppHHouseholdIdCalendarRoute: AppHHouseholdIdCalendarRoute,
+  AppHHouseholdIdCustomizeRoute: AppHHouseholdIdCustomizeRoute,
   AppHHouseholdIdNotificationsRoute: AppHHouseholdIdNotificationsRoute,
   AppHHouseholdIdIndexRoute: AppHHouseholdIdIndexRoute,
   AppHHouseholdIdContactsContactIdRoute: AppHHouseholdIdContactsContactIdRoute,

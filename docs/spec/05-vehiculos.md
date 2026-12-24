@@ -759,7 +759,8 @@ export const vehiclesDescriptor: ModuleDescriptor = {
   entities: [/* tabla siguiente */],
   events: [/* los del apartado 9.1, con su esquema zod y `audit` */],
   dashboard: [{ id: "vehicles.upcoming", order: 40, size: "wide", permission: "vehicles.vehicle.read" }],
-  settings: { schema: vehiclesSettingsSchema, defaults: vehiclesSettingsDefaults },   // apartado 4.3
+  settings: { schema: vehiclesSettingsSchema, defaults: vehiclesSettingsDefaults, href: "/vehicles/settings", permission: "vehicles.settings.manage" },   // apartado 4.3
+  quickActions: [{ id: "vehicles.newRefuel", labelKey: "vehicles.quickAction.newRefuel", icon: "Fuel", href: "/vehicles/refuel", order: 40, permission: "vehicles.log.create" }],
   offline: { level: "queue" },
 };
 ```
@@ -926,6 +927,7 @@ Las rutas son **idénticas en los dos clientes**. La columna «Cliente» indica 
 | `/vehicles/{vehicleId}/fines` · `/new` · `/{id}` | Multas | web + app | |
 | `/vehicles/{vehicleId}/costs` | Costes y TCO | web + app | En la web, además, la exportación a CSV (RF-VEH-43), que es `solo web` |
 | `/vehicles/go/{entityType}/{entityId}` | Redirección | web + app | Sin interfaz propia: resuelve con `entities.locate` y sustituye la ruta por la canónica del registro (apartado 4.4). Si el registro ya no existe, vuelve al garaje con un aviso |
+| `/vehicles/refuel` | Nuevo repostaje desde el botón «+» | web (la aplicación, pendiente) | Con un vehículo, lleva a su alta; con varios, se elige (RF-NUC-66) |
 | `/vehicles/settings` | Ajustes del módulo | solo web | Perfil de país, formato de consumo, umbrales, antelaciones, valores por defecto de «Añadir a Gastos» |
 
 Los documentos no tienen ruta propia: se ven y se añaden en la pestaña «Papeles» con `<DocumentList>` del núcleo, y también en `/h/{householdId}/documents`. El detalle de un taller, una aseguradora o una estación de ITV es la ficha del contacto, en `/h/{householdId}/contacts`.

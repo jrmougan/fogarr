@@ -103,6 +103,8 @@ import {
   memberListInputSchema,
   memberRemoveInputSchema,
   memberRemoveOutputSchema,
+  memberPreferencesInputSchema,
+  memberPreferencesSchema,
   memberSchema,
   memberUpdateInputSchema,
   meSchema,
@@ -596,6 +598,13 @@ export const coreContract = {
       .route({ method: "DELETE", path: householdRoute("/members/{memberId}"), summary: "Salir del hogar o expulsar a un miembro" })
       .input(memberParams.extend(memberRemoveInputSchema.shape))
       .output(memberRemoveOutputSchema),
+    // Preferencia personal: solo la mía, también con el hogar archivado. Escribe con un permiso de
+    // lectura, así que el servicio exige `requireWritingActor`.
+    setPreferences: base
+      .meta({ module: "core", permission: "core.household.read", since: 54 })
+      .route({ method: "PUT", path: householdRoute("/members/{memberId}/preferences"), summary: "Mi panel (orden y widgets ocultos) y los módulos de mi barra inferior" })
+      .input(memberParams.extend(memberPreferencesInputSchema.shape))
+      .output(memberPreferencesSchema),
   },
   invites: {
     // Listar y revocar valen también con el hogar archivado (RF-NUC-46), y `core.member.invite`

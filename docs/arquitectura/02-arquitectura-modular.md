@@ -456,7 +456,12 @@ export interface ModuleDescriptor {
   events: EventDef[];                   // eventos que emite: nombre + esquema zod del payload + audit
   documentKinds?: DocumentKindDef[];    // tipos de documento propios, además de los del núcleo (apartado 6.13)
   dashboard?: DashboardWidgetDef[];     // widgets que aporta al panel (solo la declaración)
-  settings?: { schema: ZodType; defaults: unknown };        // ajustes del módulo por hogar
+  quickActions?: QuickActionDef[];      // acciones del botón «+» del hogar: pocas, y solo datos (RF-NUC-66)
+  settings?: {                          // ajustes del módulo por hogar (RF-NUC-59)
+    schema: ZodType; defaults: unknown;
+    href: string;                       // su página, dentro del módulo: "/vehicles/settings"
+    permission: string;                 // permiso del módulo para cambiarlos
+  };
   offline: {
     level: "cache" | "queue" | "replica";                   // 05-clientes-y-api.md, apartado 6
     scope?: string;                     // ámbito de sincronización si level = "replica" (= id del módulo)
@@ -501,6 +506,18 @@ export interface DocumentKindDef {
   key: string;                          // "<moduleId>.<clave>", p. ej. "vehicles.registration"
   labelKey: string;
   permission?: string;                  // permiso del módulo que hace falta, además del acceso, para ver estos documentos
+}
+
+export interface QuickActionDef {
+  id: string;                           // "vehicles.newRefuel"
+  labelKey: string;
+  icon: string;
+  href: string;                         // relativo a /h/[householdId]; admite parámetros ("/expenses/new?scan=1")
+  order: number;
+  permission: string;                   // el de lo que se va a hacer
+  clients?: Array<"web" | "app">;
+  statuses?: readonly HouseholdStatus[]; // por defecto, ACTIVE y SETTLING; nunca ARCHIVED
+  feature?: "ocr";                      // solo si la instancia lo ofrece (meta.features)
 }
 
 export interface DashboardWidgetDef {
@@ -572,6 +589,8 @@ export interface ServerModuleManifest {
     costTargets?: () => Promise<CostTargetProvider>;      // si alguna entidad declara costAllocationPermission (apartado 6.8)
     costCopies?: () => Promise<CostCopies>;       // si guarda el importe de sus costes: una por entidad costable (apartado 6.8, regla 10)
     mcp?: () => Promise<readonly McpTool[]>;      // herramientas MCP, declaradas con defineMcpTool
+    mcpResources?: () => Promise<readonly McpResource[]>;   // recursos de solo lectura, con defineMcpResource
+    mcpPrompts?: () => Promise<readonly McpPrompt[]>;       // plantillas, con defineMcpPrompt
     export?: () => Promise<HouseholdExporter>;    // exportación del hogar (obligatorio; `tableExporter` de `@/core/export`)
     sync?: () => Promise<SyncProvider>;           // solo módulos con offline.level = "replica"
     visibility?: () => Promise<VisibilityProvider>;       // solo módulos con entidades que no ve todo el hogar (apartado 6.7)
@@ -1170,11 +1189,11 @@ export const vehiclesRouter = api.vehicles.router({
 
 **Tiempo real — `@/core/realtime`**: `publish(ctx, topic, payload)` (usa `NOTIFY`) y `GET /api/v1/households/{householdId}/stream?topics=...` (SSE). **Es una ruta del contrato** (`realtime.stream`, con sus metadatos y sus guardas como cualquier otra, y presente en `openapi.json`): la salida se declara con `eventIterator(...)` de `@orpc/contract`, el manejador es un generador asíncrono y `OpenAPIHandler` lo emite como `text/event-stream`. No se usa `streamSSE` de `hono/streaming` ni ninguna ruta de Hono suelta, así que no hay excepción a «todo es contrato». El generador termina con la señal de cancelación de la petición y con la parada del proceso (apartado 2.1). Tema: `<moduleId>.<entityType>.<entityId>`. *Hook* compartido `useLiveTopic(topic, onMessage)` en `@fogarr/core/client`; cada cliente aporta el transporte (la web, `EventSource` con la cookie de sesión; la aplicación, `fetch` en modo *streaming*, solo en primer plano).
 
-**MCP — `@/core/mcp`** (`docs/cambios/2026-12-20-servidor-mcp.md`): un único punto `POST /api/mcp`, sin estado, servido con el transporte web estándar del SDK (`WebStandardStreamableHTTPServerTransport`) y autenticado solo con claves de API. Cada módulo **declara** sus herramientas en `providers.mcp` (`defineMcpTool`, nombre `<moduleId>_<verbo>_<objeto>`): título, descripción, acceso (`read`, `write` o `destructive`), permiso, entrada zod y un manejador que llama a los **servicios** del módulo con un `HouseholdContext` (`actor.kind = "api"`), no a la API por HTTP. El núcleo aplica a todas la misma cadena que la API: entrada (con `householdId` e `idempotencyKey`, que añade él) → contexto de hogar → módulo activo → permiso → idempotencia → servicio → traducción de errores → importes legibles. Un módulo inactivo responde `MODULE_DISABLED`; un hogar ajeno, `NOT_FOUND`. Un módulo nuevo solo escribe `mcp/tools.ts`, lo enlaza en su manifiesto y prueba cada herramienta con `createMcpHarness` (`core/testing/mcp.ts`).
+**MCP — `@/core/mcp`** (`docs/cambios/2026-12-20-servidor-mcp.md`): un único punto `POST /api/mcp`, sin estado, servido con el transporte web estándar del SDK (`WebStandardStreamableHTTPServerTransport`) y autenticado solo con claves de API. Cada módulo **declara** sus herramientas en `providers.mcp` (`defineMcpTool`, nombre `<moduleId>_<verbo>_<objeto>`): título, descripción, acceso (`read`, `write` o `destructive`), permiso, entrada zod y un manejador que llama a los **servicios** del módulo con un `HouseholdContext` (`actor.kind = "api"`), no a la API por HTTP. El núcleo aplica a todas la misma cadena que la API: entrada (con `householdId` e `idempotencyKey`, que añade él) → contexto de hogar → módulo activo → permiso → idempotencia → servicio → traducción de errores → importes legibles. Un módulo inactivo responde `MODULE_DISABLED`; un hogar ajeno, `NOT_FOUND`. Un módulo nuevo solo escribe `mcp/tools.ts`, lo enlaza en su manifiesto y prueba cada herramienta con `createMcpHarness` (`core/testing/mcp.ts`). Los **recursos** (`providers.mcpResources`) y las **plantillas** (`providers.mcpPrompts`) se declaran igual y pasan por la misma cadena, sin idempotencia porque no escriben (RF-NUC-146).
 
 **Búsqueda — `@/core/search`**: `providers.search` (`SearchProvider`: qué entidades busca, `search` y, si hay pantalla, `moreHref`), expuesta en `GET /api/v1/households/{householdId}/search`. Sin índice ni extensiones de PostgreSQL: el módulo compara con `matchesSearch(eb, { raw, stored }, query)`, que quita tildes y mayúsculas, y filtra en la consulta lo que el miembro no ve. El núcleo llama a cada fuente en una transacción de solo lectura con 800 ms de plazo, cuatro a la vez en todo el proceso, y pasa cada resultado por el `readPermission` de su entidad y por su resolutor. Un módulo sin `providers.search`, o que no decide sobre una de sus entidades, hace fallar `registry.test.ts`.
 
-**Panel**: cada módulo declara sus widgets en `descriptor.dashboard` y aporta un componente por cliente (apartado 3.4). El panel de la web y el de la aplicación pintan los widgets de los módulos activos para los que el miembro tiene permiso.
+**Panel**: cada módulo declara sus widgets en `descriptor.dashboard` y aporta un componente por cliente (apartado 3.4). El panel de la web y el de la aplicación pintan los widgets de los módulos activos para los que el miembro tiene permiso, en el orden que él haya elegido (`arrangeWidgets` de `@fogarr/core/kernel`, RF-NUC-65). Las acciones del botón «+» salen igual de `descriptor.quickActions` (`quickActionsFor`).
 
 **Entidades**: `resolveEntities(ctx, input)` (`apps/server/src/core/entities/`) en el servidor y `POST /api/v1/households/{householdId}/entities/resolve` para los clientes; devuelven `{ items: [{ ref, title, subtitle?, icon, href }], nextCursor: null }` con el título listo para pintar y el `href` completo (`/h/{householdId}/…`); lo que no existe, es de un módulo inactivo o el miembro no puede ver se omite sin error (RF-NUC-164). Del núcleo solo se resuelve `member`. El `href` es el que devuelve el `EntityResolver` del módulo si lo aporta (ruta canónica de una entidad hija, que depende de su padre) y, si no, `EntityDef.href(id)` del descriptor. Todo lo que el servidor compone con una entidad (notificaciones, agenda, búsqueda, procedencia de un gasto) usa `resolveEntities`, así que lleva la ruta canónica. **Convención única de respaldo**: cuando un cliente solo tiene el `EntityRef` (un enlace guardado, un aviso antiguo) usa `EntityDef.href`, que para entidades hijas es siempre `/<moduleId>/go/{entityType}/{entityId}`: una ruta sin interfaz propia, presente en web y aplicación, que resuelve la entidad y sustituye la ruta por la canónica. Ningún módulo inventa otro esquema de redirección.
 

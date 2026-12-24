@@ -53,6 +53,13 @@ export function useCreateHousehold() {
   return useMutation(api.households.create.mutationOptions({ onSuccess: invalidate }));
 }
 
+/** Guarda MI panel y MI barra inferior en el hogar (`contract.core.members.setPreferences`, revisión 54). */
+export function useSetMemberPreferences() {
+  const api = useCoreApi();
+  const invalidate = useInvalidateCore();
+  return useMutation(api.members.setPreferences.mutationOptions({ onSuccess: invalidate }));
+}
+
 /** Cambia nombre, zona horaria, idioma o icono (`contract.core.households.update`). */
 export function useUpdateHousehold() {
   const api = useCoreApi();

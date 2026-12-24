@@ -62,6 +62,7 @@ export async function listTasks(ctx: HouseholdContext, input: ListInput, _t: Tra
     );
   }
   if (dueBefore !== undefined) query = query.where("nextDueDate", "<=", dueBefore);
+  if (input.priority !== undefined) query = query.where("priority", "=", input.priority);
   if (input.assigneeMemberId !== undefined) {
     const memberId = input.assigneeMemberId === "me" ? ctx.member.id : input.assigneeMemberId;
     const turns = await turnTaskIds(ctx, memberId);

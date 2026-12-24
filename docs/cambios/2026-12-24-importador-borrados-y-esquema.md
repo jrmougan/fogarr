@@ -27,7 +27,7 @@ Solo el importador (`apps/server/scripts/import-killbill/`). Sin migraciones ni 
 - **Etiquetas:** la huella por campo de categorías y listas.
 - **Versiones de killbill:** siete, una a una (`07`, 8.2). Lo desconocido se sigue rechazando.
 
-## Decisiones conservadoras (por confirmar)
+## Decisiones conservadoras (confirmadas por el mantenedor el 2026-12-24)
 
 1. **Un hogar a la espera de borrarse no detiene la importación: se deja como está.** Ejemplo: cierras «Piso» el lunes
    y repites la importación el martes. «Casa» se pone al día y «Piso» no se toca. Si lo recuperas el jueves, la

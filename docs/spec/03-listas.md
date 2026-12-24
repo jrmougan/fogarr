@@ -614,6 +614,7 @@ Rutas bajo `/h/{householdId}/lists`, **idénticas en la web y en la aplicación*
 | Detalle | `/lists/{listId}` | web + app | MVP |
 | Enlace a un elemento | `/lists/items/{itemId}` (redirige al detalle de su lista con el elemento resaltado) | web + app | v1 |
 | Modo compra | `/lists/{listId}/shop` | web + app | v1 |
+| Añadir a la lista | `/lists/add` (§6.7) | web (la aplicación, pendiente) | v1 |
 | Archivadas | `/lists/archived` | web + app | MVP |
 | Plantillas (gestión) | `/lists/templates` | solo web | v1 |
 | Pasillos del hogar | `/lists/settings/aisles` | solo web | v1 |
@@ -708,6 +709,15 @@ Plantillas y recurrencias no se replican: se consultan con conexión (caché de 
 **Estado hoy (primer corte de la fase 4, `docs/cambios/2026-12-10-app-listas.md`).** El servidor ya sirve la réplica (`GET …/sync`, RF-NUC-161, `docs/cambios/2026-12-20-sincronizacion-y-replica.md`) y la lógica pura del cliente existe (`src/domain/replica.ts`); falta en la aplicación, antes de apagar killbill (RF-LIS-17). En su lugar: caché de consultas persistida en SQLite (7 días) y precarga, desde el índice y el widget, de la instantánea de cada lista activa (máximo 30, confirmado el 2026-12-20); una lista que no se precargó nunca con conexión no se abre sin ella. Las escrituras de elementos van SIEMPRE por la cola (también con conexión; confirmado el 2026-12-20), con cambio optimista sobre la instantánea en caché; reordenar elementos y listas no está en la aplicación. No hay sincronización incremental: con la lista abierta se vuelve a pedir su instantánea cada 15 s, al recuperar la red y al vaciarse la cola. Las listas de las que se pierde la visibilidad desaparecen al refrescar el índice; su instantánea en caché caduca a los 7 días.
 
 **Compatibilidad de versiones.** La aplicación comprueba con `useServerSupports` los procedimientos de v1 antes de ofrecerlos; un tipo de entidad de `/sync` que una aplicación antigua no conoce se ignora.
+
+### 6.7 Añadir a la lista — `/lists/add` (solo web, por ahora)
+
+Adonde lleva la acción «Añadir a la lista» del botón «+» global (RF-NUC-66). El módulo la declara en `quickActions` de su descriptor (`lists.addItem`, con `lists.item.create`).
+
+- Se elige la lista (propone la primera de la compra) y se escribe en la misma captura rápida del detalle: cantidad, aviso de repetido (RF-LIS-07), sugerencias y «Frecuentes» (RF-LIS-20). Cambiar de lista conserva lo tecleado.
+- No se sale al añadir, para apuntar varias cosas seguidas. En una lista con secciones el elemento entra sin sección (RF-LIS-24).
+- Lo que no se ha podido añadir, también sin red, sigue en pantalla con «Reintentar» y «Quitar».
+- En el modo compra no hay botón «+» (pantalla completa, RF-LIS-19): tiene su propio campo para añadir.
 
 ## 7. Permisos por rol
 

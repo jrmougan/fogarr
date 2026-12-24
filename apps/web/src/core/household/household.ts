@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { notFound } from "@tanstack/react-router";
-import type { HouseholdDetail } from "@fogarr/core/contract";
+import type { HouseholdDetail, MemberPreferences } from "@fogarr/core/contract";
 import type { ModuleId } from "@fogarr/core/kernel";
 import { errorStatus, type ApiQueryUtils } from "@/core/api";
 import { ensureMessages } from "@/core/i18n";
@@ -29,6 +29,8 @@ export interface HouseholdView {
   permissions: readonly string[];
   /** ¿Tengo abierta en este hogar la tarjeta «Primeros pasos» (RF-NUC-04)? */
   firstSteps?: boolean;
+  /** Mi panel y mi barra inferior (RF-NUC-65); sin ellas, lo original. */
+  preferences?: MemberPreferences;
 }
 
 /** Contexto del enrutador: lo crea `src/router.ts` y lo reciben las guardas de las rutas. */
@@ -97,6 +99,7 @@ export function toHouseholdView(detail: HouseholdDetail, hasModule: (moduleId: s
     inactiveModules: detail.modules.filter((module) => !module.enabled && module.allowed && hasModule(module.id)).map(({ id, name }) => ({ id, name })),
     permissions: detail.permissions,
     firstSteps: detail.firstSteps ?? false,
+    preferences: detail.preferences ?? { dashboard: null, bar: null },
   };
 }
 

@@ -7,6 +7,9 @@
     "nav": {
       "index": "Listas"
     },
+    "quickAction": {
+      "addItem": "Añadir a la lista"
+    },
     "perm": {
       "listRead": "Ver listas",
       "listCreate": "Crear listas",
@@ -186,6 +189,19 @@
       "openPhoto": "Ver la foto de «{name}»",
       "photoOf": "Foto de «{name}»",
       "estimated": "Estimado: {total}"
+    },
+    "add": {
+      "title": "Añadir a la lista",
+      "list": "Lista",
+      "open": "Abrir «{name}»",
+      "added": "«{name}», añadido a «{list}»",
+      "failed": "No se ha añadido «{name}» a «{list}». {reason}",
+      "retry": "Reintentar «{name}»",
+      "dismiss": "Quitar el aviso de «{name}»",
+      "dismissShort": "Quitar",
+      "noLists": "Todavía no hay ninguna lista",
+      "createList": "Crear una lista",
+      "readOnly": "El hogar está archivado: no se puede añadir nada"
     },
     "item": {
       "title": "Editar elemento",

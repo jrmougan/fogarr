@@ -6,6 +6,14 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 54 (sin publicar)
+
+Panel y barra inferior de cada miembro, y prioridad de las tareas (`docs/cambios/2026-12-24-panel-acciones-rapidas-y-mcp.md`; RF-NUC-65 y RF-MAN-27).
+
+- Nuevo `core.members.setPreferences` (`PUT …/members/{memberId}/preferences`): `dashboard` (`{ order, hidden }`) y `bar` (módulos en orden: se enseñan los tres primeros que se puedan ver; hasta 20, para que uno desactivado conserve su hueco); lo omitido no cambia y `null` vuelve a lo original. Solo las propias: 403 con las de otro miembro.
+- `core.households.get` y las rutas que devuelven el hogar ganan `preferences`.
+- `maintenance.tasks.list` admite `priority`.
+
 ## Revisión 53 (sin publicar)
 
 Listas: comprar mejor (`docs/cambios/2026-12-24-listas-comprar-mejor.md`; RF-LIS-19, 20, 24, 25, 27 y 28).
