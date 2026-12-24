@@ -77,13 +77,18 @@ export async function openBackup(file: string, options: { dataDir: string; tar?:
  * columna del suelo: la pone esa migración, ya con la revisión nueva.
  *
  * Además quita la marca de «copia pedida» (`backupRequest`): una copia pedida desde `/admin/backups`
- * se vuelca con la suya puesta y, recién restaurada, parecería seguir en marcha.
+ * se vuelca con la suya puesta y, recién restaurada, parecería seguir en marcha. Y un hogar que en la
+ * copia estaba a la espera de borrarse vuelve a tener 7 días enteros (`HOUSEHOLD_REMOVAL_DAYS`): con la
+ * fecha de entonces, ya vencida, se borraría nada más arrancar (RF-NUC-28).
  */
 export const RESET_SYNC_AFTER_RESTORE = `
 DO $fogarr$
 BEGIN
   IF to_regclass('public.core_instance_setting') IS NOT NULL THEN
     DELETE FROM "public"."core_instance_setting" WHERE "key" = 'backupRequest';
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'core_household' AND column_name = 'removalDueAt') THEN
+    UPDATE "public"."core_household" SET "removalDueAt" = GREATEST("removalDueAt", date_trunc('milliseconds', clock_timestamp()) + INTERVAL '7 days') WHERE "removalDueAt" IS NOT NULL;
   END IF;
   IF to_regclass('public.core_sync_change') IS NULL THEN RETURN; END IF;
   DELETE FROM "public"."core_sync_change";

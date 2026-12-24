@@ -47,6 +47,7 @@ function userQuery(db: Kysely<DB>, now: Date) {
         .whereRef("m.userId", "=", "core_user.id")
         .where("m.status", "=", "ACTIVE")
         .where("h.type", "!=", "PERSONAL")
+        .where("h.removalDueAt", "is", null)
         .as("householdCount"),
       eb
         .selectFrom("core_member as m")
@@ -57,6 +58,7 @@ function userQuery(db: Kysely<DB>, now: Date) {
         .where("m.role", "=", "OWNER")
         .where("h.type", "!=", "PERSONAL")
         .where("h.status", "!=", "ARCHIVED")
+        .where("h.removalDueAt", "is", null)
         .where(({ exists, selectFrom }) =>
           exists(
             selectFrom("core_member as other")

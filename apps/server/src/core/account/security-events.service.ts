@@ -68,7 +68,7 @@ export async function listSecurityEvents(actor: Actor, input: PageQuery): Promis
       ip: byAdmin ? null : row.ip,
       byAdmin,
       // El hogar borrado ya no existe: su nombre solo queda en la propia entrada.
-      subject: row.kind === "household.deleted" ? textOf(detail["household"]) : subjectId === null ? null : (names.get(subjectId) ?? null),
+      subject: row.kind.startsWith("household.") ? textOf(detail["household"]) : subjectId === null ? null : (names.get(subjectId) ?? null),
       reason: reason !== null && REASONS.has(reason) ? reason : null,
     };
   });

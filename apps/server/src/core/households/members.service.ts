@@ -4,6 +4,7 @@ import type { Member, MemberCreateInput, MemberRemoveOutput, MemberUpdateInput, 
 import {
   canRemoveMember,
   checkRoleChange,
+  ConflictError,
   ForbiddenError,
   householdPolicy,
   NotFoundError,
@@ -14,10 +15,11 @@ import {
 import { createId } from "@fogarr/core/lib/ids";
 import { instantFromDb, type DB, type TenantDb } from "@/core/db";
 import { emit, emitFrom, type EventSource } from "@/core/events";
+import { confirmIdentity, type ConfirmedIdentity, type IdentityCall } from "@/core/identity";
 import type { HouseholdContext } from "@/core/kernel";
-import { requirePermission, requireWritable, requirePerson, requireWritingActor } from "@/core/permissions";
+import { requirePermission, requireWritable, requireWritingActor } from "@/core/permissions";
 import { leaveRotations, unassignMember } from "@/core/reminders";
-import { inHouseholdTransaction } from "./household-row";
+import { inHouseholdTransaction, type HouseholdTx } from "./household-row";
 
 // Miembros de un hogar (docs/spec/01-nucleo.md, apartado 3.4). Todo se lee y se escribe con
 // el cliente acotado: un `memberId` de otro hogar no encuentra fila y responde 404.
@@ -131,31 +133,42 @@ export async function createManagedMember(
 /**
  * Cambia el nombre o el rol de un miembro (RF-NUC-34, RF-NUC-35, RF-NUC-41). El nombre
  * propio lo cambia cualquiera; el de otro miembro y cualquier rol exigen
- * `core.member.manage`, y el rol además pasa por `checkRoleChange`.
+ * `core.member.manage`, y el rol además pasa por `checkRoleChange`. Dar el rol `OWNER` o quitárselo a otra
+ * persona pide además demostrar quién eres (`confirmOwnership`).
  */
-export async function updateMember(
-  ctx: HouseholdContext,
-  input: MemberUpdateInput & { memberId: string },
-): Promise<Member> {
+export async function updateMember(ctx: HouseholdContext, input: MemberUpdateInput & { memberId: string }, call: IdentityCall): Promise<Member> {
   const self = input.memberId === ctx.member.id;
   if (self && input.role === undefined) requireWritable(ctx);
   else requirePermission(ctx, "core.member.manage");
+
+  const assertRoleChange = (target: MemberRow, role: MemberRole) => {
+    const verdict = checkRoleChange({
+      actorRole: ctx.member.role,
+      self,
+      targetRole: target.role,
+      targetHasAccount: target.userId !== null,
+      newRole: role,
+    });
+    if (verdict === "forbidden") throw new ForbiddenError("Sin permiso para ese cambio de rol", { permission: "core.member.manage" });
+    if (verdict === "policy") throw new PolicyError("POLICY_NOT_ALLOWED", "Un miembro sin cuenta solo puede ser MEMBER o LIMITED");
+  };
+  const touchesOwnership = (target: MemberRow, role: MemberRole) => role !== target.role && (role === "OWNER" || (target.role === "OWNER" && !self));
+
+  // Antes de la contraseña, lo que ya se sabe que no se puede: no gasta un intento.
+  let identity: ConfirmedIdentity | null = null;
+  if (input.role !== undefined) {
+    const seen = await activeMember(ctx.db, input.memberId);
+    if (input.role !== seen.role) assertRoleChange(seen, input.role);
+    if (touchesOwnership(seen, input.role)) identity = await confirmIdentity(call, input.password);
+  }
 
   return inHouseholdTransaction(ctx, async (tx) => {
     await tx.lock();
     const target = await activeMember(tx.db, input.memberId);
     const role = input.role ?? target.role;
     if (role !== target.role) {
-      if (role === "OWNER") requirePerson(ctx.actor);
-      const verdict = checkRoleChange({
-        actorRole: ctx.member.role,
-        self,
-        targetRole: target.role,
-        targetHasAccount: target.userId !== null,
-        newRole: role,
-      });
-      if (verdict === "forbidden") throw new ForbiddenError("Sin permiso para ese cambio de rol", { permission: "core.member.manage" });
-      if (verdict === "policy") throw new PolicyError("POLICY_NOT_ALLOWED", "Un miembro sin cuenta solo puede ser MEMBER o LIMITED");
+      assertRoleChange(target, role);
+      if (touchesOwnership(target, role)) await confirmOwnership(ctx, tx, identity, role === "OWNER" ? target.userId : null);
       await assertNotLastOwner(tx, target);
     }
     const displayName = input.displayName ?? target.displayName;
@@ -177,6 +190,26 @@ export async function updateMember(
     }
     return toMember(ctx, { ...target, displayName, role });
   });
+}
+
+/**
+ * Quien es `OWNER` puede borrar el hogar y echar a los demás: dar ese rol, quitárselo a otra persona o
+ * expulsarla pide lo mismo que ceder la propiedad (RF-NUC-35). Con el hogar bloqueado, repite la
+ * comprobación y mira que quien lo hace siga siendo `OWNER`. `newOwner`: la cuenta que recibe el rol.
+ */
+async function confirmOwnership(ctx: HouseholdContext, tx: HouseholdTx, identity: ConfirmedIdentity | null, newOwner: string | null): Promise<void> {
+  // El rol del destino ha cambiado entre mirar y bloquear: nadie ha confirmado ESTE cambio.
+  if (!identity) throw new ConflictError("El rol de ese miembro acaba de cambiar");
+  const self = await tx.db.selectFrom("core_member").select("role").where("id", "=", ctx.member.id).where("status", "=", "ACTIVE").executeTakeFirst();
+  if (self?.role !== "OWNER") throw new ForbiddenError("Sin permiso", { permission: "core.member.manage" });
+  // Todas las cuentas que mira la operación, también las que después comprueba `assertNotLastOwner`, de una
+  // vez y por `id`, como `transferOwnership`: en dos tandas, dos personas que quitan a la vez a un
+  // propietario en dos hogares que comparten se bloquearían entre sí.
+  const owners = await tx.db.selectFrom("core_member").select("userId").where("status", "=", "ACTIVE").where("role", "=", "OWNER").where("userId", "is not", null).execute();
+  const ids = [...new Set([identity.userId, newOwner, ...owners.map((owner) => owner.userId)])].filter((id): id is string => id !== null);
+  const accounts = await tx.global.selectFrom("core_user").select(["id", "disabledAt"]).where("id", "in", ids).orderBy("id").forNoKeyUpdate().execute();
+  await identity.recheck(tx.global);
+  if (newOwner !== null && accounts.find((user) => user.id === newOwner)?.disabledAt !== null) throw new PolicyError("POLICY_NOT_ALLOWED", "La cuenta de ese miembro está desactivada");
 }
 
 /** Una baja ya decidida. */
@@ -229,6 +262,8 @@ export async function applyDeparture(tx: { db: TenantDb; global: Transaction<DB>
 export interface RemoveMemberOptions {
   /** Nombre con el que queda un miembro anonimizado, ya traducido («Antiguo miembro»). */
   anonymousName: string;
+  /** Para expulsar a un `OWNER` hay que demostrar quién eres. */
+  call: IdentityCall;
 }
 
 /**
@@ -238,7 +273,7 @@ export interface RemoveMemberOptions {
  */
 export async function removeMember(
   ctx: HouseholdContext,
-  input: { memberId: string; anonymize?: boolean | undefined },
+  input: { memberId: string; anonymize?: boolean | undefined; password?: string | undefined },
   options: RemoveMemberOptions,
 ): Promise<MemberRemoveOutput> {
   const self = input.memberId === ctx.member.id;
@@ -250,13 +285,23 @@ export async function removeMember(
   } else {
     requirePermission(ctx, "core.member.manage");
   }
+  const assertRemovable = (target: MemberRow) => {
+    if (!self && !canRemoveMember(ctx.member.role, target.role)) {
+      throw new ForbiddenError("Sin permiso para expulsar a ese miembro", { permission: "core.member.manage" });
+    }
+  };
+  let identity: ConfirmedIdentity | null = null;
+  if (!self) {
+    const seen = await activeMember(ctx.db, input.memberId);
+    assertRemovable(seen);
+    if (seen.role === "OWNER") identity = await confirmIdentity(options.call, input.password);
+  }
 
   return inHouseholdTransaction(ctx, async (tx) => {
     await tx.lock();
     const target = await activeMember(tx.db, input.memberId);
-    if (!self && !canRemoveMember(ctx.member.role, target.role)) {
-      throw new ForbiddenError("Sin permiso para expulsar a ese miembro", { permission: "core.member.manage" });
-    }
+    assertRemovable(target);
+    if (!self && target.role === "OWNER") await confirmOwnership(ctx, tx, identity, null);
     await assertNotLastOwner(tx, target);
     const status = self ? "LEFT" : "REMOVED";
     // Solo se anonimiza a quien no tiene cuenta; la respuesta dice si se aplicó DE VERDAD.

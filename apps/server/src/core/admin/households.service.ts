@@ -12,7 +12,7 @@ import type { AdminCall } from "./config";
 function householdRows(db: Kysely<DB>) {
   return db
     .selectFrom("core_household")
-    .select(["id", "name", "type", "status", "attachmentQuotaMb", "createdAt"])
+    .select(["id", "name", "type", "status", "attachmentQuotaMb", "createdAt", "removalDueAt"])
     .select((eb) => [
       eb
         .selectFrom("core_member")
@@ -52,6 +52,7 @@ const toAdminHousehold = (row: HouseholdRow): AdminHousehold => ({
   attachmentQuotaMb: row.attachmentQuotaMb,
   createdAt: instantFromDb(row.createdAt),
   personalOf: row.personalOf,
+  removalDueAt: instantFromDb(row.removalDueAt),
 });
 
 export async function listAdminHouseholds(call: AdminCall, input: { cursor?: string | undefined; limit?: number | undefined }): Promise<Page<AdminHousehold>> {

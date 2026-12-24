@@ -800,7 +800,7 @@ describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → Postg
       expect(await member("mp_ana")).toMatchObject({ role: "MEMBER" });
       await reimportAgain(report);
 
-      await ok(request("PATCH", "/api/v1/households/c_pisokb/members/mp_ana", await sessionOf("carl"), { role: "OWNER" }));
+      await ok(request("PATCH", "/api/v1/households/c_pisokb/members/mp_ana", await sessionOf("carl"), { role: "OWNER", password: "killbill-tercera-1" }));
       const next = await reimport();
       expect(next.load?.keptOwners).toEqual([]);
       expect(await member("mp_carl")).toMatchObject({ status: "LEFT", leftAt: new Date("2026-12-04T10:00:00.000Z") });
@@ -990,6 +990,39 @@ describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → Postg
       expect((await list(created.id))?.visibility).toBe("PRIVATE");
       expect((await list(created.id))?.archivedAt).not.toBeNull();
       await reimportAgain(report);
+    });
+
+    it("RF-NUC-28: un hogar a la espera de borrarse detiene la importación, también si se cierra cuando ya ha empezado; no se escribe nada y, si se recupera, sigue", async () => {
+      const close = (removalDueAt: Date | null) =>
+        integrationDb().updateTable("core_household").set({ removalRequestedAt: removalDueAt && new Date(), removalDueAt }).where("id", "=", "c_pisokb").execute();
+      const written = async () => ({
+        state: await integrationDb().selectFrom("core_instance_setting").selectAll().where("key", "=", "import.killbill").executeTakeFirst(),
+        expense: await integrationDb().selectFrom("expenses_expense").selectAll().where("id", "=", "e_fran").executeTakeFirstOrThrow(),
+      });
+      const before = await written();
+      await changeKillbill(edit("Expense", { e_fran: { description: "Cambiado en killbill" } }));
+
+      // Se cierra entre el control previo y la carga.
+      const target = createPostgresTarget();
+      const source = await createMysqlSource(sourceUrl);
+      try {
+        const late = { ...target, facts: async () => { const facts = await target.facts(); await close(new Date(Date.now() + 86_400_000)); return facts; } };
+        const options = parseImportOptions(["--source", sourceUrl, "--report-dir", reportDir, "--skip-uploads"]);
+        await expect(runImport(options, { source, target: late, receipts: createReceiptTarget(dataDir), modulesFor, fogarrVersion: "0.0.0-prueba", now: () => TEST_NOW })).rejects.toThrow("a la espera de borrarse");
+      } finally {
+        await source.close();
+      }
+      expect(await written()).toEqual(before);
+
+      // Ya cerrado, ni empieza.
+      const blocked = await importWith();
+      expect(blocked.exitCode).toBe(EXIT.BLOCKERS);
+      expect(blocked.anomalies.find((entry) => entry.code === "B-HOUSEHOLD-REMOVAL")?.ids).toEqual(["c_pisokb"]);
+      expect(await written()).toEqual(before);
+
+      await close(null);
+      await reimport();
+      expect((await written()).expense.description).toBe("Cambiado en killbill");
     });
   });
 

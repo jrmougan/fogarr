@@ -350,6 +350,13 @@ async function load(db: Db, plan: ImportPlan, options: { resetSync: boolean }, n
   // privada, ni toca sus artículos, entre que se lee y se escribe. Todas las de esos hogares: `settleLists`
   // escribe también en las creadas en fogarr.
   const existingLists = new Set((await selectIn([...plan.households.keys()].sort(), (part) => db.selectFrom("lists_list").select("id").where("householdId", "in", part).orderBy("id").forNoKeyUpdate().execute())).map((row) => row.id));
+  // Se comprobó antes de abrir la transacción (B-HOUSEHOLD-REMOVAL): si se ha cerrado uno entretanto, no se escribe
+  // nada. Bloqueados, ninguno se cierra hasta terminar. Detrás de las listas, por el mismo orden.
+  for (const ids of chunks([...plan.households.keys()].sort())) {
+    const rows = await db.selectFrom("core_household").select(["id", "removalDueAt"]).where("id", "in", ids).orderBy("id").forNoKeyUpdate().execute();
+    const closed = rows.find((row) => row.removalDueAt !== null);
+    if (closed) throw new Error(`El hogar ${closed.id} acaba de quedar a la espera de borrarse: vuelve a lanzar la importación`);
+  }
   const touchedLists = new Set<string>();
   for (const table of LOAD_ORDER) {
     let rows = plan.tables[table];
@@ -604,11 +611,12 @@ export function createPostgresTarget(db: Db = getRootDb()): ImportTarget {
       const existingEmails = new Map<string, string>();
       for (const row of await db.selectFrom("core_user").select(["id", "email"]).where("email", "is not", null).execute()) existingEmails.set(normalizeEmail(String(row.email)), row.id);
       const device = await db.selectFrom("core_device").select("id").limit(1).executeTakeFirst();
+      const closing = await db.selectFrom("core_household").select("id").where("removalDueAt", "is not", null).orderBy("id").execute();
       const existingMembers = new Map((await db.selectFrom("core_member").select(["id", "householdId", "userId"]).where("userId", "is not", null).execute()).map((row) => [`${row.householdId}|${row.userId}`, row.id]));
       const existingHouseholds = new Set((await db.selectFrom("core_household").select("id").execute()).map((row) => row.id));
       const existingCategories = new Map((await db.selectFrom("expenses_category").select(["id", "householdId", "key"]).where("isSystem", "=", false).execute()).map((row) => [`${row.householdId}|${row.key}`, row.id]));
       const existingLists = new Map((await db.selectFrom("lists_list").select(["id", "householdId"]).execute()).map((row) => [row.id, row.householdId]));
-      return { systemCategories, existingEmails, existingMembers, existingLists, existingHouseholds, existingCategories, devicesPaired: device !== undefined, previousState: await readState(db) };
+      return { systemCategories, existingEmails, existingMembers, existingLists, existingHouseholds, existingCategories, devicesPaired: device !== undefined, closingHouseholds: closing.map((row) => row.id), previousState: await readState(db) };
     },
     async withTransaction(work) {
       let value: unknown;

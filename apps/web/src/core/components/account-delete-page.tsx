@@ -32,6 +32,11 @@ function Consequences({ check }: { check: AccountRemovalCheck }) {
       <ul className="list-disc pl-5 text-sm wrap-anywhere text-muted" data-testid="account-delete-kept">
         <li>{shared.length > 0 ? t("core.account.removal.keptShared", { households: format.list(shared) }) : t("core.account.removal.keptNoShared")}</li>
         {shared.length > 0 ? <li>{t("core.account.removal.keptLists")}</li> : null}
+        {(check.pendingRemovals ?? []).map((household) => (
+          <li key={household.id} data-testid="account-delete-pending">
+            {t(household.recoverable ? "core.account.removal.pendingShared" : "core.account.removal.pendingMine", { name: household.name })}
+          </li>
+        ))}
         <li>{t("core.account.removal.keptBackups")}</li>
       </ul>
       {check.personalHouseholdId ? (

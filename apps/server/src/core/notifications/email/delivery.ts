@@ -69,7 +69,14 @@ interface Recipient {
   household: string;
 }
 
-const pendingRows = () => getRootDb().selectFrom("core_notification").where("emailStatus", "=", "PENDING");
+/** Lo pendiente. Un hogar a la espera de borrarse no escribe (RF-NUC-28): si se recupera, lo que siga siendo reciente. */
+const pendingRows = () =>
+  getRootDb()
+    .selectFrom("core_notification")
+    .where("emailStatus", "=", "PENDING")
+    .where((eb) =>
+      eb.not(eb.exists(eb.selectFrom("core_household as h").select("h.id").whereRef("h.id", "=", "core_notification.householdId").where("h.removalDueAt", "is not", null))),
+    );
 
 async function finish(ids: readonly string[], status: "SENT" | "SKIPPED" | "FAILED"): Promise<void> {
   if (ids.length === 0) return;
@@ -163,6 +170,7 @@ async function recipientOf({ householdId, recipientMemberId }: Group): Promise<R
     .where("m.id", "=", recipientMemberId)
     .where("m.status", "=", "ACTIVE")
     .where("u.disabledAt", "is", null)
+    .where("h.removalDueAt", "is", null)
     .executeTakeFirst();
   return row?.email ? { ...row, email: row.email } : null;
 }

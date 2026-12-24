@@ -29,9 +29,9 @@ test("RF-NUC-28 (web): archivado o no, la propietaria lo borra escribiendo su no
     const dialog = own.getByRole("dialog");
     await dialog.getByLabel("Escribe el nombre del hogar").fill("Otro nombre");
     await dialog.getByLabel("Tu contraseña").fill("no-es-la-contraseña");
-    await expect(dialog.getByRole("button", { name: "Borrar para siempre" })).toBeDisabled();
+    await expect(dialog.getByRole("button", { name: "Cerrar y borrar en 7 días" })).toBeDisabled();
     await dialog.getByLabel("Escribe el nombre del hogar").fill(name);
-    await dialog.getByRole("button", { name: "Borrar para siempre" }).click();
+    await dialog.getByRole("button", { name: "Cerrar y borrar en 7 días" }).click();
     await expect(dialog.getByTestId("household-delete-error")).toBeVisible();
   });
 
@@ -41,10 +41,10 @@ test("RF-NUC-28 (web): archivado o no, la propietaria lo borra escribiendo su no
     });
     const dialog = own.getByRole("dialog");
     await dialog.getByLabel("Tu contraseña").fill(person.password);
-    await dialog.getByRole("button", { name: "Borrar para siempre" }).click();
+    await dialog.getByRole("button", { name: "Cerrar y borrar en 7 días" }).click();
     await expect(own).toHaveURL(/\/households$/);
     await expect(own.getByTestId("households-active")).toBeVisible();
-    await expect(own.getByTestId("households")).not.toContainText(name);
+    await expect(own.getByTestId("households-active")).not.toContainText(name);
     expect(missing).toEqual([]);
   });
 
@@ -52,7 +52,20 @@ test("RF-NUC-28 (web): archivado o no, la propietaria lo borra escribiendo su no
     await own.goto(home);
     await expect(own.getByTestId("not-found")).toBeVisible();
     await own.goto("/account/history");
-    await expect(own.getByTestId("account-history-list")).toContainText("Hogar borrado");
+    await expect(own.getByTestId("account-history-list")).toContainText("Borrado de un hogar pedido");
+  });
+
+  await test.step("RF-NUC-28 (web): durante 7 días sale como «Se borrará el…» y se recupera tal como estaba", async () => {
+    await own.goto("/households");
+    const waiting = own.getByTestId("households-removal");
+    await expect(waiting).toContainText(name);
+    await expect(waiting).toContainText("Se borrará el");
+    await own.getByRole("button", { name: `Recuperar ${name}` }).click();
+    await expect(own.getByTestId("household-restored")).toHaveText(`«${name}» se ha recuperado`);
+    await expect(waiting).toBeHidden();
+    // Estaba archivado: vuelve archivado.
+    await own.getByTestId("households-archived").getByRole("link", { name }).click();
+    await expect(own.getByTestId("dashboard")).toBeVisible();
   });
 
   expect(problems).toEqual([]);

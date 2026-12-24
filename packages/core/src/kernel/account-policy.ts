@@ -9,6 +9,9 @@
  */
 export const RECENT_SIGN_IN_MS = 10 * 60_000;
 
+/** Días para arrepentirse de borrar un hogar (RF-NUC-28). */
+export const HOUSEHOLD_REMOVAL_DAYS = 7;
+
 /** Cómo se confirma: con la contraseña o, en una cuenta que no tiene, volviendo a entrar. */
 export type IdentityConfirmationMethod = "password" | "signIn";
 
@@ -30,6 +33,8 @@ export const SECURITY_EVENT_KINDS = [
   "password.changed",
   "password.reset",
   "identity.confirmationFailed",
+  "household.removalRequested",
+  "household.restored",
   "household.deleted",
   "twoFactor.enabled",
   "twoFactor.disabled",

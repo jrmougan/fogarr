@@ -161,7 +161,7 @@ function ApiKeyItem({ apiKey, onRevoke }: { apiKey: ApiKey; onRevoke(apiKey: Api
           </span>
           {apiKey.readOnly ? <Badge>{t("core.apiKeys.readOnly")}</Badge> : null}
         </span>
-        <span className="text-sm text-muted">{apiKey.household ? t("core.apiKeys.scopeOf", { household: apiKey.household.name }) : t("core.apiKeys.scopeAll")}</span>
+        <span className="text-sm text-muted">{!apiKey.household ? t("core.apiKeys.scopeAll") : apiKey.household.name ? t("core.apiKeys.scopeOf", { household: apiKey.household.name }) : t("core.apiKeys.scopeClosed")}</span>
         <span className="text-sm text-muted">
           {t(apiKey.expired ? "core.apiKeys.summaryExpired" : "core.apiKeys.summary", { created: day(apiKey.createdAt), expires: day(apiKey.expiresAt) })}
         </span>

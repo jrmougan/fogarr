@@ -398,6 +398,9 @@ export interface CoreHousehold {
   lastReopenedAt: Timestamp | null;
   locale: Generated<string>;
   name: string;
+  removalDueAt: Timestamp | null;
+  removalRequestedAt: Timestamp | null;
+  removalRequestedByUserId: string | null;
   status: Generated<CoreHouseholdStatus>;
   syncFloorRevision: Generated<number>;
   syncRevision: Generated<number>;

@@ -47,6 +47,17 @@ describe.skipIf(!integrationDatabaseAvailable())("preferencias de avisos (Postgr
     expect(rows.find((row: { scope: string }) => row.scope === "lists")).toMatchObject({ name: "Listas", push: true, email: false });
   });
 
+  it("RF-NUC-28, RF-NUC-94: un hogar a la espera de borrarse no sale en la matriz ni admite cambios, y conserva lo elegido por si se recupera", async () => {
+    expect((await h.prefer(berta, casa.id, { muted: true })).status).toBe(200);
+    const close = (removalDueAt: Date | null) => h.db().updateTable("core_household").set({ removalRequestedAt: removalDueAt && new Date(), removalDueAt }).where("id", "=", casa.id).execute();
+    await close(new Date(Date.now() + 86_400_000));
+    const closed = await berta.send("GET", PREFERENCES);
+    expect(closed.json.households.map((item: { householdId: string }) => item.householdId)).toEqual([playa.id]);
+    expect((await h.prefer(berta, casa.id, { muted: false })).status).toBe(404);
+    await close(null);
+    expect(householdIn(await berta.send("GET", PREFERENCES), casa)).toMatchObject({ muted: true });
+  });
+
   it("RF-NUC-94: cambia solo lo que se indica, silenciar conserva la matriz y repetirlo no duplica", async () => {
     const changed = await h.prefer(berta, casa.id, { rows: [{ scope: "lists", email: true }, { scope: "reminders", push: false }] });
     expect(changed.status, changed.text).toBe(200);

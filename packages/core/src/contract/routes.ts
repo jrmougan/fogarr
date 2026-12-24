@@ -5,7 +5,9 @@ import {
   accountRemoveInputSchema,
   accountRemoveOutputSchema,
   householdRemoveInputSchema,
+  householdPendingRemovalSchema,
   householdRemoveOutputSchema,
+  householdRestoreOutputSchema,
   householdSetTypeInputSchema,
   householdTransferInputSchema,
   securityEventListInputSchema,
@@ -522,7 +524,8 @@ export const coreContract = {
       .route({ method: "POST", path: householdRoute("/transfer-ownership"), summary: "Pasa la propiedad a otro miembro con cuenta, con la contraseña y sesión web; quien la cede queda como ADMIN" })
       .input(householdParams.extend(householdTransferInputSchema.shape))
       .output(householdDetailSchema),
-    // Exige SESIÓN WEB, el nombre escrito y la contraseña. Vale también archivado. No se deshace.
+    // Exige SESIÓN WEB, el nombre escrito y la contraseña. Vale también archivado. Lo
+    // cierra ya para todos; se borra a los 7 días (`householdRemovals`).
     remove: base
       .meta({ module: "core", permission: "core.household.delete", since: 47 })
       .errors({
@@ -531,9 +534,23 @@ export const coreContract = {
         CONFIRMATION_REQUIRED,
         CONFIRM_NAME_MISMATCH: { status: 422, message: "El nombre escrito no es el del hogar" },
       })
-      .route({ method: "DELETE", path: householdRoute(""), summary: "Borra el hogar con todos sus datos y ficheros" })
+      .route({ method: "DELETE", path: householdRoute(""), summary: "Cierra el hogar para todos y lo borra a los 7 días, con sus datos y ficheros" })
       .input(householdParams.extend(householdRemoveInputSchema.shape))
       .output(householdRemoveOutputSchema),
+  },
+  // Hogares a la espera de borrarse. Solo con sesión web, y solo los ven sus propietarios: para lo
+  // demás no existen, así que no van en `households.list` ni resuelven el contexto de hogar.
+  householdRemovals: {
+    list: base
+      .meta({ since: 50 })
+      .route({ method: "GET", path: "/household-removals", summary: "Hogares míos a la espera de borrarse" })
+      .input(z.object({}))
+      .output(pageOf(householdPendingRemovalSchema)),
+    restore: base
+      .meta({ since: 50 })
+      .route({ method: "POST", path: "/household-removals/{targetHouseholdId}/restore", summary: "Recupera un hogar a la espera de borrarse, tal como estaba" })
+      .input(z.object({ targetHouseholdId: z.string().min(1).max(64) }))
+      .output(householdRestoreOutputSchema),
   },
   // Tarjeta «Primeros pasos» de MI miembro en el hogar (RF-NUC-04). Cerrarla es una preferencia
   // propia: vale con ser miembro, también con el hogar archivado, y repetirla es inocuo.
@@ -568,14 +585,14 @@ export const coreContract = {
     // según de quién sea la ficha y qué se cambie.
     update: base
       .meta({ module: "core", permission: "core.household.read", since: 3 })
-      .errors({ POLICY_NOT_ALLOWED, LAST_OWNER })
+      .errors({ POLICY_NOT_ALLOWED, LAST_OWNER, PASSWORD_INCORRECT, CONFIRMATION_REQUIRED })
       .route({ method: "PATCH", path: householdRoute("/members/{memberId}"), summary: "Cambia el nombre o el rol de un miembro" })
       .input(memberParams.extend(memberUpdateInputSchema.shape))
       .output(memberSchema),
     // Propio = salir del hogar (también archivado); ajeno = expulsar (`core.member.manage`).
     remove: base
       .meta({ module: "core", permission: "core.household.read", since: 3 })
-      .errors({ POLICY_NOT_ALLOWED, LAST_OWNER })
+      .errors({ POLICY_NOT_ALLOWED, LAST_OWNER, PASSWORD_INCORRECT, CONFIRMATION_REQUIRED })
       .route({ method: "DELETE", path: householdRoute("/members/{memberId}"), summary: "Salir del hogar o expulsar a un miembro" })
       .input(memberParams.extend(memberRemoveInputSchema.shape))
       .output(memberRemoveOutputSchema),

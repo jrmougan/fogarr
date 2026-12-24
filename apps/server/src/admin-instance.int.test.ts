@@ -263,6 +263,7 @@ describe.skipIf(!integrationDatabaseAvailable())("administración de la instanci
       attachmentQuotaMb: null,
       createdAt: expect.any(String),
       personalOf: null,
+      removalDueAt: null,
     });
     expect(items.find((item) => item["id"] === personal)).toMatchObject({ type: "PERSONAL", personalOf: { userId: ana.id, name: "Ana" }, attachmentBytes: 0 });
     for (const secret of ["Nombre-reconocible", "factura-reconocible", bertaCtx.member.id]) expect(all.text).not.toContain(secret);

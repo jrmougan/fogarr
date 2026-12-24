@@ -15,7 +15,7 @@ export interface HouseholdTx {
    * Bloquea la fila del hogar (`SELECT … FOR UPDATE`) y la devuelve como está AHORA. Quien
    * cuenta miembros o propietarios antes de escribir la llama primero: dos peticiones
    * simultáneas sobre el mismo hogar se ejecutan una detrás de otra (RF-NUC-31, RF-NUC-35). 404 si
-   * se ha borrado mientras tanto (RF-NUC-28).
+   * se ha borrado o cerrado para borrarse mientras tanto (RF-NUC-28).
    */
   lock(): Promise<{ status: HouseholdStatus; type: HouseholdType; archivedAt: Date | null }>;
   /** Actualiza la fila del hogar (y su `updatedAt`). */
@@ -41,7 +41,7 @@ export async function inHouseholdTransaction<T>(ctx: HouseholdContext, run: (tx:
       run({
         db: tenantDb(trx, id),
         global: trx,
-        lock: () => trx.selectFrom("core_household").select(["status", "type", "archivedAt"]).where("id", "=", id).forUpdate().executeTakeFirstOrThrow(() => new NotFoundError("Hogar no encontrado")),
+        lock: () => trx.selectFrom("core_household").select(["status", "type", "archivedAt"]).where("id", "=", id).where("removalDueAt", "is", null).forUpdate().executeTakeFirstOrThrow(() => new NotFoundError("Hogar no encontrado")),
         update: async (patch) => {
           await trx.updateTable("core_household").set({ ...patch, updatedAt: ctx.now }).where("id", "=", id).execute();
         },

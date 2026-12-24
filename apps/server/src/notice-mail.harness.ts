@@ -16,7 +16,7 @@ import { bootstrap } from "./bootstrap";
 // base de datos nueva, con la cola parada, un servidor SMTP falso y un servicio push falso.
 
 const ORIGIN = "https://fogarr.test";
-const PASSWORD = "contraseña-larga-de-prueba";
+export const PASSWORD = "contraseña-larga-de-prueba";
 const SESSION = "__Secure-fogarr_session";
 export const MINUTE = 60_000;
 

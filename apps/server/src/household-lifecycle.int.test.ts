@@ -72,7 +72,7 @@ describe.skipIf(!integrationDatabaseAvailable())("tipo y propiedad de un hogar (
     expect((await transfer(olga, members["Adela"] ?? "")).status).toBe(403);
 
     // Con dos propietarios, cede solo quien la pasa.
-    expect((await mario.send("PATCH", H(id, `/members/${members["Adela"]}`), { role: "OWNER" })).status).toBe(200);
+    expect((await mario.send("PATCH", H(id, `/members/${members["Adela"]}`), { role: "OWNER", password: PASSWORD })).status).toBe(200);
     expect((await transfer(mario, members["Olga"] ?? "")).status).toBe(200);
     expect(await roles()).toEqual({ Olga: "OWNER", Adela: "OWNER", Mario: "ADMIN", Peque: "MEMBER" });
     // A quien ya es OWNER: solo deja de serlo quien cede.
@@ -154,13 +154,67 @@ describe.skipIf(!integrationDatabaseAvailable())("tipo y propiedad de un hogar (
     expect((await olga.send("DELETE", H(id, `/members/${members["Olga"]}`))).status).toBeLessThan(300);
   });
 
+  it("RF-NUC-35 (Miembros): dar la propiedad, quitársela a otra persona y expulsarla piden la contraseña; lo demás, no", async () => {
+    const at = (name: string) => H(id, `/members/${members[name]}`);
+    const answers = async (method: string, name: string, body: Record<string, unknown>) => {
+      const replies = [await olga.send(method, at(name), body), await olga.send(method, at(name), { ...body, password: "mala-contraseña" }), await olga.send(method, at(name), { ...body, password: PASSWORD })];
+      return replies.map((reply) => reply.code ?? reply.status);
+    };
+    const asked = ["CONFIRMATION_REQUIRED", "PASSWORD_INCORRECT", 200];
+    expect(await answers("PATCH", "Mario", { role: "OWNER" })).toEqual(asked);
+    expect(await answers("PATCH", "Mario", { role: "MEMBER" })).toEqual(asked);
+    await server.forgetRateLimits();
+    expect((await olga.send("PATCH", at("Mario"), { role: "OWNER", password: PASSWORD })).status).toBe(200);
+    expect(await answers("DELETE", "Mario", {})).toEqual(asked);
+    expect(await server.activity(id, "core.member.left")).toHaveLength(1);
+    // Ni el nombre de otro propietario, ni los demás roles, ni dejar de serlo uno mismo.
+    expect((await olga.send("PATCH", at("Adela"), { role: "OWNER", password: PASSWORD })).status).toBe(200);
+    expect((await olga.send("PATCH", at("Adela"), { displayName: "Adela R." })).status).toBe(200);
+    expect((await olga.send("PATCH", at("Peque"), { role: "LIMITED" })).status).toBe(200);
+    expect((await olga.send("PATCH", at("Olga"), { role: "ADMIN" })).status).toBe(200);
+  });
+
+  it("RF-NUC-35 (Miembros): a quien no puede hacerlo no se le pide la contraseña, y no gasta intentos", async () => {
+    await server.forgetRateLimits();
+    for (const [method, name, body] of [["PATCH", "Mario", { role: "OWNER" }], ["PATCH", "Olga", { role: "MEMBER" }], ["DELETE", "Olga", {}]] as const) {
+      expect((await adela.send(method, H(id, `/members/${members[name]}`), { ...body, password: "mala" })).code, `${method} ${name}`).toBe("FORBIDDEN");
+    }
+    expect(await integrationDb().selectFrom("core_rate_limit").select("key").where("key", "like", "identity-confirmation:%").execute()).toEqual([]);
+  });
+
+  it("RF-NUC-35 (bajas cruzadas): dos propietarios que expulsan a la vez a un tercero en dos hogares que comparten terminan los dos", async () => {
+    for (let round = 0; round < 6; round += 1) {
+      await server.forgetRateLimits();
+      const homes = [await server.household(olga, "Uno"), await server.household(olga, "Dos")];
+      const targets: string[] = [];
+      for (const home of homes) {
+        await server.join(home, adela, "OWNER");
+        targets.push(await server.join(home, mario, "OWNER"));
+      }
+      const replies = await Promise.all([olga, adela].map((user, index) => user.send("DELETE", H(homes[index] ?? "", `/members/${targets[index]}`), { password: PASSWORD })));
+      expect(replies.map((reply) => reply.status), `ronda ${round}`).toEqual([200, 200]);
+    }
+  });
+
+  it("RF-NUC-35 (carreras): quien deja de ser propietario mientras se comprueba su contraseña ya no da la propiedad", async () => {
+    const held = await holdInTransaction(async (trx) => {
+      await trx.selectFrom("core_household").select("id").where("id", "=", id).forUpdate().execute();
+      await trx.updateTable("core_member").set({ role: "ADMIN" }).where("id", "=", members["Olga"] ?? "").execute();
+    });
+    const pending = olga.send("PATCH", H(id, `/members/${members["Mario"]}`), { role: "OWNER", password: PASSWORD });
+    await waitForLockWaiters(1);
+    await held.release();
+    expect((await pending).status).toBe(403);
+    expect((await roles())["Mario"]).toBe("MEMBER");
+  });
+
   it("RF-NUC-35 (clave de API): una clave de la propietaria no da la propiedad, ni cediéndola ni cambiando un rol", async () => {
     const key = String((await olga.send("POST", "/api/v1/me/api-keys", { name: "Casa", expiresInDays: 30 })).json["key"]);
     expect(key).toMatch(/^fgr_/);
     const authorization = `Bearer ${key}`;
     const target = members["Mario"] ?? "";
     expect((await server.call("POST", H(id, "/transfer-ownership"), { memberId: target, password: PASSWORD }, { authorization })).status).toBe(403);
-    expect((await server.call("PATCH", H(id, `/members/${target}`), { role: "OWNER" }, { authorization })).status).toBe(403);
+    expect((await server.call("PATCH", H(id, `/members/${target}`), { role: "OWNER", password: PASSWORD }, { authorization })).status).toBe(403);
     // Lo demás que podía hacer con los roles, sigue pudiéndolo.
     expect((await server.call("PATCH", H(id, `/members/${target}`), { role: "ADMIN" }, { authorization })).status).toBe(200);
     expect(await roles()).toMatchObject({ Olga: "OWNER", Mario: "ADMIN" });

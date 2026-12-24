@@ -1055,7 +1055,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
 
   describe("miembros y roles", () => {
     const role = async (memberId: string) => (await memberRow(memberId)).role;
-    const setRole = (user: User, memberId: string, newRole: string) => user.send("PATCH", H(casaA, `/members/${memberId}`), { role: newRole });
+    const setRole = (user: User, memberId: string, newRole: string) => user.send("PATCH", H(casaA, `/members/${memberId}`), { role: newRole, password: PASSWORD });
 
     it("RF-NUC-34 (reglas de rol; sin evento): un ADMIN cambia roles entre MEMBER y LIMITED y nada más", async () => {
       expect((await setRole(dani, members.carlos, "LIMITED")).json).toMatchObject({ id: members.carlos, role: "LIMITED" });
@@ -1126,6 +1126,8 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         expect(replies.find((reply) => reply.status === 409)?.json).toMatchObject({ code: "LAST_OWNER" });
         // Se deja como estaba: los dos OWNER (lo hace quien haya quedado como propietario).
         const owner = owners[0]?.id === members.ana ? ana : dani;
+        // Dar la propiedad pide la contraseña, con un tope de intentos que aquí se supera.
+        await integrationDb().deleteFrom("core_rate_limit").execute();
         expect((await setRole(owner, owners[0]?.id === members.ana ? members.dani : members.ana, "OWNER")).status).toBe(200);
       }
       // Con dos propietarios, uno deja de serlo sin problema.

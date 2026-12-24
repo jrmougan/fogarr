@@ -279,6 +279,8 @@ export interface TargetFacts {
   existingCategories: Map<string, string>;
   /** ¿Hay dispositivos emparejados en la instancia? (A-DEVICES-PAIRED) */
   devicesPaired: boolean;
+  /** Hogares de fogarr a la espera de borrarse (B-HOUSEHOLD-REMOVAL). */
+  closingHouseholds: string[];
   /** Estado de una importación anterior (`core_instance_setting` `import.killbill`). */
   previousState: ImportState | null;
 }

@@ -57,7 +57,7 @@ acciones más destructivas de fogarr: han de ser difíciles de hacer sin querer 
 
 ## Cambia después
 
-- Borrar un hogar es aquí inmediato. Otra propuesta le pondrá 7 días para arrepentirse.
+- Borrar un hogar es aquí inmediato. `2026-12-23-borrar-hogar-con-plazo.md` le pone 7 días para arrepentirse.
 
 ## Límites conocidos
 

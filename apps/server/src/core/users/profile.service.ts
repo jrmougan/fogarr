@@ -55,7 +55,7 @@ export async function updateMe(actor: Actor, input: MeUpdateInput, options: Upda
         .set({ displayName: input.name, updatedAt: now })
         .where("userId", "=", userId)
         .where("status", "=", "ACTIVE")
-        .where("householdId", "in", (query) => query.selectFrom("core_household").select("id").where("status", "!=", "ARCHIVED"))
+        .where("householdId", "in", (query) => query.selectFrom("core_household").select("id").where("status", "!=", "ARCHIVED").where("removalDueAt", "is", null))
         .execute();
     });
   return getMe(actor);

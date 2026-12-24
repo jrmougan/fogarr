@@ -78,14 +78,6 @@ export function requireWritingActor(actor: Actor): void {
 }
 
 /**
- * Dar la propiedad de un hogar lo hace una persona, no una clave de API: con una robada, un cómplice
- * pasaría a propietario y borraría el hogar con SU contraseña (RF-NUC-28 y RF-NUC-35).
- */
-export function requirePerson(actor: Actor): void {
-  if (actor.kind !== "user") throw new ForbiddenError("Una clave de API no puede dar la propiedad de un hogar");
-}
-
-/**
  * Para las escrituras «propias», que no llevan permiso (editar mi ficha de miembro): en un
  * hogar archivado tampoco se admiten. Salir del hogar es la excepción y no la llama.
  */

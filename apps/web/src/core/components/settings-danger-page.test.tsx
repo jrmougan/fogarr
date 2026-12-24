@@ -82,7 +82,7 @@ describe("borrar el hogar", () => {
     expect(screen.getByRole("link", { name: "Exportar el hogar" }).getAttribute("href")).toBe("/h/h1/settings/export");
     await userEvent.click(screen.getByTestId("household-delete"));
     const dialog = within(screen.getByRole("dialog"));
-    const confirm = dialog.getByRole("button", { name: "Borrar para siempre" }) as HTMLButtonElement;
+    const confirm = dialog.getByRole("button", { name: "Cerrar y borrar en 7 días" }) as HTMLButtonElement;
     await userEvent.type(dialog.getByLabelText("Tu contraseña"), "otra-cosa");
     await userEvent.type(dialog.getByLabelText("Escribe el nombre del hogar"), "piso");
     expect(confirm.disabled).toBe(true);

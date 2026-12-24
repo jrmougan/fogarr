@@ -110,6 +110,8 @@ export const adminHouseholdSchema = z.object({
   createdAt: z.string(),
   /** Solo en los personales, que se llaman todos igual: de quién es. */
   personalOf: z.object({ userId: z.string(), name: z.string() }).nullable(),
+  /** @since 50 Cuándo se borrará, si está a la espera (RF-NUC-28). */
+  removalDueAt: z.string().nullable().optional(),
 });
 export type AdminHousehold = z.infer<typeof adminHouseholdSchema>;
 

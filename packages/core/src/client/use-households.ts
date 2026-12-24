@@ -82,13 +82,26 @@ export function useTransferOwnership() {
 }
 
 /**
- * Borra el hogar (`contract.core.households.remove`). La entrada lleva la contraseña: con `gcTime: 0`
+ * Cierra el hogar y lo deja a la espera de borrarse (`contract.core.households.remove`). La entrada lleva la contraseña: con `gcTime: 0`
  * no se queda en la caché de mutaciones. No relee nada: quien la usa sale del hogar y vacía la caché,
  * o las consultas de la pantalla abierta responderían 404.
  */
 export function useRemoveHousehold() {
   const api = useCoreApi();
   return useMutation(api.households.remove.mutationOptions({ gcTime: 0 }));
+}
+
+/** Mis hogares a la espera de borrarse (`contract.core.householdRemovals.list`). Solo con sesión web. */
+export function useHouseholdRemovals() {
+  const api = useCoreApi();
+  return useQuery(api.householdRemovals.list.queryOptions({ input: {}, staleTime: 0 }));
+}
+
+/** Recupera un hogar a la espera de borrarse (`contract.core.householdRemovals.restore`). */
+export function useRestoreHousehold() {
+  const api = useCoreApi();
+  const invalidate = useInvalidateCore();
+  return useMutation(api.householdRemovals.restore.mutationOptions({ onSuccess: invalidate }));
 }
 
 /** Añade un miembro sin cuenta (`contract.core.members.create`). */
@@ -98,18 +111,18 @@ export function useCreateMember() {
   return useMutation(api.members.create.mutationOptions({ onSuccess: invalidate }));
 }
 
-/** Cambia el nombre o el rol de un miembro (`contract.core.members.update`). */
+/** Cambia el nombre o el rol de un miembro (`contract.core.members.update`). La entrada puede llevar la contraseña. */
 export function useUpdateMember() {
   const api = useCoreApi();
   const invalidate = useInvalidateCore();
-  return useMutation(api.members.update.mutationOptions({ onSuccess: invalidate }));
+  return useMutation(api.members.update.mutationOptions({ gcTime: 0, onSuccess: invalidate }));
 }
 
 /** Salir del hogar (sobre uno mismo) o expulsar a un miembro (`contract.core.members.remove`). */
 export function useRemoveMember() {
   const api = useCoreApi();
   const invalidate = useInvalidateCore();
-  return useMutation(api.members.remove.mutationOptions({ onSuccess: invalidate }));
+  return useMutation(api.members.remove.mutationOptions({ gcTime: 0, onSuccess: invalidate }));
 }
 
 /** Activa o desactiva un módulo en el hogar (`contract.core.modules.set`). */

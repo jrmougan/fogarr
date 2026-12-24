@@ -604,7 +604,7 @@ describe.skipIf(!integrationDatabaseAvailable())("invitaciones y registro (Postg
       expect((await preview(asAdmin.token)).json).toEqual({ status: "valid" });
 
       // Segunda pasa de OWNER a ADMIN: ya no puede conceder ADMIN, pero sí MEMBER.
-      expect((await ana.send("PATCH", H(home, `/members/${secondMember}`), { role: "ADMIN" })).status).toBe(200);
+      expect((await ana.send("PATCH", H(home, `/members/${secondMember}`), { role: "ADMIN", password: PASSWORD })).status).toBe(200);
       expect((await preview(asAdmin.token)).json).toEqual({ status: "revoked" });
       expect((await preview(asMember.token)).json).toEqual({ status: "valid" });
       const climber = await createUser("Trepa");

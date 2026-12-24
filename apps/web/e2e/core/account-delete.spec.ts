@@ -30,7 +30,7 @@ test("RF-NUC-17 (web): ser el único propietario lo impide → borrar ese hogar 
     const dialog = own.getByRole("dialog");
     await dialog.getByLabel("Escribe el nombre del hogar").fill(mine);
     await dialog.getByLabel("Tu contraseña").fill(person.password);
-    await dialog.getByRole("button", { name: "Borrar para siempre" }).click();
+    await dialog.getByRole("button", { name: "Cerrar y borrar en 7 días" }).click();
     await expect(own.getByTestId("households")).toBeVisible();
   });
 

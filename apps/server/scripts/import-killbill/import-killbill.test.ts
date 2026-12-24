@@ -44,6 +44,7 @@ function facts(overrides: Partial<TargetFacts> = {}): TargetFacts {
     existingHouseholds: new Set(),
     existingCategories: new Map(),
     devicesPaired: false,
+    closingHouseholds: [],
     previousState: null,
     ...overrides,
   };
@@ -887,6 +888,21 @@ describe("runImport (8.2 y 8.3)", () => {
     const none = await runImport(parseImportOptions(args), fakes(snapshotOf()).deps);
     expect(codes(none.anomalies).filter((code) => /-KEPT/.test(code))).toEqual([]);
     expect(renderReportMarkdown(none)).not.toContain("Se conserva lo de fogarr");
+  });
+
+  it("RF-NUC-28: con uno de sus hogares a la espera de borrarse en fogarr no escribe nada (B-HOUSEHOLD-REMOVAL); si espera otro, sigue", async () => {
+    const blocked = fakes(snapshotOf());
+    const real = blocked.deps.target.facts.bind(blocked.deps.target);
+    const id = [...buildPlan(snapshotOf(), facts(), { timezone: "Europe/Madrid", now: new Date(), onlyHouseholds: null, modulesFor: () => [] }).households.keys()][0] ?? "";
+    expect(id).not.toBe("");
+    blocked.deps.target.facts = async () => ({ ...(await real()), closingHouseholds: [id, "otro"] });
+    const report = await runImport(parseImportOptions(args), blocked.deps);
+    expect(report.exitCode).toBe(EXIT.BLOCKERS);
+    expect(report.anomalies.find((item) => item.code === "B-HOUSEHOLD-REMOVAL")?.ids).toEqual([id]);
+    expect(blocked.log).toEqual(["read"]);
+    const free = fakes(snapshotOf());
+    free.deps.target.facts = async () => ({ ...(await real()), closingHouseholds: ["otro"] });
+    expect((await runImport(parseImportOptions(args), free.deps)).exitCode).toBe(EXIT.OK);
   });
 
   it("--finalize sella y después la herramienta se niega a ejecutarse (código 3)", async () => {

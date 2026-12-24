@@ -71,6 +71,7 @@ function HouseholdItem({ household, defaultQuotaMb }: { household: AdminHousehol
           <h3 className="font-medium wrap-anywhere">{name}</h3>
           <p className="text-sm text-muted">
             {type} · {t(`core.admin.households.statuses.${status}`)} · {t("core.household.memberCount", { count: household.memberCount })}
+            {household.removalDueAt ? ` · ${t("core.household.removalDue", { date: format.dateTime(new Date(household.removalDueAt), { dateStyle: "long" }) })}` : ""}
           </p>
           <p className="text-sm text-muted">{t("core.admin.households.created", { date: format.dateTime(new Date(household.createdAt), { dateStyle: "medium" }) })}</p>
           <p className="text-sm">
