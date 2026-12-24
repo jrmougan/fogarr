@@ -34,6 +34,10 @@ export async function reportDegradedOcr(source: EventSource, attempts: readonly 
   if (last) streak = streak.where((eb) => eb.or([eb("createdAt", ">", last.createdAt), eb.and([eb("createdAt", "=", last.createdAt), eb("id", ">", last.id)])]));
   if ((await streak.execute()).length < DEGRADED_STREAK) return;
 
+  const dedupeKey = `expenses.ocr:degraded:${first.provider}:${last?.id ?? "start"}`;
+  // Ya avisada: `notifyFrom` no la repetiría, pero pediría otra conexión con la clave tomada en cada fallo de la racha.
+  if (await tx.selectFrom("core_notification").select("id").where("dedupeKey", "=", dedupeKey).limit(1).executeTakeFirst()) return;
+
   const admins = await tx.selectFrom("core_member").select("id").where("status", "=", "ACTIVE").where("role", "in", ["OWNER", "ADMIN"]).execute();
   await notifyFrom(
     { householdId: source.householdId, db: tx, actorMemberId: null, now: source.now },
@@ -43,7 +47,7 @@ export async function reportDegradedOcr(source: EventSource, attempts: readonly 
       titleKey: "expenses.notifications.ocrDegraded.title",
       bodyKey: "expenses.notifications.ocrDegraded.body",
       params: { count: DEGRADED_STREAK },
-      dedupeKey: `expenses.ocr:degraded:${first.provider}:${last?.id ?? "start"}`,
+      dedupeKey,
     },
   );
 }

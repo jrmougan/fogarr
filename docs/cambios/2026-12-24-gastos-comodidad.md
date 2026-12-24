@@ -1,6 +1,6 @@
 # Gastos: comodidad
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #110)
 
 ## Por qué
 
@@ -50,7 +50,8 @@ Precisadas al construir:
 14. Una serie de «todos» conserva su reparto al editarla aunque el predeterminado del hogar haya cambiado.
 
 Límites conocidos: con Gastos desactivado no se borran las respuestas originales de los tickets hasta reactivarlo; una racha
-de fallos de más de 90 días vuelve a avisar; lo alcanzado en el último minuto del mes puede no avisar.
+de fallos de más de 90 días vuelve a avisar; lo alcanzado en el último minuto del mes puede no avisar,
+y tampoco lo pendiente de un hogar que se cierra para borrarlo y se recupera al mes siguiente.
 
 ## Fuera de alcance
 

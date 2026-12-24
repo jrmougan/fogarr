@@ -407,6 +407,34 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: gestión de series (Po
     await assertLedger(home);
   });
 
+  it("RF-GAS-52, RF-NUC-28 (a la vez): si el hogar se cierra para borrarse, ni se edita la serie, ni se crea su gasto, ni entra otro a mano", async () => {
+    const home = await newHome("Se cierra");
+    const { seriesId } = await start(home, "2026-01-07");
+    const ctx = await at(home, noon("2026-02-10"));
+    const now = await seriesOf(home, seriesId);
+    const before = [await rowOf(seriesId), await occurrences(home, seriesId)];
+    const attempts = [
+      () => updateSeries(ctx, { ...asIs(now), amountCents: 1 }),
+      () => job(home, noon("2026-02-10")),
+      () => createExpense(ctx, { description: "Tarde", amountCents: 100 }, (key) => key),
+    ];
+    for (const attempt of attempts) {
+      const held = await holdInTransaction(async (trx) => {
+        await trx.selectFrom("core_household").select("id").where("id", "=", home.id).forUpdate().execute();
+        await trx.updateTable("core_household").set({ removalRequestedAt: new Date(), removalDueAt: new Date(Date.now() + 7 * 86_400_000) }).where("id", "=", home.id).execute();
+      });
+      const rejected = expect(attempt()).rejects.toMatchObject({ code: "NOT_FOUND" });
+      await waitForLockWaiters(1);
+      await held.release();
+      await rejected;
+      await db().updateTable("core_household").set({ removalRequestedAt: null, removalDueAt: null }).where("id", "=", home.id).execute();
+    }
+    expect([await rowOf(seriesId), await occurrences(home, seriesId)]).toEqual(before);
+    // Recuperado, el trabajo crea lo que tocaba, una vez.
+    expect(await job(home, noon("2026-02-10"))).toEqual({ created: 1, failed: 0 });
+    await assertLedger(home);
+  });
+
   it("RF-GAS-52 CA1, RF-GAS-51 CA3: pausar mientras el trabajo crea: o la crea o no, pero nunca dos veces ni después de la pausa", async () => {
     for (let round = 0; round < 6; round += 1) {
       const home = await newHome(`Carrera ${round}`);
