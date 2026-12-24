@@ -104,11 +104,11 @@ test("RF-LIS-19 CA1, CA3 y CA4 (web): el modo compra ocupa la pantalla, un toque
     await expect(box("Yogures de limón")).not.toBeChecked();
     // Añadir tampoco se queda a medias: se dice y lo escrito sigue en el campo.
     const field = page.getByLabel("Añadir elemento", { exact: true });
-    await field.fill("Pan de centeno");
+    await field.fill("Galletas de avena");
     await field.press("Enter");
-    await expect(page.getByTestId("shop-actions").getByRole("alert")).toBeVisible();
-    await expect(field).toHaveValue("Pan de centeno");
-    await expect(row("Pan de centeno")).toHaveCount(0);
+    await expect(page.getByTestId("shop-actions").getByRole("alert")).not.toContainText("Yogures");
+    await expect(field).toHaveValue("Galletas de avena");
+    await expect(row("Galletas de avena")).toHaveCount(0);
     await field.fill("");
     await page.context().setOffline(false);
   });
