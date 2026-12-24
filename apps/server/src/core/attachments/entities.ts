@@ -108,10 +108,10 @@ export async function seenEntities(ctx: HouseholdContext, refs: readonly EntityR
 
 /**
  * ¿Está en algo que su módulo enseña solo a algunos, y a este miembro no? Con el módulo desactivado no se
- * sabe, y no cuenta.
+ * sabe: cuenta como que sí, salvo para quien lo subió (`own`).
  */
-export async function isHiddenFromMember(ctx: HouseholdContext, refs: readonly EntityRef[]): Promise<boolean> {
-  const scoped = refs.filter((ref) => isMemberScoped(ref.moduleId, ref.entityType) && canSeeEntity(ctx, ref.moduleId, ref.entityType));
+export async function isHiddenFromMember(ctx: HouseholdContext, refs: readonly EntityRef[], own: boolean): Promise<boolean> {
+  const scoped = refs.filter((ref) => isMemberScoped(ref.moduleId, ref.entityType) && (!own || canSeeEntity(ctx, ref.moduleId, ref.entityType)));
   return scoped.length > 0 && (await seenEntities(ctx, scoped)).length === 0;
 }
 

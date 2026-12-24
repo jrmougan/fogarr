@@ -121,6 +121,8 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: foto de un elemento (P
       expect((await s.mario.send("GET", listUrl(at, item.id))).status).toBe(404);
       await s.ok(s.ana.send("PUT", H(at.id, "/modules/lists"), { enabled: false }));
       for (const user of [s.ana, s.carlos]) expect(await access(at, user, shared, photo)).toEqual(HIDDEN);
+      // Quien administra tampoco puede borrarla: sin el módulo no se sabe si la vería.
+      expect((await s.dani.send("DELETE", file(at, photo))).status).toBe(404);
     });
 
     it("RF-LIS-28 CA3, RF-NUC-167: un elemento no admite documentos del archivador (422 NOT_ATTACHABLE), ni para su propietario", async () => {
