@@ -216,6 +216,30 @@ export async function cancelForAllFrom(source: ReminderSource, type: Pick<Entity
   });
 }
 
+/**
+ * Olvida el historial de recordatorios de unas entidades: va a verlas alguien que antes no las veía, y lo
+ * cerrado conserva el título, las fechas y las personas de entonces. Queda, con el título de ahora, el que
+ * cierra la ocurrencia ACTUAL (misma fecha y con su clave): sin él, volver a declararla la resucitaría.
+ */
+export async function forgetClosedFrom(source: ReminderSource, type: Pick<EntityRef, "moduleId" | "entityType">, entities: readonly { entityId: string; title: string; dueDate: PlainDate | null }[]): Promise<void> {
+  if (entities.length === 0) return;
+  await source.db.transaction(async (tx) => {
+    const closed = () =>
+      baseQuery(tx).where("status", "not in", ["PENDING", "UNCONFIRMED"]).where("refModule", "=", type.moduleId).where("refType", "=", type.entityType).where("refId", "in", entities.map((entity) => entity.entityId));
+    if (!(await closed().limit(1).executeTakeFirst())) return;
+    await lockSeries(tx);
+    const byId = new Map(entities.map((entity) => [entity.entityId, entity]));
+    const forgotten: string[] = [];
+    for (const row of await closed().orderBy("id").forUpdate().execute()) {
+      const entity = byId.get(row.refId ?? "");
+      if (entity && row.dedupeKey !== null && row.status !== "CANCELLED" && row.dueDate !== null && row.dueDate === entity.dueDate) {
+        if (row.title !== entity.title) await tx.updateTable("core_reminder").set({ title: entity.title, updatedAt: source.now }).where("id", "=", row.id).execute();
+      } else forgotten.push(row.id);
+    }
+    if (forgotten.length > 0) await tx.deleteFrom("core_reminder").where("id", "in", forgotten).execute();
+  });
+}
+
 /** Como `syncFor`, sin contexto de hogar. */
 export async function syncFrom(source: ReminderSource, ref: EntityRef, inputs: readonly Omit2<ReminderInput, "ref">[]): Promise<ReminderRecord[]> {
   return source.db.transaction(async (tx) => {

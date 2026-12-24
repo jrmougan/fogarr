@@ -161,7 +161,9 @@ describe.skipIf(!integrationDatabaseAvailable())("trabajos del núcleo (bootstra
       ["event.expenses.import.completed.expenses", undefined],
       ["event.expenses.budget.changed.expenses", undefined],
       ["event.expenses.category.deleted.expenses", undefined],
-      ["event.core.member.left.lists", "event.core.reminder.completed.lists", undefined],
+      ["event.core.member.left.lists", undefined],
+      // La tarea de una lista, al completar su recordatorio (RF-LIS-23).
+      ["event.core.reminder.completed.lists", undefined],
       // Y suelta la foto de un elemento que se borra en el núcleo (RF-LIS-28).
       ["event.core.attachment.deleted.lists", undefined],
       ["event.core.reminder.completed.pets", undefined],

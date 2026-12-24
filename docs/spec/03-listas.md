@@ -276,7 +276,7 @@ En `WISHLIST` un elemento admite `url` (≤ 2000, solo `http`/`https`) y `estima
 `visibility = RESTRICTED`: la ven y editan solo los miembros incluidos en `lists_list.sharedWithMemberIds` (más quien la creó).
 - CA1: los no incluidos reciben 404, igual que en `PRIVATE`.
 - CA2: solo el creador puede cambiar los miembros de la lista; al añadir a alguien se le notifica. Si quien la creó ya no está en el hogar, puede cualquiera de los incluidos, también quitarse, mientras quede alguien que la vea.
-- CA3: solo quien la creó puede pasar una lista a restringida o sacarla de ahí, tampoco un ADMIN. Pasarla a todo el hogar exige enviar `sharedWithMemberIds` (vacío): sin él, 422, porque una aplicación anterior la abriría al renombrarla.
+- CA3: solo quien la creó puede pasar una lista a restringida o sacarla de ahí, tampoco un ADMIN. Pasarla a todo el hogar exige enviar `sharedWithMemberIds` (vacío): sin él, 422, porque una aplicación anterior la abriría al renombrarla. Cuando alguien empieza a verla, el historial de recordatorios de sus tareas se borra: guardaba nombres y personas de cuando no la veía.
 - CA4: quien deja de ver una lista pierde sus asignaciones pendientes en ella y sus recordatorios.
 
 **RF-LIS-27 · Pasillos configurables por hogar** — v1 — NUEVO
@@ -905,7 +905,7 @@ Criterios: los eventos por elemento no se auditan para no inundar la actividad d
 12. **Hora de las listas recurrentes.** *Resuelta (2026-12-20):* fija a las 06:00. Texto original: fijada a las 06:00 locales. ¿Suficiente o debe ser configurable por lista?
 13. **Lista «Compra» en un hogar nuevo.** *Resuelta (2026-12-20):* se crea también al crear el hogar (RF-LIS-06 CA3).
 14. **Refresco entre sesiones en el MVP.** *Resuelta (2026-12-20):* basta el sondeo, 10 s en la web y 15 s en la aplicación; SSE es v1 (RF-LIS-16).
-15. **Contenido del widget «Listas».** *Abierta:* hoy enseña las 5 primeras listas; RF-LIS-30 CA1 pide hasta 3 con pendientes y el contador «Asignado a mí». ¿Cuál se queda?
+15. **Contenido del widget «Listas».** *Por confirmar (2026-12-24):* la web enseña ya lo que pide RF-LIS-30 CA1, hasta 3 con pendientes y el contador «Asignado a mí»; la aplicación, las 5 primeras listas. ¿Cuál se queda?
 
 Asuntos técnicos a confirmar con el equipo de arquitectura (no requieren al usuario):
 

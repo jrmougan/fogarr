@@ -4,7 +4,7 @@ import { LIST_TYPE_CAPABILITIES } from "@fogarr/module-lists/domain/list-types";
 import { canAccessList } from "@fogarr/module-lists/domain/visibility";
 import type { TenantDb } from "@/core/db";
 import type { HouseholdContext } from "@/core/kernel";
-import { cancelForAllFrom, completeFrom, lockSeries, pendingOfType, upsertFrom, type ReminderRecord, type ReminderSource } from "@/core/reminders";
+import { cancelForAllFrom, completeFrom, forgetClosedFrom, lockSeries, pendingOfType, upsertFrom, type ReminderRecord, type ReminderSource } from "@/core/reminders";
 import type { ItemRow, ListRow } from "./lists.repo";
 
 // Recordatorio de una tarea con fecha (docs/spec/03-listas.md, RF-LIS-23 y apartado 8.1). Sigue al
@@ -79,4 +79,14 @@ export async function syncListReminders(source: TxSource, list: ListRow): Promis
   if (!LIST_TYPE_CAPABILITIES[list.type].dueDate) return;
   const dated = await source.db.selectFrom("lists_item").select("id").where("listId", "=", list.id).where("dueDate", "is not", null).execute();
   await syncItemReminders(source, list, dated.map((item) => item.id));
+}
+
+/**
+ * Alguien va a ver una lista que antes no veía: lo ya cerrado de sus tareas (cómo se llamaban, para cuándo
+ * eran, quién las hizo) es de cuando no la veía (RF-LIS-26). Después de `syncListReminders`.
+ */
+export async function forgetClosedReminders(source: TxSource, list: ListRow): Promise<void> {
+  if (!LIST_TYPE_CAPABILITIES[list.type].dueDate) return;
+  const items = await source.db.selectFrom("lists_item").select(["id", "name", "dueDate"]).where("listId", "=", list.id).orderBy("id").execute();
+  await forgetClosedFrom(source, TYPE, items.map((item) => ({ entityId: item.id, title: item.name, dueDate: item.dueDate })));
 }

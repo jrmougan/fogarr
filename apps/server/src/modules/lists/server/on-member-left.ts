@@ -12,7 +12,8 @@ import { findSections } from "./lists.repo";
 //    asignación (son historia) hasta que alguien los desmarca (`items.service.ts`);
 //  - sus listas PRIVADAS se archivan: siguen sin ser visibles para nadie;
 //  - deja de estar entre las personas con las que se comparten las RESTRINGIDAS, también las archivadas:
-//    si vuelve, no las recupera (RF-LIS-26). Una restringida que ya no ve nadie se archiva como una privada.
+//    si vuelve después, no las recupera (RF-LIS-26); quien vuelve antes de que se procese su baja (con el
+//    módulo desactivado, por ejemplo) las conserva, como todo lo suyo (RF-LIS-06 CA5). Una restringida que ya no ve nadie se archiva como una privada.
 // Cada lista tocada sube su revisión. Idempotente: repetir la entrega no encuentra nada que
 // cambiar. No anota actividad: lo que cambia o es privado o es de elementos (apartado 9.1).
 // Los cambios se anotan para la sincronización en una sola llamada, al final (RF-NUC-161).

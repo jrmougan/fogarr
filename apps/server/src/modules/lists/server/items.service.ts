@@ -355,7 +355,8 @@ export async function updateItem(ctx: HouseholdContext, input: ItemUpdateInput &
 
     const updated = await tx.updateTable("lists_item").set({ ...next, updatedAt: ctx.now }).where("id", "=", row.id).where("listId", "=", list.id).returningAll().executeTakeFirstOrThrow();
     const revision = await bumpRevision(tx, list.id);
-    await syncItemReminders(reminderSource(ctx, tx), list, [row.id]);
+    // Con otra fecha es otra vez: también si es la que tuvo antes de quitársela.
+    await syncItemReminders(reminderSource(ctx, tx), list, [row.id], { isUndone: next.dueDate !== row.dueDate });
     await recordChanges(tx, ctx, [listChange(list), ...itemChanges([row.id], "UPSERT", list)]);
     if (next.assignedToMemberId !== row.assignedToMemberId) {
       await emit(ctx, "lists.item.assigned", { listId: list.id, itemId: row.id, assignedToMemberId: next.assignedToMemberId }, { tx });

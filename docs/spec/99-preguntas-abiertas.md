@@ -53,7 +53,7 @@ Rehecha el 2026-12-20. Son seis y no diez: de las abiertas, solo estas condicion
 
 ## 4. Listas (`03-listas.md` §11)
 
-- **widget-listas-contenido** · **C** (`docs/cambios/2026-12-10-app-listas.md`, n.º 6; RF-LIS-30 CA1) ¿El widget «Listas» enseña las 5 primeras listas, como hoy, o hasta 3 con pendientes y el contador «Asignado a mí», como dice el requisito? *Se queda como está hasta que se decida.*
+- **widget-listas-contenido** · **C** (`docs/cambios/2026-12-10-app-listas.md`, n.º 6; RF-LIS-30 CA1) ¿El widget «Listas» enseña las 5 primeras listas, como en la aplicación, o hasta 3 con pendientes y el contador «Asignado a mí», como dice el requisito? *La web hace ya lo segundo (`2026-12-24-listas-organizar.md`), por confirmar; la aplicación se queda como está hasta que se decida.*
 
 ## 5. Migración desde killbill (`07-migracion-desde-killbill.md` §11)
 

@@ -145,6 +145,42 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: tareas con fecha y asi
       expect(await pendingReminder(task.id)).toMatchObject({ dueDate: day(8), title: "Renovar los papeles" });
     });
 
+    it("RF-LIS-23: quitarle la fecha a una tarea hecha, desmarcarla y volver a ponerle la misma fecha deja un recordatorio pendiente", async () => {
+      const at = await s.home();
+      const { task } = await dated(at);
+      await s.ana.send("POST", item(at, task, "/check"));
+      await s.editItem(at, s.ana, task, { dueDate: null });
+      await s.ana.send("POST", item(at, task, "/uncheck"));
+      expect(await pendingOf(task.id)).toEqual([]);
+      await s.editItem(at, s.ana, task, { dueDate: day(3) });
+      expect(await pendingReminder(task.id)).toMatchObject({ dueDate: day(3) });
+    });
+
+    it("RF-LIS-26, RF-NUC-80: al dejar ver una lista a alguien más, su historial de recordatorios no enseña cómo se llamaban las tareas ni quién las hizo", async () => {
+      for (const opening of [{ visibility: "HOUSEHOLD", sharedWithMemberIds: [] }, { visibility: "RESTRICTED", sharedWithMemberIds: ["mario"] }]) {
+        const at = await s.home();
+        const { list, task } = await dated(at, { name: "Anillo secreto" }, { visibility: "PRIVATE" });
+        const skipped = await s.addItem(at, s.ana, list.id, { name: "Cena sorpresa", dueDate: day(4) });
+        // Uno hecho y deshecho, otro hecho, y otro omitido; después cambian de nombre.
+        for (const step of ["/check", "/uncheck", "/check"]) await s.ana.send("POST", item(at, task, step));
+        expect((await complete(at, s.ana, (await pendingReminder(skipped.id)).id, "skip")).status).toBe(200);
+        await s.editItem(at, s.ana, task, { name: "Recado" });
+        await s.editItem(at, s.ana, skipped, { name: "Reserva" });
+        const body = { ...opening, sharedWithMemberIds: opening.sharedWithMemberIds.map(() => at.mario) };
+        expect((await s.ana.send("PATCH", s.L(at, `/lists/${list.id}`), body)).status).toBe(200);
+
+        const seen = await s.mario.send("GET", H(at.id, "/reminders?status=CLOSED"));
+        expect(seen.status).toBe(200);
+        const text = JSON.stringify(seen);
+        expect(text).toContain("Recado");
+        expect(text).not.toContain("Anillo secreto");
+        expect(text).not.toContain("Cena sorpresa");
+        expect((await remindersOf(task.id)).map((row) => [row.title, row.status])).toEqual([["Recado", "DONE"]]);
+        // Lo omitido sigue omitido.
+        expect((await remindersOf(skipped.id)).map((row) => [row.title, row.status])).toEqual([["Reserva", "SKIPPED"]]);
+      }
+    });
+
     it("RF-LIS-23, RF-LIS-03 CA2: archivar cancela los recordatorios de la lista y restaurarla los rehace, salvo los de lo marcado", async () => {
       const at = await s.home();
       const { list, task } = await dated(at);

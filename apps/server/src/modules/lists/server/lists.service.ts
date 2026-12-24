@@ -20,7 +20,7 @@ import { idConflict, invalidInput, isUniqueViolation } from "./errors";
 import { forgetList } from "./history.service";
 import { validDescription, validIcon, validListName } from "./item-fields";
 import { releasePhotos } from "./item-photos";
-import { cancelItemReminders, reminderSource, syncListReminders } from "./item-reminders";
+import { cancelItemReminders, forgetClosedReminders, reminderSource, syncListReminders } from "./item-reminders";
 import { countItems, findItems, findSections, findVisibleLists, nextListSortOrder, toListItem, toListSummary, toSection, type ListRow } from "./lists.repo";
 import { notifyListShared } from "./notices";
 import { skipMissedRuns } from "./recurrence.service";
@@ -245,6 +245,8 @@ async function changeList(ctx: HouseholdContext, tx: TenantDb, row: ListRow, inp
       await tx.updateTable("lists_item").set({ assignedToMemberId: null, updatedAt: ctx.now }).where("listId", "=", row.id).where("isChecked", "=", false).where("assignedToMemberId", "not in", [...audience]).execute();
     }
     await syncListReminders(reminderSource(ctx, tx), updated);
+    const seenBefore = listAudience(row);
+    if (seenBefore !== null && (audience === null || audience.some((memberId) => !seenBefore.includes(memberId)))) await forgetClosedReminders(reminderSource(ctx, tx), updated);
   }
   const items = isReshared ? await tx.selectFrom("lists_item").select("id").where("listId", "=", row.id).orderBy("id").execute() : [];
   const sections = isReshared ? await findSections(tx, row.id) : [];

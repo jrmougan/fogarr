@@ -1,6 +1,6 @@
 # Listas: organizar
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #116)
 
 ## Por qué
 
@@ -9,37 +9,51 @@ Con el modo compra resuelto, falta que las listas se preparen solas (plantillas 
 ## RF afectados
 
 - RF-LIS-21 (plantillas), RF-LIS-22 (recurrentes), RF-LIS-23 (fecha y recordatorio), RF-LIS-26 (restringida), RF-LIS-29 (aviso de asignación) y RF-LIS-30 (panel): servidor y web.
-- RF-LIS-30 CA2 (búsqueda) ya existe: `modules/lists/server/search.ts` y `search-modules.int.test.ts`.
-- RF-NUC-80 y RF-NUC-85: un recordatorio de una entidad que no ve todo el hogar solo existe para quien la ve.
+- RF-LIS-20 CA5: lo que se dejó de sugerir se puede recuperar.
+- RF-LIS-30 CA2 (búsqueda) ya existía: `search-modules.int.test.ts`.
+- RF-NUC-80: un recordatorio de una entidad que no ve todo el hogar solo existe para quien la ve.
 
 ## Alcance
 
-- Migración `lists/0005`: `lists_template`, `lists_template_item`, `lists_recurrence`, y en `lists_list` los miembros con los que se comparte.
-- API: revisión por asignar, solo con cambios aditivos.
-- Trabajo `lists.recurrence.run`, cada 15 minutos.
-- Avisos `lists.item.assigned` y `lists.list.shared`.
+- Migración `lists/0005`: `lists_template`, `lists_template_item`, `lists_recurrence` y `lists_list.sharedWithMemberIds`.
+- API revisión 56, solo con cambios aditivos.
+- Trabajo `lists.recurrence.run`, cada 15 minutos. Avisos `lists.item.assigned` y `lists.list.shared`.
 
 ## Diseño
 
-1. **Quién ve una lista viaja en su fila.** `lists_list.sharedWithMemberIds` (array) sustituye a la tabla `lists_list_member` del apartado 4.4. Así `canAccessList`, `whereListVisible` y `listAudience` deciden con la fila que ya tienen, y los destinatarios de antes y de ahora salen de la misma actualización. Al salir un miembro, se le quita de ahí.
-2. **Los recordatorios filtran por entidad.** Hoy el núcleo solo mira el módulo y `readPermission`: el de una tarea de una lista privada lo vería todo el hogar. Las lecturas, la agenda, los avisos (bandeja, push y correo) y las acciones usarán `providers.visibility`, igual que la actividad, y fallarán en cerrado.
-3. **El recordatorio sigue al elemento**, en la misma transacción: `dedupeKey` `lists.item:<id>`. Se rehace al cambiar la fecha, el asignado o quién ve la lista, y se cancela al borrar o archivar.
-4. **Recurrencia sin duplicados.** `nextRunDate` avanza con una actualización condicional en la transacción que cambia la lista. Tras una parada se ejecuta una vez.
+1. **Quién ve una lista viaja en su fila** (`sharedWithMemberIds`), en vez de en la tabla que preveía la especificación: los destinatarios de antes y de ahora salen de la misma escritura.
+2. **Quién ve cada entidad, en un solo sitio del núcleo** (`@/core/entity-visibility`): recordatorios, agenda, avisos, turnos y actividad preguntan a `providers.visibility`. Una entidad `memberScoped` sin regla no la ve nadie.
+3. **El recordatorio sigue al elemento**, en la misma transacción (`lists.item:<id>`).
+4. **Recurrencia sin duplicados**: `nextRunDate` avanza con una actualización condicional en la transacción que cambia la lista.
 5. **Aplicar una plantilla dos veces** no repite: con la lista bloqueada, solo entran los nombres que no estén pendientes.
+6. **Una aplicación anterior** manda «todo el hogar» al renombrar una restringida. El servidor lo rechaza si no llega también `sharedWithMemberIds`.
+
+## Decisiones conservadoras (por confirmar)
+
+1. Solo quien creó una lista la restringe, elige a las personas o la abre; tampoco un `ADMIN`. Si ya no está en el hogar, los incluidos cambian las personas, pero nadie la abre.
+2. Quien deja de ver una lista pierde sus tareas pendientes en ella. Quitar a alguien no le avisa.
+3. Una plantilla la ve todo el hogar. Guardar así una lista que no lo es pide confirmarlo.
+4. Una lista que se repite y no cabe entera no añade nada ese día y pasa a la fecha siguiente, sin aviso.
+5. Al restaurar una lista archivada se salta lo que tocó mientras tanto.
+6. Saldando cuentas, las listas se siguen repitiendo.
+7. El correo de algo que no ve todo el hogar no lleva su título.
+8. Omitir el recordatorio de una tarea no la marca, y no vuelve hasta que se le cambie la fecha.
+9. Aplicar una plantilla no cuenta para los artículos frecuentes.
+10. El widget enseña hasta 3 listas con pendientes y «Asignado a mí», como pide RF-LIS-30, en vez de las 5 primeras.
 
 ## Fuera de alcance
 
-- La aplicación y el tiempo real.
+- La aplicación (salvo conservar quién ve la lista al renombrarla), el tiempo real y la fecha de una lista entera.
 
 ## Tareas
 
-- [ ] Visibilidad restringida y su réplica
-- [ ] Recordatorios por entidad en el núcleo
-- [ ] Fechas, plantillas, recurrencia y avisos
-- [ ] Web y panel
-- [ ] Pruebas de integración y e2e
-- [ ] `docs/spec` y `AGENTS.md`
+- [x] Visibilidad restringida y su réplica
+- [x] Quién ve cada entidad, en el núcleo
+- [x] Fechas, plantillas, recurrencia y avisos
+- [x] Web y panel
+- [x] Pruebas de integración y e2e
+- [x] `docs/spec` y `AGENTS.md`
 
 ## Verificación
 
-`pnpm check`, `pnpm build`, `pnpm test:int` y `pnpm test:e2e`. La privacidad se prueba con tres personas (quien crea la lista, quien está incluido y quien no) en cada vía.
+`pnpm check`, `pnpm build`, `pnpm test:int` y `pnpm test:e2e`. La privacidad se prueba con quien crea la lista, quien está incluido y quien no, en cada vía (`entity-visibility.int.test.ts`, `lists-restricted.int.test.ts`).

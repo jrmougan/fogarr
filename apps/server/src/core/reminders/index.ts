@@ -19,6 +19,7 @@ export {
   cancelFor,
   cancelForAllFrom,
   cancelForFrom,
+  forgetClosedFrom,
   listFor,
   reopen,
   reopenFrom,
