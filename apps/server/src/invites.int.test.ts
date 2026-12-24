@@ -314,7 +314,7 @@ describe.skipIf(!integrationDatabaseAvailable())("invitaciones y registro (Postg
       expect(items.map((item) => item["id"])).toEqual([exhausted.id, expired.id, revoked.id, valid.id]);
       expect(items.map((item) => item["status"])).toEqual(["EXHAUSTED", "EXPIRED", "REVOKED", "VALID"]);
       expect(items[3]).toMatchObject({ tokenPrefix: valid.token.slice(0, 8), kind: "MEMBER", role: "LIMITED", maxUses: 3, usedCount: 0 });
-      expect(Object.keys(items[3] ?? {}).sort()).toEqual(["claimMember", "createdAt", "createdBy", "expiresAt", "id", "kind", "maxUses", "revokedAt", "role", "status", "tokenPrefix", "usedCount"]);
+      expect(Object.keys(items[3] ?? {}).sort()).toEqual(["claimMember", "createdAt", "createdBy", "expiresAt", "id", "kind", "maxUses", "revokedAt", "role", "sentToEmail", "status", "tokenPrefix", "usedCount"]);
       for (const created of [valid, revoked, expired, exhausted]) {
         expect(list.text).not.toContain(created.token);
         expect(list.text).not.toContain(sha256(created.token));

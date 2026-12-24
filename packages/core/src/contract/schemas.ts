@@ -68,6 +68,8 @@ export const serverMetaSchema = z.object({
     registration: openEnum(REGISTRATION_POLICIES).optional(),
     /** @since 7 ¿Se puede emparejar la aplicación? (`FOGARR_DEVICE_PAIRING`, RF-NUC-153). */
     devicePairing: z.boolean().optional(),
+    /** @since 49 ¿Envía correo? Sin él no hay «he olvidado la contraseña» ni envío de invitaciones (RF-NUC-92). */
+    mail: z.boolean().optional(),
   }),
 });
 export type ServerMeta = z.infer<typeof serverMetaSchema>;
@@ -342,6 +344,8 @@ export const inviteSchema = z.object({
   revokedAt: z.string().nullable(),
   /** Miembro sin cuenta cuya ficha ocupará quien la canjee (RF-NUC-33). @since 47 */
   claimMember: z.object({ memberId: z.string(), displayName: z.string() }).nullable(),
+  /** @since 49 A quién se envió por correo, o `null`. Solo informativo: el enlace no queda ligado a él. */
+  sentToEmail: z.string().nullable().optional(),
 });
 export type Invite = z.infer<typeof inviteSchema>;
 
@@ -357,11 +361,17 @@ export const inviteCreateInputSchema = z.object({
    * concede el rol que ese miembro ya tiene: con ella no se admiten ni `role` ni `maxUses` (422). @since 47
    */
   claimMemberId: z.string().min(1).max(64).optional(),
+  /** @since 49 Envía además el enlace a este correo (RF-NUC-49). Sin correo en la instancia, 403 `FEATURE_DISABLED`. */
+  email: emailSchema.optional(),
 });
 export type InviteCreateInput = z.infer<typeof inviteCreateInputSchema>;
 
 /** Respuesta de `invites.create`: la ÚNICA vez que el token viaja en claro. */
-export const inviteCreatedSchema = inviteSchema.extend({ token: z.string() });
+export const inviteCreatedSchema = inviteSchema.extend({
+  token: z.string(),
+  /** @since 49 Solo si se pidió enviarla: `false`, el enlace existe pero el correo no ha salido. */
+  emailSent: z.boolean().optional(),
+});
 export type InviteCreated = z.infer<typeof inviteCreatedSchema>;
 
 /** El token llega siempre en el cuerpo, nunca en la URL de la API (RF-NUC-47). */
@@ -488,6 +498,14 @@ export const passwordResetCompleteInputSchema = z.object({
   password: passwordSchema,
 });
 export type PasswordResetCompleteInput = z.infer<typeof passwordResetCompleteInputSchema>;
+
+/** `passwordReset.request` («he olvidado la contraseña»). */
+export const passwordResetRequestInputSchema = z.object({ email: emailSchema });
+export type PasswordResetRequestInput = z.infer<typeof passwordResetRequestInputSchema>;
+
+/** Siempre lo mismo: no dice si el correo tiene cuenta. */
+export const passwordResetRequestOutputSchema = z.object({ accepted: z.literal(true) });
+export type PasswordResetRequestOutput = z.infer<typeof passwordResetRequestOutputSchema>;
 
 /** No abre sesión: quien restablece entra después con la contraseña nueva. */
 export const passwordResetCompleteOutputSchema = z.object({ reset: z.literal(true) });
@@ -752,6 +770,42 @@ export type DeviceRemoveOutput = z.infer<typeof deviceRemoveOutputSchema>;
  * el servidor lo guarda para enviar y nunca lo devuelve ni lo registra.
  */
 export const EXPO_PUSH_TOKEN_PATTERN = /^Expo(nent)?PushToken\[[A-Za-z0-9_-]{8,200}\]$/;
+
+/** Fila de los recordatorios en las preferencias; las demás son módulos. */
+export const REMINDERS_SCOPE = "reminders";
+
+/** Mis preferencias de avisos en un hogar (RF-NUC-94). La bandeja no está: no se puede desactivar. */
+export const householdNotificationPreferencesSchema = z.object({
+  householdId: z.string(),
+  name: z.string(),
+  type: openEnum(HOUSEHOLD_TYPES),
+  icon: z.string().nullable(),
+  /** «Silenciar este hogar»: ni push ni correo. Las filas conservan lo elegido. */
+  muted: z.boolean(),
+  /** «Recordatorios» y un módulo activo y accesible por fila, con el nombre ya traducido. */
+  rows: z.array(z.object({ scope: z.string(), name: z.string(), icon: z.string(), push: z.boolean(), email: z.boolean() })),
+});
+export type HouseholdNotificationPreferences = z.infer<typeof householdNotificationPreferencesSchema>;
+
+export const notificationPreferencesSchema = z.object({
+  /** Canales que existen en esta instancia: la columna de uno que no, no se enseña. */
+  channels: z.object({ push: z.boolean(), email: z.boolean() }),
+  /** Mis dispositivos con los avisos activados. */
+  pushDeviceCount: z.number().int(),
+  households: z.array(householdNotificationPreferencesSchema),
+});
+export type NotificationPreferences = z.infer<typeof notificationPreferencesSchema>;
+
+/** `notificationPreferences.set`: cambia solo lo que se indica, en UN hogar. */
+export const notificationPreferencesSetInputSchema = z.object({
+  householdId: z.string().min(1).max(64),
+  muted: z.boolean().optional(),
+  rows: z
+    .array(z.object({ scope: z.enum([REMINDERS_SCOPE, ...MODULE_IDS]), push: z.boolean().optional(), email: z.boolean().optional() }))
+    .max(20)
+    .optional(),
+});
+export type NotificationPreferencesSetInput = z.infer<typeof notificationPreferencesSetInputSchema>;
 
 /** `devices.setPushToken`: el *token* push de ESTE dispositivo. */
 export const pushTokenInputSchema = z.object({ token: z.string().max(256).regex(EXPO_PUSH_TOKEN_PATTERN) });

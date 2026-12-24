@@ -6,7 +6,9 @@ import { pickLocale, type Translate } from "@/core/i18n";
 import { defineJob } from "@/core/jobs";
 import { logger, type Actor, type JobDef } from "@/core/kernel";
 import { consumeRateLimit, TEST_PUSH_RULE } from "@/core/rate-limit";
-import { isAccountNotice, moduleNameKeyOf, pathOf, renderNotifications, visibleNotifications, type NotificationRow } from "../notifications.service";
+import { moduleNameKeyOf, pathOf, renderNotifications, visibleNotifications, type NotificationRow } from "../notifications.service";
+import { loadPreferences } from "../preference-store";
+import { admits, isAccountNotice } from "../scope";
 import { PushHttpError } from "./http";
 import { DEVICE_NOT_REGISTERED, type PushMessage, type PushProvider } from "./provider";
 import { isPushActive, PUSH_DELIVER_JOB, PUSH_RECEIPTS_JOB, PUSH_TEST_JOB, pushSettings } from "./state";
@@ -110,7 +112,7 @@ interface Outcome {
 /**
  * Un pase completo de entrega (`core.notifications.deliver`): toma las notificaciones con
  * `pushStatus = PENDING` cuyo reintento ya toca, comprueba que su destinatario aún las VE
- * (miembro activo con cuenta, módulo activo y con acceso), envía un aviso a cada dispositivo
+ * (miembro activo con cuenta, módulo activo y con acceso) y no ha apagado el canal, envía un aviso a cada dispositivo
  * vivo con *token* de su usuario, por lotes, y deja cada una en:
  *
  *  - `SENT`: el servicio aceptó al menos un aviso (sus justificantes van a `core_push_ticket`);
@@ -166,7 +168,9 @@ export async function deliverPendingPush(options: DeliverOptions): Promise<Deliv
     const stale = rows.filter((row) => now.getTime() - row.createdAt.getTime() > PUSH_MAX_AGE_MS);
     const fresh = rows.filter((row) => !stale.includes(row));
     const reachable = fresh.filter((row) => row.memberStatus === "ACTIVE" && row.userId !== null);
-    const visible = await visibleNotifications(reachable);
+    // Quien haya silenciado el hogar o apagado el ámbito mientras esperaba, tampoco (RF-NUC-94).
+    const preferencesOf = await loadPreferences(root, reachable);
+    const visible = (await visibleNotifications(reachable)).filter((row) => admits(preferencesOf(row), row.type, "PUSH"));
     const visibleIds = new Set(visible.map((row) => row.id));
     const hidden = fresh.filter((row) => !visibleIds.has(row.id));
     await finish(

@@ -289,7 +289,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   y al restablecerla se desvinculan. Con cabecera `Authorization` la cookie se ignora; crear
   códigos y cambiar la contraseña exigen sesión web (`isWebSession`). La APLICACIÓN ya
   empareja (apartado «Aplicación» más abajo). La reutilización avisa a su dueño en su
-  hogar personal, en la transacción que revoca (RF-NUC-172). Faltan los correos. Sus
+  hogar personal, en la transacción que revoca (RF-NUC-172), y por correo si lo hay. Sus
   decisiones están confirmadas (lista en
   `docs/cambios/2026-12-09-dispositivos-y-emparejamiento.md`).
 - **Cuenta**: existen el perfil (`core.me.update`: nombre, avatar de UN emoji o de una imagen e idioma), el
@@ -297,10 +297,9 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   usuario; cierra las demás sesiones) y el restablecimiento con un enlace de un solo uso
   (`core.passwordReset.complete`), todo en `core/users/` y sin abrir rutas de Better Auth
   (API revisión 5; web: `/account`, `/account/security`, `/reset-password`). El enlace lo
-  generan `/admin/users` o `fogarr user reset-password <correo>`: NO se envía por correo ni hay «he
-  olvidado la contraseña». Su token va en el fragmento de la URL y la
-  base de datos guarda el sha256 en `core_verification`. Faltan también: cambiar el correo,
-  el idioma de las notificaciones y el resto de secciones de `/account`.
+  generan `/admin/users` o `fogarr user reset-password <correo>`, o quien lo ha olvidado si hay correo (apartado «Correo»). Su token va en el fragmento de la URL y la
+  base de datos guarda el sha256 en `core_verification`. Faltan también: cambiar el correo
+  y el idioma de las notificaciones.
 - **Sesiones, historial, borrar la cuenta o un hogar** (API revisión 47, migración `core/0025`;
   `docs/cambios/2026-12-20-cuenta-y-ciclo-de-vida-del-hogar.md`): `@/core/account` (sesiones web,
   historial de seguridad propio, `me.remove`) y `@/core/household-removal` (`households.remove`). Lo que no se
@@ -329,7 +328,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   (`/h/preview`) ya no existe ni en la web ni en la aplicación.
 - **Invitaciones y registro**: existen (API revisión 4; web: `/h/{id}/settings/invites`,
   `/i/{token}`, `/register` y «Tengo una invitación»). El token solo se guarda como sha256
-  y el enlace se copia a mano: NO se envía por correo (RF-NUC-49). Una con
+  y el enlace se copia a mano o, con SMTP, se envía por correo al crearlo (RF-NUC-49). Una con
   `claimMemberId` (RF-NUC-33) da la ficha de un miembro ACTIVO sin cuenta a quien la canjee, con el rol que tenga
   la ficha; nunca la de quien salió o borró su cuenta. Faltan también: la clase `GUEST` y
   aceptar invitaciones desde la aplicación. `/i/{token}` lleva el token en la URL de la web:
@@ -394,11 +393,23 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   invitación (RF-NUC-48), los de los recordatorios (`core.reminder.due`), los de la cuenta (`core.account.…`) y, a quien
   pidió una exportación, que está lista o ha fallado (RF-NUC-134). De los módulos, Gastos (liquidaciones y «Ticket listo para
   revisar» / «No se ha podido leer el ticket», éstos también por push, y «Gasto recurrente sin
-  crear»). Faltan: correo
-  (RF-NUC-92), preferencias (RF-NUC-94; `core_notification_preference` no se lee), horas de
+  crear»). Correo y preferencias: apartado siguiente. Faltan: horas de
   silencio, la hoja desplegable de la campana (hoy es un enlace a la página) y los demás
   avisos del núcleo (dependen de hogares efímeros). Sus cuatro
   decisiones están confirmadas en la propuesta.
+- **Correo y preferencias de avisos** (RF-NUC-49, 92 y 94, API revisión 49, migración `core/0030`;
+  `docs/cambios/2026-12-20-correo-y-preferencias.md`): sin `FOGARR_SMTP_URL`, apagado del todo. `@/core/mail` es el ÚNICO
+  sitio con `nodemailer`: `sendMail` va SIEMPRE fuera de una transacción y lanza `MailError`, que solo lleva un código y si el correo quizá ha salido (`uncertain`: no se repite a ciegas) (lo que
+  dice un servidor SMTP repite direcciones: nunca se registra). Los módulos no envían correo: llaman a `notify`, que marca
+  `emailStatus` según `core_notification_preference` y el ámbito del aviso (`notifications/scope.ts`: `core.account.…` no se
+  silencia; `reminders`; un módulo; `household`). `email: false` renuncia al correo; `push: false`, también. El trabajo
+  `core.notifications.email` espera 15 minutos, junta los de una persona y hogar, vuelve a comprobar acceso y preferencias (el
+  push también) y reserva las filas antes de enviar. Lo privado va sin título (`email/privacy.ts`). Quien resuelve algo ya
+  avisado llama a `cancelPendingEmail` en su transacción. «He olvidado la contraseña» no espera a nada que dependa de la
+  cuenta, y su token se crea al enviar (`users/password-reset-request.service.ts`). Las pruebas usan un SMTP FALSO
+  (`core/testing/smtp.ts`, `apps/web/e2e/support/fake-smtp-server.mjs`): NADIE ha probado uno real. Faltan: las preferencias en
+  la aplicación (los *hooks* existen), enviar por correo el enlace que vincula a un miembro sin cuenta (la API lo admite),
+  verificar el correo y avisar por correo de una copia fallida. Decisiones por confirmar en la propuesta.
 - **Push** (RF-NUC-91; `@/core/notifications/push`, API revisión 18;
   `docs/cambios/2026-12-10-app-notificaciones-y-push.md`): `devices.setPushToken` y
   `.clearPushToken` (solo credencial de dispositivo) y `devices.testPush`; `notify()` deja
@@ -430,7 +441,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   pendiente; «Hecho» abre el formulario de `completionForm.path` y lo cierra el módulo al guardar. Una toma
   sin confirmar queda a su hora prevista salvo `doneAt`, así que `completedAt` no siempre es cuándo se marcó. Una entidad con `privateReminderTitles` en su descriptor no
   deja el título de sus recordatorios en la actividad. Faltan: la pantalla y la cola en la aplicación
-  (`reminders.complete` ya es `offline`), resumen semanal, correo, preferencias,
+  (`reminders.complete` ya es `offline`), resumen semanal,
   horas de silencio. Sus decisiones están cerradas en la propuesta.
 - **Turnos y rutinas** (`@/core/rotations`, RF-NUC-168 y 169, API revisión 33, migración
   `core/0017`, la única sin transacción, por el valor `UNCONFIRMED`;
@@ -902,7 +913,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
   (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y qué enseña el widget
   de Listas.
-- Trazabilidad: `pnpm spec:check` da 371 de 453, con la cuenta y el ciclo de vida del hogar (RF-NUC-14, 17, 26, 28, 33, 141 y 172), con «Primeros pasos» y el código de instalación, «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (62 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (125 del núcleo, con la actividad y la búsqueda, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 374 de 453, con el correo y las preferencias de avisos (RF-NUC-49, 92 y 94), la cuenta y el ciclo de vida del hogar (RF-NUC-14, 17, 26, 28, 33, 141 y 172), con «Primeros pasos» y el código de instalación, «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (62 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (128 del núcleo, con la actividad y la búsqueda, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»).

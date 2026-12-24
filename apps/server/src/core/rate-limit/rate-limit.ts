@@ -44,6 +44,14 @@ export const ADMIN_CONFIRMATION_RULE: RateLimitRule = { limit: 5, windowMs: 15 *
 export const IDENTITY_CONFIRMATION_RULE: RateLimitRule = { limit: 5, windowMs: 15 * 60_000, capRejected: true };
 /** Canje de un enlace de restablecimiento: 10 por IP en 10 minutos (RNF-NUC-02). */
 export const PASSWORD_RESET_RULE: RateLimitRule = { limit: 10, windowMs: 10 * 60_000 };
+/** «He olvidado la contraseña»: 5 por IP en 15 minutos (RF-NUC-13). */
+export const PASSWORD_RESET_REQUEST_RULE: RateLimitRule = { limit: 5, windowMs: 15 * 60_000 };
+/** «He olvidado la contraseña»: 3 correos por CUENTA y hora. Al superarlo no se envía nada y la respuesta no cambia. */
+export const PASSWORD_RESET_ACCOUNT_RULE: RateLimitRule = { limit: 3, windowMs: 60 * 60_000, capRejected: true };
+/** Invitaciones enviadas por correo: 10 por USUARIO y hora (RF-NUC-49). */
+export const INVITE_MAIL_RULE: RateLimitRule = { limit: 10, windowMs: 60 * 60_000 };
+/** Correo de prueba desde `/admin/status`: 5 por USUARIO en 10 minutos (RF-NUC-05). */
+export const TEST_MAIL_RULE: RateLimitRule = { limit: 5, windowMs: 10 * 60_000 };
 /**
  * Enlaces de contraseña que genera un ADMINISTRADOR (cuentas nuevas y restablecimientos): 20 en 10
  * minutos entre los dos (RF-NUC-18). Frena lo que se puede hacer con una sesión robada.

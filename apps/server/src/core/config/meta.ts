@@ -20,6 +20,7 @@ export function getServerMeta(config: PublicConfig): ServerMeta {
       oidc: config.oidcEnabled,
       registration: config.registration,
       devicePairing: config.devicePairing,
+      mail: config.mailEnabled,
     },
   };
 }

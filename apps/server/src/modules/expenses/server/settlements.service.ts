@@ -21,7 +21,7 @@ import type { Settlement, SettlementConfirmInput, SettlementCreateInput, Settlem
 import { instantFromDb, keysetPage, toPage, type TenantDb } from "@/core/db";
 import { emit, type ActivityChanges } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
-import { notify } from "@/core/notifications";
+import { cancelPendingEmail, notify } from "@/core/notifications";
 import { requirePermission } from "@/core/permissions";
 import { ExpenseInputError, isUniqueViolation } from "./errors";
 import { publishSettlementLedger } from "./ledger";
@@ -248,6 +248,8 @@ async function notifyResolved(ctx: HouseholdContext, tx: TenantDb, row: Settleme
   );
 }
 
+const SETTLEMENT_NOTICES = ["expenses.settlement.requested", "expenses.settlement.confirmed", "expenses.settlement.rejected"];
+
 const summaryParams = (row: { fromMemberId: string; toMemberId: string }) => ({ from: { member: row.fromMemberId }, to: { member: row.toMemberId } });
 
 // ---------------------------------------------------------------------------------------
@@ -429,6 +431,7 @@ export async function updateSettlement(ctx: HouseholdContext, input: SettlementU
       .where("status", "=", "PENDING")
       .executeTakeFirst();
     if (updated.numUpdatedRows === 0n) throw notPending();
+    await cancelPendingEmail(tx, { types: SETTLEMENT_NOTICES, ref: settlementRef(row.id) });
     await emit(ctx, "expenses.settlement.updated", { settlementId: row.id }, { tx, ref: settlementRef(row.id), summaryParams: summaryParams(row), changes });
     const fresh = await findSettlement(tx, row.id);
     if (!fresh) throw new Error("La liquidación recién escrita no aparece");
@@ -497,6 +500,8 @@ async function transition(
 
     const changes: ActivityChanges = { status: { from: options.from, to: options.to } };
     if (options.rejectionReason) changes["rejectionReason"] = { from: null, to: options.rejectionReason };
+    // Lo que se avisó del estado anterior ya no es verdad.
+    await cancelPendingEmail(tx, { types: SETTLEMENT_NOTICES, ref: settlementRef(row.id) });
     await options.effect?.(tx, row);
     await emit(ctx, options.event, { settlementId: row.id }, { tx, ref: settlementRef(row.id), summaryParams: summaryParams(row), changes });
     return reload(ctx, tx, row.id, members);

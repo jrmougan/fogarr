@@ -7,12 +7,14 @@ export {
   CheckboxField,
   RadioGroupField,
   SelectField,
+  Switch,
   SwitchField,
   TextField,
   type CheckboxFieldProps,
   type RadioGroupFieldProps,
   type SelectFieldProps,
   type SwitchFieldProps,
+  type SwitchProps,
   type TextFieldProps,
 } from "./field";
 export { Icon, ICON_NAMES } from "./icon";

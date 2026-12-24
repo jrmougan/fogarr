@@ -192,6 +192,18 @@ export const instanceStatusSchema = z.object({
 });
 export type InstanceStatus = z.infer<typeof instanceStatusSchema>;
 
+/** Qué falló al enviar un correo. El texto lo pone el cliente. Nunca lleva lo que dijo el servidor SMTP. */
+export const MAIL_ERROR_CODES = ["CONNECTION", "TIMEOUT", "TLS", "AUTH", "SENDER_REJECTED", "RECIPIENT_REJECTED", "REJECTED", "UNEXPECTED"] as const;
+export type MailErrorCode = (typeof MAIL_ERROR_CODES)[number];
+
+export const adminMailTestOutputSchema = z.object({
+  sent: z.boolean(),
+  /** El correo de quien la pide: es el único destino posible. */
+  to: z.string(),
+  error: openEnum(MAIL_ERROR_CODES).nullable(),
+});
+export type AdminMailTestOutput = z.infer<typeof adminMailTestOutputSchema>;
+
 const LAST_ADMIN = { status: 409, message: "Tiene que quedar al menos un administrador activo" } as const;
 const USER_DISABLED = { status: 409, message: "La cuenta está desactivada" } as const;
 
@@ -295,6 +307,14 @@ export const adminContract = {
       .route({ method: "POST", path: "/admin/backups", successStatus: 202, summary: "Pide una copia de la base de datos; la hace el trabajador" })
       .input(z.object({}).optional())
       .output(adminBackupRequestedSchema),
+  },
+  adminMail: {
+    test: base
+      .meta({ admin: true, since: 49 })
+      .errors({ FEATURE_DISABLED: { status: 403, message: "Esta instancia no envía correo" } })
+      .route({ method: "POST", path: "/admin/mail/test", summary: "Envía ahora un correo de prueba a quien lo pide y dice si ha salido" })
+      .input(z.object({}).optional())
+      .output(adminMailTestOutputSchema),
   },
   adminStatus: {
     get: base

@@ -88,8 +88,16 @@ export const STATUS_REASON_LEVELS = {
   /** (`providers`: nombres separados por comas). Solo dice que está configurado: no llama al proveedor. */
   ocrOn: "ok",
   ocrOff: "info",
-  /** fogarr todavía no envía correo (RF-NUC-92). */
+  /** Sin `FOGARR_SMTP_URL`: no se envía correo (RF-NUC-92). */
   mailUnavailable: "info",
+  /** Configurado y sin ningún envío todavía. */
+  mailUntested: "info",
+  /** El último envío salió (`sentAt`). */
+  mailOk: "ok",
+  /** El último envío falló por culpa del servidor o de su configuración (`failedAt`, `code`: `MAIL_ERROR_CODES`). */
+  mailFailing: "warning",
+  /** `FOGARR_SMTP_TLS=off` hacia un servidor de fuera de la red: los correos y la clave viajan sin cifrar. */
+  mailInsecure: "warning",
   /** (`version`, `apiRevision`) */
   versionInstalled: "ok",
 } as const satisfies Record<string, StatusLevel>;

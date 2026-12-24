@@ -2,7 +2,7 @@
 // las piezas que `main.ts` sirve. El núcleo no importa `@/modules/*`; lo recibe aquí
 // (02-arquitectura-modular.md, apartado 3.5). No abre conexiones ni puertos.
 import type { JobDef } from "@/core/kernel";
-import { configureOcr, insecureUrlWarning, oidcAutoRegisterWarning, publicConfigOf, SERVER_VERSION, setupCodeOf, toAuthEnv, toOcrEnv, toRuntimeEnv, type Env } from "@/core/config";
+import { configureOcr, insecureUrlWarning, isLocalUrl, oidcAutoRegisterWarning, publicConfigOf, SERVER_VERSION, setupCodeOf, toAuthEnv, toMailEnv, toOcrEnv, toRuntimeEnv, type Env } from "@/core/config";
 import { resolveApiKeyAccess } from "@/core/api-keys";
 import { activityPruneJob, configureActivity } from "@/core/activity";
 import { configureAdmin, manualBackupJob, workerHeartbeatJob } from "@/core/admin";
@@ -27,13 +27,14 @@ import { isActiveInstanceAdmin } from "@/core/instance";
 import { configureHouseholdJobs, createJobRunner, type JobRunner } from "@/core/jobs";
 import { logger, type Actor, type ModuleRegistry } from "@/core/kernel";
 import { maintenanceCleanupJob } from "@/core/maintenance";
+import { configureMail, createSmtpTransport } from "@/core/mail";
 import { createMcpCatalog, createMcpHandler } from "@/core/mcp";
-import { configureNotifications, configurePush, createExpoPushProvider, pushJobs, stopPushKicks } from "@/core/notifications";
+import { configureNotifications, configurePush, createExpoPushProvider, emailJobs, pushJobs, stopPushKicks } from "@/core/notifications";
 import { API_KEY_REQUEST_RULE, BEARER_FAILURE_RULE, clientKey, consumeRateLimit } from "@/core/rate-limit";
 import { configureReminders, remindersScanJob } from "@/core/reminders";
 import { configureSync, syncPruneJob } from "@/core/sync";
 import { configureSearch } from "@/core/search";
-import { createSsoProvisioner } from "@/core/users";
+import { createSsoProvisioner, passwordResetMailJob, settlePasswordResetRequests } from "@/core/users";
 import { moduleMessages } from "@/modules/messages";
 import type { AppDeps } from "./app";
 
@@ -57,7 +58,7 @@ export interface Bootstrapped extends AppDeps {
  * copia automática se declara sin programación: no se ejecuta sola. Los del canal push
  * (`core.notifications.deliver`, `.receipts` y `.testPush`) solo existen con `FOGARR_PUSH=expo`.
  */
-export function coreJobs(env: Pick<Env, "FOGARR_ACTIVITY_RETENTION_DAYS" | "FOGARR_BACKUP_CRON" | "FOGARR_BACKUP_KEEP" | "FOGARR_DATA_DIR" | "FOGARR_PUSH">): JobDef[] {
+export function coreJobs(env: Pick<Env, "FOGARR_ACTIVITY_RETENTION_DAYS" | "FOGARR_BACKUP_CRON" | "FOGARR_BACKUP_KEEP" | "FOGARR_DATA_DIR" | "FOGARR_PUSH"> & Partial<Pick<Env, "FOGARR_SMTP_URL">>): JobDef[] {
   return [
     attachmentsPurgeJob,
     maintenanceCleanupJob,
@@ -83,6 +84,8 @@ export function coreJobs(env: Pick<Env, "FOGARR_ACTIVITY_RETENTION_DAYS" | "FOGA
     manualBackupJob({ dataDir: env.FOGARR_DATA_DIR }),
     // Avisos push (RF-NUC-91): solo con FOGARR_PUSH=expo.
     ...pushJobs(env.FOGARR_PUSH),
+    // Correo (RF-NUC-92): solo con FOGARR_SMTP_URL.
+    ...(env.FOGARR_SMTP_URL ? [...emailJobs, passwordResetMailJob] : []),
   ];
 }
 
@@ -314,6 +317,17 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     defaultLocale: config.defaultLocale,
     enqueue: (job, payload) => runner.enqueue(job, payload),
   });
+  // Correo opcional (RF-NUC-92): sin `FOGARR_SMTP_URL`, apagado del todo.
+  const mailEnv = toMailEnv(env);
+  configureMail({
+    transport: mailEnv && createSmtpTransport(mailEnv),
+    publicUrl: authEnv.publicUrl,
+    instanceName: config.instanceName,
+    translator,
+    defaultLocale: config.defaultLocale,
+    insecure: mailEnv?.tls === "off" && !isLocalUrl(`http://${mailEnv.host.includes(":") ? `[${mailEnv.host}]` : mailEnv.host}`),
+    enqueue: (job, payload) => runner.enqueue(job, payload),
+  });
   // Trabajos de hogar de los módulos: no visitan los hogares de un módulo retirado.
   configureHouseholdJobs({ disabledModules: config.disabledModules });
   if (env.FOGARR_BACKUP_CRON === "off") {
@@ -350,6 +364,7 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     db: {
       close: async () => {
         await settleLastSeen();
+        await settlePasswordResetRequests();
         await disconnectRootDb();
       },
     },

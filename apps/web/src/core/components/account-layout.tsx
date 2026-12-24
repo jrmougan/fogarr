@@ -10,7 +10,7 @@ const tabClass =
 
 /**
  * Ajustes de la cuenta (RF-NUC-67, `/account`): «Perfil», «Seguridad» (desde ahí se borra la
- * cuenta), «Historial», «Dispositivos» y «Claves de API». Notificaciones llegará con su cambio.
+ * cuenta), «Historial», «Notificaciones», «Dispositivos» y «Claves de API».
  */
 export function AccountLayout({ children }: { children: ReactNode }) {
   const t = useTranslations();
@@ -38,6 +38,11 @@ export function AccountLayout({ children }: { children: ReactNode }) {
             <li>
               <Link to="/account/history" className={tabClass}>
                 {t("core.account.history.tab")}
+              </Link>
+            </li>
+            <li>
+              <Link to="/account/notifications" className={tabClass}>
+                {t("core.account.notifications")}
               </Link>
             </li>
             <li>

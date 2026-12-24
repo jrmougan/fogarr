@@ -12,6 +12,11 @@ import { createPasswordReset } from "@/core/users";
 import { registry } from "@/modules/registry";
 import { createApp } from "./app";
 import { bootstrap, type Bootstrapped } from "./bootstrap";
+import { configureMail, createSmtpTransport } from "@/core/mail";
+import { deliverPendingEmail } from "@/core/notifications";
+import { startFakeSmtp } from "@/core/testing/smtp";
+import { createTranslatorFactory } from "@/core/i18n";
+import { moduleMessages } from "@/modules/messages";
 
 // Sesiones e historial de seguridad de la cuenta (RF-NUC-14 y RF-NUC-156) y el aviso de una credencial
 // reutilizada (RF-NUC-172), contra PostgreSQL real.
@@ -258,6 +263,35 @@ describe.skipIf(!integrationDatabaseAvailable())("sesiones e historial de seguri
       expect(text).not.toMatch(/\d{1,3}(?:\.\d{1,3}){3}/);
       const inbox = await h.as(ana).get(`/api/v1/households/${alerts[0]!.householdId}/notifications`);
       expect(inbox.text).toContain("Pixel de Ana");
+    });
+
+    it("RF-NUC-172: con correo configurado sale además por correo, sin token ni IP; y si el correo falla, la bandeja y la revocación no cambian", async () => {
+      const smtp = await startFakeSmtp();
+      try {
+        configureMail({
+          transport: createSmtpTransport({ host: "127.0.0.1", port: smtp.port, tls: "off", auth: null, from: { name: "fogarr", address: "fogarr@fogarr.test" } }),
+          publicUrl: ORIGIN,
+          translator: await createTranslatorFactory(moduleMessages),
+        });
+        const ana = await h.createPerson("Ana");
+        const device = await rotated(ana, "Pixel de Ana");
+        await h.refresh(device.refreshToken);
+        smtp.reply = (command) => (command === "CONNECT" ? "421 ahora no" : null);
+        expect((await deliverPendingEmail({ now: new Date() })).mails).toBe(0);
+        expect(await revokedReason(device.deviceId)).toBe("REUSE_DETECTED");
+        expect(await alertsOf(ana.id)).toHaveLength(1);
+
+        smtp.reply = () => null;
+        expect((await deliverPendingEmail({ now: new Date(Date.now() + 3 * MINUTE) })).mails).toBe(1);
+        expect(smtp.mails).toHaveLength(1);
+        expect(smtp.mails[0]?.text).toContain("Pixel de Ana");
+        expect(smtp.mails[0]?.text).toContain(`${ORIGIN}/account/security`);
+        for (const secret of [device.refreshToken, device.next.refreshToken]) expect(smtp.mails[0]?.text).not.toContain(secret);
+        expect(smtp.mails[0]?.text).not.toMatch(/\d{1,3}(?:\.\d{1,3}){3}/);
+      } finally {
+        configureMail({});
+        await smtp.close();
+      }
     });
 
     it("RF-NUC-172 (sin aviso posible): sin hogar personal, o si el aviso falla, el dispositivo queda revocado igual", async () => {

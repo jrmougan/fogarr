@@ -127,6 +127,20 @@ export function RadioGroupField<Value extends string>({ legend, name, value, opt
   );
 }
 
+export interface SwitchProps extends Omit<ComponentProps<"input">, "type" | "role" | "aria-label"> {
+  /** Nombre completo para un lector de pantalla: a la vista solo está el interruptor. */
+  label: string;
+}
+
+/** Interruptor suelto, para una celda de tabla cuyo sentido dan su fila y su columna (objetivo táctil de 44 px). */
+export function Switch({ label, checked, ...props }: SwitchProps) {
+  return (
+    <label className="inline-flex size-11 cursor-pointer items-center justify-center has-disabled:cursor-default">
+      <input type="checkbox" role="switch" aria-label={label} aria-checked={Boolean(checked)} checked={Boolean(checked)} className="size-5 accent-primary disabled:opacity-50" {...props} />
+    </label>
+  );
+}
+
 export interface SwitchFieldProps extends Omit<ComponentProps<"input">, "id" | "type" | "role"> {
   label: string;
   description?: string;

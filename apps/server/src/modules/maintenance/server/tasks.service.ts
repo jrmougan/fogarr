@@ -12,7 +12,7 @@ import { removeRotationFrom } from "@/core/rotations";
 import { sourceOf } from "./common";
 import { invalid, taskAlreadyActive, taskNotActive } from "./errors";
 import { assertRoom, usableAsset, usableProperty } from "./property-refs";
-import { resolveAssignment } from "./task-assignment";
+import { forgetAssigned, resolveAssignment } from "./task-assignment";
 import { absorbCoreClosing, isClosed } from "./task-closing";
 import { insertTask, withStepIds } from "./task-create";
 import { loadTask, lockTask, recurrenceOf, TASK_COLUMNS, taskQuery, taskRef, type TaskRow } from "./task-records";
@@ -203,6 +203,7 @@ export async function removeTask(ctx: HouseholdContext, input: In["tasks"]["remo
     const source = sourceOf(ctx, tx);
     await cancelForFrom(source, taskRef(row.id));
     await removeRotationFrom(source, taskRef(row.id));
+    await forgetAssigned(tx, row.id);
     await tx.deleteFrom("maintenance_task").where("id", "=", row.id).execute();
     await emit(ctx, "maintenance.task.deleted", { taskId: row.id }, { tx, ref: taskRef(row.id), summaryParams: { title: row.title } });
     return { id: row.id, deleted: true as const };

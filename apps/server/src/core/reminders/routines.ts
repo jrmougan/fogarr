@@ -71,6 +71,7 @@ async function leaveUnconfirmed(scope: HouseholdJobScope, reminderId: string): P
           params: { title: titleParam(record), due: wallClock(due, timezone) },
           ref: refOf(record),
           dedupeKey: reminderUnconfirmedKey(record.id, due),
+          email: false,
         },
       );
     }
