@@ -422,12 +422,7 @@ function ListDetail({
             canHide={perm.edit}
             inputRef={quickAddInput}
             onAdd={(value) => {
-              addItem.mutate({ id: newItemId(), ...value, sectionId: target?.id ?? null, dueDate: newDue || null }, {
-                onError: (error) => {
-                  setFailure(errorText(error) ?? t("lists.detail.error"));
-                  setNewDue((current) => current ?? newDue);
-                },
-              });
+              addItem.mutate({ id: newItemId(), ...value, sectionId: target?.id ?? null, dueDate: newDue || null }, { onError: (error) => setFailure(errorText(error) ?? t("lists.detail.error")) });
               // Solo para esta: la siguiente no hereda la fecha sin que nadie se dé cuenta.
               setNewDue(null);
             }}
