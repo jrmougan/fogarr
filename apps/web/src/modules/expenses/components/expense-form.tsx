@@ -190,7 +190,7 @@ function LoadedForm({ household, expense: openedExpense, replaces, edits: opened
       ? null
       : recurrence === "none"
         ? liveSeries
-          ? t("expenses.form.recurrenceEndHint")
+          ? t(liveSeries.awaitsImport ? "expenses.recurring.fromKillbillEnd" : "expenses.form.recurrenceEndHint")
           : null
         : t("expenses.form.recurrenceHint");
   const canRecur = household.type !== "EPHEMERAL" && can(household, "expenses.recurring.manage");

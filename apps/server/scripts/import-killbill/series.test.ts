@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { mergeRow } from "./fogarr-changes";
 import type { Row } from "./plan";
-import { keepProgress, matchOccurrences, seriesParts, type TargetOccurrence } from "./series";
+import { anchorOf, matchOccurrences, pendingDate, seriesParts, type TargetOccurrence } from "./series";
 import type { ImportState } from "./types";
 
 const OLD = new Date("2026-01-01T00:00:00.000Z");
@@ -51,21 +51,38 @@ describe("series: campo a campo", () => {
   });
 });
 
-describe("keepProgress", () => {
-  const next = (incoming: Partial<Row>, current: Partial<Row>) => {
-    const row = series(incoming);
-    keepProgress(row, series(current));
-    return [row["nextRunDate"], row["anchorDay"]];
-  };
-  it("RF-GAS-59 CA2 · RF-GAS-51: la próxima fecha no retrocede, y llega la de killbill si va por delante", () => {
-    expect(next({}, { nextRunDate: "2026-09-05" })).toEqual(["2026-09-05", 5]);
-    expect(next({ nextRunDate: "2026-10-05" }, {})).toEqual(["2026-10-05", 5]);
+describe("pendingDate", () => {
+  const monthly = { unit: "MONTH", every: 1, startDate: "2026-01-05", anchorDay: 5, endDate: null } as const;
+  const theirs = { unit: "MONTH", nextRunDate: "2026-07-05" } as const;
+  it("RF-GAS-59 CA6: con la regla de killbill es su próxima fecha, o la siguiente si ya tiene gasto: ni huecos ni repetidos", () => {
+    expect(pendingDate(monthly, theirs, null, new Set())).toBe("2026-07-05");
+    expect(pendingDate(monthly, theirs, null, new Set(["2026-06-05", "2026-07-05", "2026-08-05"]))).toBe("2026-09-05");
+    // Solo se salta lo que de verdad existe: un gasto en otra fecha no tapa el que falta.
+    expect(pendingDate(monthly, theirs, null, new Set(["2026-07-09", "2026-08-05"]))).toBe("2026-07-05");
   });
-  it("RF-GAS-51: una serie del 31 que killbill ha dejado en el 28 sigue siendo del 31 si fogarr va por delante", () => {
-    expect(next({ startDate: "2026-01-31", nextRunDate: "2026-02-28", anchorDay: 28 }, { startDate: "2026-01-31", nextRunDate: "2026-03-31", anchorDay: 31 })).toEqual(["2026-03-31", 31]);
+  it("RF-GAS-59 CA6 · RF-GAS-52: con otra regla puesta en fogarr, la primera fecha suya posterior al último gasto de killbill", () => {
+    const every2 = { ...monthly, every: 2, startDate: "2026-02-05" } as const;
+    expect(pendingDate(every2, theirs, "2026-02-05", new Set())).toBe("2026-08-05");
+    expect(pendingDate(every2, theirs, "2026-10-05", new Set())).toBe("2026-10-05");
+    expect(pendingDate({ ...every2, unit: "WEEK", anchorDay: null }, { unit: "MONTH", nextRunDate: "2026-03-05" }, "2026-02-05", new Set())).toBe("2026-02-19");
+    expect(pendingDate(every2, { unit: "YEAR", nextRunDate: "2027-03-01" }, "2026-02-05", new Set())).toBe("2026-04-05");
   });
-  it("RF-GAS-59 CA2: con otra regla de killbill, la primera fecha suya que no esté ya creada", () => {
-    expect(next({ startDate: "2026-01-20", anchorDay: 20, nextRunDate: "2026-07-20" }, { nextRunDate: "2026-09-05" })).toEqual(["2026-09-20", 20]);
+  it("RF-GAS-59 CA6 · RF-GAS-52: killbill pasa del 31 de enero al 3 de marzo; con una regla de fogarr, ese mes no se cobra otra vez", () => {
+    const last = { unit: "MONTH", every: 1, startDate: "2026-12-31", anchorDay: 31, endDate: "2027-12-31" } as const;
+    expect(pendingDate(last, { unit: "MONTH", nextRunDate: "2027-04-03" }, "2027-01-31", new Set())).toBe("2027-04-30");
+    expect(pendingDate(last, { unit: "MONTH", nextRunDate: "2027-04-03" }, "2027-01-31", new Set(["2027-01-31", "2027-03-03"]))).toBe("2027-04-30");
+    // Pero el de febrero no lo ha creado nadie.
+    expect(pendingDate(last, { unit: "MONTH", nextRunDate: "2027-03-03" }, "2027-01-31", new Set(["2026-12-31", "2027-01-31"]))).toBe("2027-02-28");
+    expect(pendingDate({ ...last, unit: "YEAR", startDate: "2024-02-29", anchorDay: 29, endDate: null }, { unit: "YEAR", nextRunDate: "2027-01-10" }, "2026-02-28", new Set())).toBe("2027-02-28");
+  });
+  it("RF-GAS-59 CA6: si la próxima de killbill no cae en el calendario de la plantilla, manda la próxima", () => {
+    expect(anchorOf({ unit: "YEAR", every: 1, startDate: "2025-03-10", anchorDay: 20 }, "2027-06-20")).toEqual({ startDate: "2027-06-20", firstDate: "2025-03-10" });
+    expect(anchorOf({ unit: "WEEK", every: 1, startDate: "2026-11-02", anchorDay: null }, "2027-01-07")).toEqual({ startDate: "2027-01-07", firstDate: "2026-11-02" });
+    expect(anchorOf({ unit: "MONTH", every: 1, startDate: "2026-11-01", anchorDay: 1 }, "2027-01-01")).toEqual({ startDate: "2026-11-01", firstDate: null });
+  });
+  it("RF-GAS-59 CA6 · RF-GAS-52: si con su fecha de fin no queda ninguna, nulo", () => {
+    expect(pendingDate({ ...monthly, endDate: "2026-06-05" }, theirs, "2026-05-05", new Set())).toBeNull();
+    expect(pendingDate({ ...monthly, endDate: "2026-07-05" }, theirs, "2026-07-05", new Set(["2026-07-05"]))).toBeNull();
   });
 });
 
@@ -78,7 +95,7 @@ describe("matchOccurrences", () => {
 
   it("RF-GAS-59 CA2 · RF-GAS-51 CA3: el mismo gasto se queda una vez; distinto, tocado o ya fuera de killbill, lo decide una persona", () => {
     const planned = [row("k1", "2026-07-05")];
-    expect(match(planned, [mine("f1", "2026-07-05")])).toEqual({ replaced: [{ id: "f1", killbill: "k1" }], conflicts: [], released: [], extra: [] });
+    expect(match(planned, [mine("f1", "2026-07-05")])).toEqual({ replaced: [{ id: "f1", killbill: "k1", householdId: "h1" }], conflicts: [], released: [], extra: [] });
     for (const [extra, imported, reason] of [
       [{ amountCents: 1200, shares: "a:800,b:400" }, [], "distinto"],
       [{ shares: "a:500,b:500" }, [], "distinto"],

@@ -18,7 +18,7 @@ export function RecurringRecreatePage({ household, seriesId, onDone }: { househo
   const t = useTranslations();
   const query = useRecurringSeriesItem(household.id, seriesId);
   const [opened, setOpened] = useState<RecurringSeries | null>(null);
-  if (opened === null && query.data && query.data.status !== "ENDED") setOpened(query.data);
+  if (opened === null && query.data && query.data.status !== "ENDED" && !query.data.awaitsImport) setOpened(query.data);
   const series = opened;
 
   return (
@@ -36,10 +36,10 @@ export function RecurringRecreatePage({ household, seriesId, onDone }: { househo
           </Button>
         </Card>
       ) : null}
-      {series === null && query.data?.status === "ENDED" ? (
+      {series === null && query.data && (query.data.status === "ENDED" || query.data.awaitsImport) ? (
         <Card>
           <p className="text-sm" data-testid="recurring-recreate-ended">
-            {t("expenses.recurring.recreateEnded")}
+            {t(query.data.status === "ENDED" ? "expenses.recurring.recreateEnded" : "expenses.errors.SERIES_AWAITS_IMPORT")}
           </p>
           <Button variant="secondary" className="self-start" onClick={onDone}>
             {t("expenses.recurring.title")}

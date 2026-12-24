@@ -15,16 +15,21 @@ export interface Exclusions {
   orphanHouseholds: ReadonlySet<string>;
   /** `<hogar personal>|<gasto>` pasados a un hogar compartido en fogarr (RF-GAS-08). */
   movedExpenses: ReadonlySet<string>;
+  /** Los de una serie: su `occurrenceKey` → el gasto que se pasó. Si lo había creado fogarr, el de killbill es otro. */
+  movedOccurrences: ReadonlyMap<string, string>;
   /** Series que ya están en fogarr: la de un gasto trasladado se queda como esté allí. */
   importedSeries: ReadonlySet<string>;
 }
 
-export const NO_EXCLUSIONS: Exclusions = { users: new Set(), deletedHouseholds: new Set(), closingHouseholds: new Set(), orphanHouseholds: new Set(), movedExpenses: new Set(), importedSeries: new Set() };
+export const NO_EXCLUSIONS: Exclusions = { users: new Set(), deletedHouseholds: new Set(), closingHouseholds: new Set(), orphanHouseholds: new Set(), movedExpenses: new Set(), movedOccurrences: new Map(), importedSeries: new Set() };
+
+/** Un gasto de una serie por su fecha programada, que es única. */
+export const occurrenceKey = (householdId: string, seriesId: string | null, date: string | null): string => `${householdId}|${seriesId}|${date}`;
 
 /** Nombre de la ficha nueva de quien borró su cuenta: el mismo que pone fogarr al anonimizar (`core.member.former`). */
 export const FORMER_MEMBER = "Antiguo miembro";
 
-export function exclusionsOf(snapshot: Pick<SourceSnapshot, "users" | "couples" | "memberships">, facts: Pick<TargetFacts, "previousState" | "existingUsers" | "existingHouseholds" | "closingHouseholds" | "movedExpenses">): Exclusions {
+export function exclusionsOf(snapshot: Pick<SourceSnapshot, "users" | "couples" | "memberships">, facts: Pick<TargetFacts, "previousState" | "existingUsers" | "existingHouseholds" | "closingHouseholds" | "movedExpenses" | "movedOccurrences">): Exclusions {
   const imported = (table: string) => new Set(facts.previousState?.ids[table] ?? []);
   const [importedUsers, importedHouseholds] = [imported("core_user"), imported("core_household")];
   const users = new Set(snapshot.users.map((user) => user.id).filter((id) => importedUsers.has(id) && !facts.existingUsers.has(id)));
@@ -35,5 +40,5 @@ export function exclusionsOf(snapshot: Pick<SourceSnapshot, "users" | "couples" 
   const active = new Map<string, string[]>();
   for (const { groupId, userId, status } of snapshot.memberships) if (status === "ACTIVE") active.set(groupId, [...(active.get(groupId) ?? []), userId]);
   const orphanHouseholds = new Set([...active].filter(([id, members]) => !facts.existingHouseholds.has(id) && !deletedHouseholds.has(id) && members.every((userId) => users.has(userId))).map(([id]) => id));
-  return { users, deletedHouseholds, orphanHouseholds, closingHouseholds: new Set(facts.closingHouseholds), movedExpenses: facts.movedExpenses, importedSeries: imported("expenses_recurring_series") };
+  return { users, deletedHouseholds, orphanHouseholds, closingHouseholds: new Set(facts.closingHouseholds), movedExpenses: facts.movedExpenses, movedOccurrences: facts.movedOccurrences, importedSeries: imported("expenses_recurring_series") };
 }

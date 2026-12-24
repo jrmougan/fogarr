@@ -70,13 +70,16 @@ export function RecurringPage({ household }: { household: HouseholdView }) {
     setAnnouncement("");
     resume.mutate(
       { householdId: household.id, seriesId: series.id },
-      { onSuccess: (saved) => setAnnouncement(t("expenses.recurring.resumed", { name: saved.description, date: date(saved.nextRunDate) })) },
+      {
+        onSuccess: (saved) =>
+          setAnnouncement(saved.awaitsImport ? t("expenses.recurring.fromKillbillResumed", { name: saved.description }) : t("expenses.recurring.resumed", { name: saved.description, date: date(saved.nextRunDate) })),
+      },
     );
   };
-  /** Cuándo toca. En pausa no se dice ninguna próxima fecha: no se va a crear. */
+  /** Cuándo toca. En pausa no se dice ninguna próxima fecha: no se va a crear. Tampoco una pasada de las que crea killbill: ya la habrá creado allí. */
   const when = (series: RecurringSeries): string[] => {
     if (series.status === "ENDED") return [t("expenses.recurring.since", { date: date(series.startDate) })];
-    const next = series.status === "PAUSED" ? [] : [t(series.failureCode ? "expenses.recurring.overdue" : "expenses.recurring.next", { date: date(series.nextRunDate) })];
+    const next = series.status === "PAUSED" || (series.awaitsImport && series.nextRunDate < today) ? [] : [t(series.failureCode ? "expenses.recurring.overdue" : "expenses.recurring.next", { date: date(series.nextRunDate) })];
     return series.endDate ? [...next, t("expenses.recurring.until", { date: date(series.endDate) })] : next;
   };
 
@@ -96,7 +99,12 @@ export function RecurringPage({ household }: { household: HouseholdView }) {
           </span>
           <span className="font-medium tabular-nums">{money(series.amountCents, series.currency)}</span>
         </div>
-        {series.status !== "ACTIVE" ? (
+        {series.awaitsImport && !isEnded ? (
+          <p className="text-sm text-muted" data-testid="series-from-killbill">
+            {t(isPaused ? "expenses.recurring.fromKillbillPaused" : "expenses.recurring.fromKillbill")}
+          </p>
+        ) : null}
+        {series.status !== "ACTIVE" && !(series.awaitsImport && isPaused) ? (
           <p className="text-sm text-muted" data-testid="series-status">
             {isPaused ? t("expenses.recurring.pausedHint") : KNOWN_STATUSES.includes(series.status) ? t(`expenses.recurring.status.${series.status}`) : t("expenses.recurring.status.unknown")}
           </p>
@@ -138,7 +146,7 @@ export function RecurringPage({ household }: { household: HouseholdView }) {
               </summary>
               <div className="flex flex-wrap gap-2 pt-1">
                 {/* Sirve para mover la próxima fecha, que al editar no cambia (RF-GAS-51 CA12). */}
-                {recreates ? (
+                {recreates && !series.awaitsImport ? (
                   <Button variant="secondary" asChild>
                     <Link to="/h/$householdId/expenses/recurring/$seriesId/recreate" params={{ householdId: household.id, seriesId: series.id }} aria-label={t("expenses.recurring.recreateOf", { name: series.description })}>
                       {t("expenses.recurring.recreate")}
@@ -204,8 +212,8 @@ export function RecurringPage({ household }: { household: HouseholdView }) {
           if (pausing) confirmPause(pausing);
         }}
       >
-        <p>{t("expenses.recurring.pauseBody")}</p>
-        {pausing && pausing.nextRunDate < today ? <p>{t("expenses.recurring.pauseOverdue", { date: date(pausing.nextRunDate) })}</p> : null}
+        <p>{t(pausing?.awaitsImport ? "expenses.recurring.fromKillbillPause" : "expenses.recurring.pauseBody")}</p>
+        {pausing && !pausing.awaitsImport && pausing.nextRunDate < today ? <p>{t("expenses.recurring.pauseOverdue", { date: date(pausing.nextRunDate) })}</p> : null}
         {pause.isError ? (
           <p role="alert" className="text-danger">
             {failureText(pause.error, t)}
@@ -224,7 +232,7 @@ export function RecurringPage({ household }: { household: HouseholdView }) {
           if (ending) end.mutate({ householdId: household.id, seriesId: ending.id }, { onSuccess: close });
         }}
       >
-        <p>{t("expenses.recurring.endBody")}</p>
+        <p>{t(ending?.awaitsImport ? "expenses.recurring.fromKillbillEnd" : "expenses.recurring.endBody")}</p>
         {end.isError ? (
           <p role="alert" className="text-danger">
             {failureText(end.error, t)}

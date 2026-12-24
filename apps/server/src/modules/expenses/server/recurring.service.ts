@@ -50,6 +50,7 @@ const SERIES_COLUMNS = [
   "endDate",
   "nextRunDate",
   "status",
+  "awaitsImport",
   "failureCode",
   "failedAt",
   "createdByMemberId",
@@ -112,6 +113,7 @@ function toSeries(row: SeriesRow, parts: readonly StoredPart[], order: ReadonlyM
     endDate: row.endDate,
     nextRunDate: row.nextRunDate,
     status: row.status,
+    awaitsImport: row.awaitsImport,
     // Un código que esta versión no conoce se muestra como fallo genérico del reparto.
     failureCode: row.failureCode === null ? null : (failure ?? "SPLIT_INVALID"),
     failedAt: row.failedAt ? instantFromDb(row.failedAt) : null,
@@ -148,8 +150,8 @@ export async function getSeries(ctx: HouseholdContext, input: { seriesId: string
 /** La serie de un gasto, resumida, para su detalle. Nulo si no tiene o si ya no existe. */
 export async function recurrenceOf(db: TenantDb, seriesId: string | null): Promise<Expense["recurrence"]> {
   if (seriesId === null) return null;
-  const row = await db.selectFrom("expenses_recurring_series").select(["id", "unit", "every", "status", "nextRunDate"]).where("id", "=", seriesId).executeTakeFirst();
-  return row ? { seriesId: row.id, unit: row.unit, every: row.every, status: row.status, nextRunDate: row.nextRunDate } : null;
+  const row = await db.selectFrom("expenses_recurring_series").select(["id", "unit", "every", "status", "nextRunDate", "awaitsImport"]).where("id", "=", seriesId).executeTakeFirst();
+  return row ? { seriesId: row.id, unit: row.unit, every: row.every, status: row.status, nextRunDate: row.nextRunDate, awaitsImport: row.awaitsImport } : null;
 }
 
 /** Valida la regla y que quien llama puede crear series en este hogar (RF-GAS-51). */
@@ -363,11 +365,12 @@ async function occurrenceShares(tx: TenantDb, series: SeriesRow): Promise<Expens
 /**
  * Reclama la ocurrencia `due` (CA3): bloquea la serie y avanza `nextRunDate` solo si sigue activa
  * y esperando esa fecha. La siguiente se calcula con la regla que se lee YA bloqueada: si alguien la
- * editó desde que empezó la pasada, vale la nueva (RF-GAS-52). Nulo si no hay nada que reclamar.
+ * editó desde que empezó la pasada, vale la nueva (RF-GAS-52). Nulo si no hay nada que reclamar, y siempre en una
+ * serie que espera a killbill (RF-GAS-59 CA6).
  */
 async function claimOccurrence(tx: TenantDb, seriesId: string, due: PlainDate, today: PlainDate, now: Date): Promise<{ series: SeriesRow; following: PlainDate | null } | null> {
   const series = await lockSeriesRow(tx, seriesId);
-  if (!series || series.nextRunDate !== due) return null;
+  if (!series || series.awaitsImport || series.nextRunDate !== due) return null;
   const plan = dueOccurrences(series, today, 1);
   if (plan.dates.length === 0) return null;
   const following = plan.following[0] ?? null;
@@ -530,6 +533,7 @@ export async function materializeHousehold(scope: HouseholdJobScope): Promise<Ma
     .selectFrom("expenses_recurring_series")
     .select(["id", "nextRunDate"])
     .where("status", "=", "ACTIVE")
+    .where("awaitsImport", "=", false)
     .where("nextRunDate", "<=", today)
     .orderBy("nextRunDate", "asc")
     .orderBy("id", "asc")

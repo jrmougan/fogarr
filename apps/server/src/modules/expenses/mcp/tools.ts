@@ -238,7 +238,7 @@ export const expensesTools: readonly McpTool[] = [
   defineMcpTool({
     name: "expenses_list_recurring",
     title: "Gastos recurrentes",
-    description: `Series de gastos que se repiten: primero las activas, por próxima fecha (nextRunDate). failureCode dice por qué no se pudo crear el último gasto de una serie. Se crean con recurrence en expenses_create_expense. ${UNTRUSTED}`,
+    description: `Series de gastos que se repiten: primero las activas, por próxima fecha (nextRunDate). failureCode dice por qué no se pudo crear el último gasto de una serie. Con awaitsImport, sus gastos los crea killbill (la aplicación anterior) y no fogarr. Se crean con recurrence en expenses_create_expense. ${UNTRUSTED}`,
     access: "read",
     permission: "expenses.recurring.read",
     input: NO_INPUT,
@@ -248,7 +248,7 @@ export const expensesTools: readonly McpTool[] = [
     name: "expenses_set_recurring_status",
     title: "Pausar o reanudar un gasto recurrente",
     description:
-      "pause: la serie deja de crear gastos hasta que se reanude. resume: sigue en su primera fecha de hoy en adelante; lo que tocaba durante la pausa NO se crea. Los gastos ya creados no cambian. Repetirla no hace nada más. Una serie terminada falla con SERIES_ENDED, y al reanudar una cuya fecha de fin ya no deja ninguna fecha, con SERIES_PAST_END. Antes de llamarla, di a la persona de qué serie se trata y espera a que lo confirme.",
+      "pause: la serie deja de crear gastos hasta que se reanude. resume: sigue en su primera fecha de hoy en adelante; lo que tocaba durante la pausa NO se crea. Los gastos ya creados no cambian. En una serie con awaitsImport, killbill sigue creando sus gastos aunque se pause aquí. Repetirla no hace nada más. Una serie terminada falla con SERIES_ENDED, y al reanudar una cuya fecha de fin ya no deja ninguna fecha, con SERIES_PAST_END. Antes de llamarla, di a la persona de qué serie se trata y espera a que lo confirme.",
     access: "write",
     permission: "expenses.recurring.manage",
     input: z.object({

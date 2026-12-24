@@ -59,6 +59,10 @@ ellos en el mismo cambio.
    sigue mandando killbill, y el que crean los dos queda una vez. Detalle en `07`, 8.3, y en
    [`docs/cambios/2026-12-24-importador-respeta-series.md`](../cambios/2026-12-24-importador-respeta-series.md).
 
+13. **Los gastos recurrentes los crea solo killbill hasta el cambio definitivo** (decisión del mantenedor, 2026-12-24). Cada serie importada
+   espera a killbill con una marca propia, no con una pausa, y `--finalize` pasa de solo sellar a importar por última vez, activar y sellar.
+   Detalle en `07`, 8.3, y en [`docs/cambios/2026-12-24-importador-solo-killbill-crea.md`](../cambios/2026-12-24-importador-solo-killbill-crea.md).
+
 ## 3. Contradicciones encontradas y cómo se resolvieron
 
 | Dónde | Contradicción | Resolución |

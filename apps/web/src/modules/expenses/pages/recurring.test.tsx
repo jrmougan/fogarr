@@ -1,5 +1,5 @@
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -151,6 +151,42 @@ describe("lista de series", () => {
     await show(<ExpenseDetailPage household={household} registry={webRegistry} expenseId="e1" onRemoved={() => undefined} />, { series: { status: "ENDED" } });
     await screen.findByTestId("expense-recurrence");
     expect(screen.queryByTestId("expense-edit-series")).toBeNull();
+  });
+});
+
+describe("series que crea killbill", () => {
+  const waiting = { awaitsImport: true, description: "Alquiler trastero" };
+  it("RF-GAS-59 CA6: la lista dice que la crea killbill, no ofrece sustituirla y, al pausar o terminar, avisa de que sus gastos siguen llegando", async () => {
+    await show(<RecurringPage household={household} />, { series: waiting });
+    expect((await screen.findByTestId("series-from-killbill")).textContent).toContain("La crea killbill hasta el cambio definitivo");
+    expect(screen.getByText(/Próximo:/)).toBeTruthy();
+    expect(screen.queryByText("Terminar y crear otra igual")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Pausar «Alquiler trastero»" }));
+    const dialog = (await screen.findByText(/La pausa vale desde entonces/)).closest("dialog") as HTMLElement;
+    expect(dialog.textContent).toContain("seguirán llegando con cada importación");
+    expect(dialog.textContent).not.toContain("no se creará ningún gasto");
+    fireEvent.click(within(dialog).getByText("Pausar"));
+    await waitFor(() => expect(screen.getByTestId("series-from-killbill").textContent).toContain("En pausa, pero la crea killbill"));
+    expect(screen.queryByTestId("series-status")).toBeNull();
+  });
+
+  it("RF-GAS-59 CA6: una fecha ya pasada no se anuncia como próxima, ni una terminada dice que la crea killbill", async () => {
+    await show(<RecurringPage household={household} />, { series: { ...waiting, nextRunDate: "2026-01-07" } });
+    await screen.findByTestId("series-from-killbill");
+    expect(screen.queryByText(/Próximo:/)).toBeNull();
+    cleanup();
+    await show(<RecurringPage household={household} />, { series: { ...waiting, status: "ENDED" } });
+    expect(await screen.findByTestId("series-status")).toBeTruthy();
+    expect(screen.queryByTestId("series-from-killbill")).toBeNull();
+  });
+
+  it("RF-GAS-59 CA6: editarla explica desde cuándo vale lo que se guarda; sustituirla no abre el formulario", async () => {
+    await show(<RecurringEditPage household={household} seriesId="s1" onDone={vi.fn()} />, { series: waiting });
+    expect((await screen.findByTestId("recurring-edit-intro")).textContent).toContain("los crea killbill, con lo que diga allí");
+    expect(screen.queryByTestId("recurring-edit-recreate")).toBeNull();
+    cleanup();
+    await show(<RecurringRecreatePage household={household} seriesId="s1" onDone={vi.fn()} />, { series: waiting });
+    expect((await screen.findByTestId("recurring-recreate-ended")).textContent).toContain("lo crea killbill hasta el cambio definitivo");
   });
 });
 

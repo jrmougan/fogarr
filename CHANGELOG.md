@@ -223,6 +223,12 @@ sección **Migración**.
 - Repetir la importación de killbill ya no pisa los gastos recurrentes que cambiaste, pausaste o terminaste en fogarr. Si
   fogarr y killbill han creado el mismo gasto, queda uno; si no son iguales, se detiene y dice cuál es, en vez de fallar
   con un error interno.
+- Los gastos recurrentes que vinieron de killbill los crea solo killbill hasta el cambio definitivo, y llegan con cada importación.
+  `fogarr import-killbill --finalize` ya no solo sella: importa por última vez, activa esos gastos en fogarr y sella.
+  **Migración**: al actualizar, las series importadas pasan a esperar solas. `--finalize` necesita ahora `--source` y `--uploads`.
+  Si ya apagaste killbill y nunca lo lanzaste, tus gastos recurrentes importados no se crean hasta que ejecutes
+  `fogarr import-killbill --finalize --skip-import`.
+- Compartir en killbill un gasto que ya se había importado no rompe las importaciones siguientes: el gasto pasa al otro hogar.
 - `FOGARR_BIND` elige en qué dirección se abre el puerto de `docker-compose.yml`; por defecto, como hasta
   ahora, en toda la red. **Migración**: no hay que cambiar nada. Si tienes un proxy inverso en la misma
   máquina, conviene añadir `FOGARR_BIND=127.0.0.1` a `.env` para que no se pueda entrar sin pasar por él.

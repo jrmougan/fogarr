@@ -1,7 +1,7 @@
 // `fogarr import-killbill`: migración única desde killbill.
 // Especificación: docs/spec/07-migracion-desde-killbill.md. Implementa las fases 0 a 7; lo
 // que falta está en `PENDING_PHASES` (`run.ts`).
-import { readFileSync } from "node:fs";
+import { accessSync, constants, mkdirSync, readFileSync } from "node:fs";
 import { defaultEnabledModules } from "@fogarr/core/kernel";
 import { getDataDir, SERVER_VERSION } from "@/core/config";
 import { registry } from "@/modules/registry";
@@ -44,13 +44,26 @@ export async function importKillbillCommand(argv: string[]): Promise<ExitCode> {
   const { createMysqlSource, MissingDriverError } = await import("./source");
   const { createPostgresTarget } = await import("./target");
   const { createReceiptTarget } = await import("./receipts");
+  let opened: ImportSource | null = null;
   let source = noSource;
   let url = "";
   try {
-    if (!options.finalize) {
+    if (!options.skipImport) {
       url = options.source ?? readFileSync(options.sourceFile ?? "", "utf8").trim();
-      source = await createMysqlSource(url);
+      // Se conecta al leer: con la migración ya sellada, killbill puede no existir.
+      source = {
+        async read() {
+          opened = await createMysqlSource(url);
+          return opened.read();
+        },
+        async close() {
+          await opened?.close();
+        },
+      };
     }
+    // Antes de tocar nada: sin dónde dejar el informe no se empieza.
+    mkdirSync(options.reportDir, { recursive: true, mode: 0o700 });
+    accessSync(options.reportDir, constants.W_OK);
     const descriptors = registry.manifests.map((manifest) => manifest.descriptor);
     const report = await runImport(options, {
       source,
@@ -60,9 +73,13 @@ export async function importKillbillCommand(argv: string[]): Promise<ExitCode> {
       modulesFor: (type) => defaultEnabledModules(descriptors, type as never),
       fogarrVersion: SERVER_VERSION,
     });
-    const dir = writeReport(report, options.reportDir);
     for (const line of consoleSummary(report)) console.log(line);
-    console.log(`Informe: ${dir}`);
+    // Lo hecho, hecho está: un disco lleno no cambia el resultado.
+    try {
+      console.log(`Informe: ${writeReport(report, options.reportDir)}`);
+    } catch (error) {
+      console.error(`import-killbill: no se ha podido escribir el informe (${error instanceof Error ? error.name : "Error"})`);
+    }
     return report.exitCode;
   } catch (error) {
     if (error instanceof MissingDriverError) {

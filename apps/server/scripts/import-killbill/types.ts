@@ -286,8 +286,12 @@ export interface TargetFacts {
   existingUsers: Set<string>;
   /** `<hogar>|<gasto>` pasados a un hogar compartido en fogarr (`expenses_shared_expense`). */
   movedExpenses: Set<string>;
+  /** De ellos, los de una serie: su `occurrenceKey` → el gasto que se pasó. */
+  movedOccurrences: Map<string, string>;
   /** Gastos de series que ya están en fogarr, también los que ha creado su trabajo. */
   occurrences: TargetOccurrence[];
+  /** Gastos ya importados que hay en fogarr → su hogar, y si tienen allí algo que no puede cambiar de hogar con ellos. */
+  expenseHomes: Map<string, { householdId: string; tied: boolean }>;
   /** Hogares de fogarr a la espera de borrarse (RF-NUC-28). */
   closingHouseholds: string[];
   /** Estado de una importación anterior (`core_instance_setting` `import.killbill`). */
@@ -312,6 +316,8 @@ export interface ImportState {
   baseline?: Partial<Record<string, Record<string, FieldBaseline>>>;
   /** Etiquetas de killbill que no se crearon → la de fogarr que llevan sus gastos. Si esa se borra, no vuelven. */
   replacedTags?: Record<string, string>;
+  /** Series que esperan a killbill y él ya no crea: el cambio definitivo las deja en pausa. */
+  stoppedSeries?: string[];
   sealed?: boolean;
   sealedAt?: string;
 }

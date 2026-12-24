@@ -16,6 +16,8 @@ export interface ImportOptions {
   acceptSourceDrift: boolean;
   reportDir: string;
   finalize: boolean;
+  /** Con `finalize`: activa y sella con la última importación que ya hay. */
+  skipImport: boolean;
 }
 
 export class OptionsError extends Error {
@@ -36,7 +38,9 @@ export const USAGE = `Uso: fogarr import-killbill --source mysql://… --uploads
   --skip-uploads            Solo base de datos
   --accept-source-drift     Toma la fórmula como referencia si el libro de killbill no cuadra
   --report-dir <dir>        Carpeta del informe (por defecto /data/import-killbill)
-  --finalize                Sella la migración: la herramienta no vuelve a ejecutarse
+  --finalize                Cambio definitivo, con killbill parado: importa por última vez y, si todo
+                            va bien, fogarr pasa a crear los gastos recurrentes y ya no se importa más
+  --skip-import             Con --finalize: sin esa última importación (fogarr ya está en uso)
 
 Códigos de salida: 0 correcto · 1 bloqueantes en el control previo · 2 verificación fallida
 · 3 configuración o conexión · 4 ficheros incompletos (relanzar)`;
@@ -59,6 +63,7 @@ export function parseImportOptions(argv: string[], env: Record<string, string | 
         "accept-source-drift": { type: "boolean", default: false },
         "report-dir": { type: "string", default: "/data/import-killbill" },
         finalize: { type: "boolean", default: false },
+        "skip-import": { type: "boolean", default: false },
       },
     }));
   } catch (error) {
@@ -78,11 +83,17 @@ export function parseImportOptions(argv: string[], env: Record<string, string | 
     acceptSourceDrift: values["accept-source-drift"],
     reportDir: values["report-dir"],
     finalize: values.finalize,
+    skipImport: values["skip-import"],
   };
 
+  if (options.skipImport && !options.finalize) throw new OptionsError("--skip-import solo vale con --finalize");
   if (options.finalize) {
     if (options.dryRun) throw new OptionsError("--finalize no se puede combinar con --dry-run");
-    return options;
+    if (options.onlyHouseholds) throw new OptionsError("--finalize no se puede combinar con --only-households");
+    if (options.skipImport) {
+      if (options.source || values["source-file"] || options.uploads || options.skipUploads) throw new OptionsError("--skip-import no lee killbill: quita --source, --uploads y --skip-uploads");
+      return options;
+    }
   }
   if (options.source && options.sourceFile) throw new OptionsError("usa --source o --source-file, no los dos");
   if (!options.source && !options.sourceFile) throw new OptionsError("falta --source (o --source-file)");

@@ -110,6 +110,13 @@ export interface Merged {
 /** ¿Es ya de fogarr ese campo? */
 export const isOwn = (merged: Merged, field: string): boolean => merged.baseline[field] === OWN || merged.baseline[field] === UNSURE;
 
+/** ¿Se cambió ese campo en fogarr desde la última importación? Sin huella no se sabe: que sí. */
+export function changedInFogarr(table: ProtectedTable, field: string, current: Record<string, unknown>, previous: ImportState | null): boolean {
+  const id = String(current["id"]);
+  const last = previous?.baseline?.[table]?.[id]?.[field];
+  return last === undefined || last === OWN || last === UNSURE || last !== fingerprint(id, FIELDS[table][field] ?? [], current);
+}
+
 /** La fila que se escribe: la planificada, con lo que es de fogarr tal como está allí. */
 export function mergeRow(table: ProtectedTable, planned: Row, current: Record<string, unknown> | undefined, previous: ImportState | null): Merged {
   const row: Row = { ...planned };

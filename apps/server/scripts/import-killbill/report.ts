@@ -5,7 +5,7 @@ import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ImportReport } from "./run";
 
-const MODE_LABEL = { "dry-run": "SIMULACIÓN (nada escrito)", import: "Importación", finalize: "Sellado" } as const;
+const MODE_LABEL = { "dry-run": "SIMULACIÓN (nada escrito)", import: "Importación", finalize: "Cambio definitivo" } as const;
 
 /** El texto de una celda no puede romper la tabla de Markdown. */
 const cell = (value: unknown) => String(value).replaceAll("|", "\\|").replaceAll("\n", " ");
@@ -20,6 +20,7 @@ export function renderReportMarkdown(report: ImportReport): string {
     `- Confirmado (COMMIT): ${report.committed ? "sí" : "no"} · código de salida: ${report.exitCode}`,
   ];
   if (report.message) lines.push(`- Motivo: ${report.message}`);
+  if (report.mode === "finalize") lines.push(`- ${cutoverLine(report)}`);
 
   // 1. Huella del origen.
   lines.push("", "## 1. Origen", "");
@@ -234,12 +235,19 @@ export function writeReport(report: ImportReport, reportDir: string): string {
   return dir;
 }
 
+/** Si el cambio definitivo se ha hecho o no: es lo primero que hay que saber de esa orden. */
+function cutoverLine({ cutover, exitCode }: ImportReport): string {
+  if (cutover) return `Cambio definitivo HECHO: fogarr crea desde ahora ${cutover.activated.length} gastos recurrentes que venían de killbill (${cutover.paused.length + cutover.stopped.length} quedan en pausa) y ya no se importa más`;
+  return exitCode === 0 ? "Cambio definitivo: ya estaba hecho" : "Cambio definitivo SIN HACER: los gastos recurrentes los sigue creando killbill; corrige lo que dice el informe y repite la orden";
+}
+
 /** Resumen para la consola: solo agregados y códigos (04-convenciones.md, registro). */
 export function consoleSummary(report: ImportReport): string[] {
   const blockers = report.anomalies.filter((item) => item.severity === "blocker");
   const warnings = report.anomalies.filter((item) => item.severity === "warning");
   const lines = [`import-killbill: modo ${report.mode} · confirmado ${report.committed ? "sí" : "no"} · código ${report.exitCode}`];
   if (report.message) lines.push(`import-killbill: ${report.message}`);
+  if (report.mode === "finalize") lines.push(cutoverLine(report));
   if (blockers.length > 0) lines.push(`Bloqueantes: ${blockers.map((item) => `${item.code} (${item.count})`).join(", ")}`);
   if (warnings.length > 0) lines.push(`Avisos: ${warnings.map((item) => `${item.code} (${item.count})`).join(", ")}`);
   if (report.load) {

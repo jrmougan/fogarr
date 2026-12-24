@@ -6,6 +6,13 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 55 (sin publicar)
+
+Las series de killbill esperan al cambio definitivo (`docs/cambios/2026-12-24-importador-solo-killbill-crea.md`; RF-GAS-59).
+
+- Cada serie de `expenses.recurring` y la `recurrence` de un gasto ganan `awaitsImport`: sus gastos los crea killbill y llegan con cada importación.
+- `expenses.recurring.recreate` responde 409 `SERIES_AWAITS_IMPORT` con una de ellas; antes, ese caso no se daba.
+
 ## Revisión 54 (sin publicar)
 
 Panel y barra inferior de cada miembro, y prioridad de las tareas (`docs/cambios/2026-12-24-panel-acciones-rapidas-y-mcp.md`; RF-NUC-65 y RF-MAN-27).

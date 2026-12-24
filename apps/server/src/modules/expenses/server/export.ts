@@ -33,7 +33,7 @@ export const expensesExporter = tableExporter({
       entity: "recurringSeries",
       columns: [
         "id", "status", "description", "notes", "amountCents", "categoryId", "tagIds", "paidByMemberId", "splitStrategy", "allParticipants",
-        "unit", "every", "anchorDay", "startDate", "firstDate", "endDate", "nextRunDate", "failureCode", "failedAt", "createdByMemberId", "createdAt", "updatedAt",
+        "unit", "every", "anchorDay", "startDate", "firstDate", "endDate", "nextRunDate", "awaitsImport", "failureCode", "failedAt", "createdByMemberId", "createdAt", "updatedAt",
       ],
       omit: { failureNotifiedAt: "marca interna del aviso ya enviado" },
     }),

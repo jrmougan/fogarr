@@ -148,6 +148,8 @@ export async function resumeSeries(ctx: HouseholdContext, input: { seriesId: str
   requireActiveHousehold(ctx);
   return withLiveSeries(ctx, input.seriesId, async (tx, row) => {
     if (row.status === "ACTIVE") return;
+    // La que aún crea killbill también avanza: cada importación vuelve a poner su fecha, y sin otra importación
+    // (`--finalize --skip-import`) no se crearía lo que tocó durante la pausa.
     const nextRunDate = resumeDate(row, todayIn(ctx.household.timezone, ctx.now));
     if (nextRunDate === null) throw new PolicyError("SERIES_PAST_END", "La fecha de fin de la serie ya ha pasado");
     const changes: ActivityChanges = { status: { from: "PAUSED", to: "ACTIVE" } };

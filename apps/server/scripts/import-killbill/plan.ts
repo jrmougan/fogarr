@@ -8,9 +8,11 @@ import { expenseDedupeKey, expenseLedgerEntries } from "@fogarr/module-expenses/
 import { settlementDedupeKey, settlementLedgerEntries } from "@fogarr/module-expenses/domain/settlements";
 import { recalculateExpenseSplit, type ItemizedLine } from "@fogarr/module-expenses/domain/receipt";
 import { canonicalMemberOrder, SplitError, splitEqually } from "@fogarr/module-expenses/domain/splits";
+import type { ExpenseRecurringUnit } from "@fogarr/module-expenses/domain/recurring";
 import type { ExpenseSplitStrategy } from "@fogarr/module-expenses/domain/types";
 import { AnomalyLog } from "./anomalies";
-import { FORMER_MEMBER, NO_EXCLUSIONS, type Exclusions } from "./exclusions";
+import { anchorOf } from "./series";
+import { FORMER_MEMBER, NO_EXCLUSIONS, occurrenceKey, type Exclusions } from "./exclusions";
 import { receiptAttachmentId, receiptFileName } from "./files";
 import { killbillOrder, sourceFormulaBalances, sourceLedgerBalances } from "./balances";
 import { isSystemCategory } from "./preflight";
@@ -89,6 +91,14 @@ export interface PlannedLedger {
   }>;
 }
 
+/** Serie que ya está en fogarr y cuyo gasto plantilla se pasó allí a un hogar compartido. */
+export interface MovedSeries {
+  id: string;
+  unit: ExpenseRecurringUnit;
+  nextRunDate: PlainDate;
+  isActive: boolean;
+}
+
 export interface ImportPlan {
   tables: Record<PlannedTable, Row[]>;
   /** Módulos por defecto de cada hogar (se insertan sin pisar los existentes). */
@@ -112,6 +122,11 @@ export interface ImportPlan {
   exclude: Exclusions;
   /** Fichas de quien borró su cuenta en fogarr: las que ya existen no se tocan. */
   formerMembers: Set<string>;
+  movedSeries: MovedSeries[];
+  /** Series cuyos gastos sigue creando killbill. */
+  liveSeries: Set<string>;
+  /** Solo algunos hogares (`--only-households`): lo que falta no es que ya no esté. */
+  partial: boolean;
   /** Ids que `exclude` deja fuera, por tabla: siguen en killbill, así que no son A-STALE. */
   skipped: Record<string, Set<string>>;
   /** De ellos, los de un hogar o una cuenta borrados: el estado de la importación deja de guardarlos. */
@@ -657,7 +672,9 @@ function planRows(snapshot: SourceSnapshot, facts: TargetFacts, options: PlanOpt
       omit("Expense", why(householdId));
       continue;
     }
-    if (!shared && exclude.movedExpenses.has(`${householdId}|${expense.id}`)) {
+    // El de una serie, también si lo creó fogarr: allí tenía otro identificador.
+    const sameDate = shared ? undefined : exclude.movedOccurrences.get(occurrenceKey(householdId, expense.seriesId, civilDate(expense.date, tz)));
+    if (!shared && (exclude.movedExpenses.has(`${householdId}|${expense.id}`) || (sameDate !== undefined && !sourceExpenses.has(sameDate)))) {
       log.add("A-EXPENSE-MOVED", expense.id, { household: householdId, series: expense.seriesId });
       omit("Expense", "pasado a un hogar compartido en fogarr");
       continue;
@@ -857,13 +874,18 @@ function planRows(snapshot: SourceSnapshot, facts: TargetFacts, options: PlanOpt
   }
 
   // ------------------------------------------------------------------ 4.11 Series
+  const unitOf = (interval: string): ExpenseRecurringUnit => (interval === "weekly" ? "WEEK" : interval === "yearly" ? "YEAR" : "MONTH");
+  const movedSeries: MovedSeries[] = [];
+  const liveSeries = new Set<string>();
   for (const series of snapshot.series) {
     const householdId = seriesHome.get(series.id);
     if (householdId === undefined) continue;
     const personal = households.get(householdId) === "PERSONAL";
     if (series.templateId !== null && exclude.importedSeries.has(series.id) && exclude.movedExpenses.has(`${householdId}|${series.templateId}`)) {
-      // Pasar el gasto a compartido terminó la serie en fogarr, o la dejó allí a propósito.
+      // Pasar el gasto a compartido terminó la serie en fogarr o la dejó allí: sin su plantilla solo se siguen su fecha y su final.
       omit("RecurringSeries", "su gasto se pasó a un hogar compartido en fogarr");
+      movedSeries.push({ id: series.id, unit: unitOf(series.interval), nextRunDate: civilDate(series.nextRunDate, tz), isActive: series.isActive });
+      if (series.isActive) liveSeries.add(series.id);
       continue;
     }
     const sourceTemplate = series.templateId ? sourceExpenses.get(series.templateId) : undefined;
@@ -886,11 +908,13 @@ function planRows(snapshot: SourceSnapshot, facts: TargetFacts, options: PlanOpt
       allParticipants = strategy === "EQUAL" && holders.length === active.length && holders.every((id, index) => id === active[index]);
       if (!allParticipants) recurringSplits.push(...template.splits);
     }
-    const unit = series.interval === "weekly" ? "WEEK" : series.interval === "yearly" ? "YEAR" : "MONTH";
+    const unit = unitOf(series.interval);
     const nextRunDate = civilDate(series.nextRunDate, tz);
     const instances = snapshot.expenses.filter((expense) => expense.seriesId === series.id).sort((a, b) => a.date.getTime() - b.date.getTime());
     const startDate = usable ? template.date : instances[0] ? civilDate(instances[0].date, tz) : nextRunDate;
     const description = usable ? String(template.row["description"]) : text(series.description, 200, series.id, "description");
+    const anchorDay = unit === "WEEK" ? null : Number(nextRunDate.slice(8, 10));
+    if (!ended) liveSeries.add(series.id);
     tables.expenses_recurring_series.push({
       id: series.id,
       householdId,
@@ -904,11 +928,13 @@ function planRows(snapshot: SourceSnapshot, facts: TargetFacts, options: PlanOpt
       tagIds: usable ? template.tagIds : [],
       unit,
       every: 1,
-      anchorDay: unit === "WEEK" ? null : Number(nextRunDate.slice(8, 10)),
-      startDate,
+      anchorDay,
+      ...anchorOf({ unit, every: 1, startDate, anchorDay }, nextRunDate),
       endDate: null,
       nextRunDate,
       status: ended ? "ENDED" : "ACTIVE",
+      // Sus gastos los crea killbill hasta el cambio definitivo (`--finalize`).
+      awaitsImport: true,
       failureCode: null,
       failedAt: null,
       createdByMemberId: authorOf(householdId, series.ownerId),
@@ -1330,6 +1356,9 @@ function planRows(snapshot: SourceSnapshot, facts: TargetFacts, options: PlanOpt
     info,
     exclude,
     formerMembers,
+    movedSeries,
+    liveSeries,
+    partial: subset !== null,
     skipped: {},
     forget: {},
   };
