@@ -319,7 +319,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `forEachHousehold`, `forEachCoreHousehold`, `resolveInvite`, el bus, el push, el correo y las exportaciones: quien lea `core_household` o
   sus tablas con el Kysely sin acotar para enseñar, avisar o escribir filtra `removalDueAt IS NULL`. Solo lo ven y lo recuperan
   sus `OWNER` (`householdRemovals.*`, sesión web; `/households`). Dar el rol `OWNER` desde «Miembros», quitárselo a otra persona o expulsarla
-  pide la contraseña (`confirmOwnership`). Falta la aplicación. Decisiones por confirmar en la propuesta.
+  pide la contraseña (`confirmOwnership`). Falta la aplicación. Decisiones confirmadas (2026-12-24).
 - **Hogares, miembros y módulos por hogar**: existen (API revisión 3 y web: `/households`,
   `/h/{id}/settings`). El estado «Saldando cuentas» (`SETTLING`, API revisión 23;
   `docs/cambios/2026-12-10-hogar-saldando-cuentas.md`) lo fija y lo quita el `OWNER` en la zona

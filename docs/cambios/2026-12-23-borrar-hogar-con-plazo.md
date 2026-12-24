@@ -56,7 +56,7 @@ al reabrir un hogar archivado.
 | Importador de killbill | `B-HOUSEHOLD-REMOVAL`: no escribe nada. Hay que recuperar el hogar, esperar o dejarlo fuera |
 | Servidor parado al vencer | Se borra en la siguiente pasada. Hasta entonces se puede recuperar |
 
-## Decisiones por confirmar
+## Decisiones confirmadas (2026-12-24)
 
 1. Las invitaciones no reviven al recuperar el hogar: hay que crear otras.
 2. Recupera cualquiera de los propietarios, no solo quien lo pidió, y sin contraseña.
