@@ -131,6 +131,7 @@
       "ALREADY_RECURRING": "Este gasto ya pertenece a una serie activa",
       "INVALID_START_DATE": "La primera fecha no puede ser anterior a la próxima fecha pendiente de la serie ni pasar de un año",
       "SERIES_ENDED": "Esta serie ya está terminada",
+      "SERIES_AWAITS_IMPORT": "Este gasto recurrente lo crea killbill hasta el cambio definitivo. Hasta entonces no se puede sustituir por otro: cámbialo en killbill",
       "SERIES_CONFLICT": "La serie ha cambiado mientras la editabas. Vuelve a abrirla para ver cómo está ahora",
       "SERIES_PAST_END": "La fecha de fin de la serie ya ha pasado. Cámbiala antes de reanudarla",
       "INVALID_END_DATE": "La fecha de fin no puede ser anterior a la próxima fecha de la serie. Para que no cree más gastos, termínala",
@@ -350,6 +351,7 @@
       "recurrenceNext": "{rule} · próximo: {date}",
       "recurrenceEnded": "Formaba parte de una serie que ya terminó",
       "recurrencePaused": "Forma parte de una serie en pausa",
+      "recurrenceFromKillbill": "{rule} · la crea killbill hasta el cambio definitivo",
       "seeSeries": "Ver gastos recurrentes",
       "recreateSeries": "Terminar y crear otra igual",
       "editSeries": "Editar la serie"
@@ -737,6 +739,9 @@
       "memberShare": "{percent} %",
       "memberShareSmall": "menos del 1 %"
     },
+    "calendar": {
+      "fromKillbill": "{description} (lo crea killbill)"
+    },
     "recurring": {
       "title": "Gastos recurrentes",
       "loadError": "No se han podido cargar los gastos recurrentes",
@@ -768,6 +773,12 @@
         "unknown": "No se ha podido crear el último gasto de esta serie."
       },
       "pausedHint": "En pausa: no se crea ningún gasto hasta que la reanudes.",
+      "fromKillbill": "La crea killbill hasta el cambio definitivo. Sus gastos llegan con cada importación.",
+      "fromKillbillPaused": "En pausa, pero la crea killbill hasta el cambio definitivo: sus gastos siguen llegando con cada importación. Después, fogarr no creará ninguno hasta que la reanudes.",
+      "fromKillbillPause": "Hasta el cambio definitivo sus gastos los crea killbill y seguirán llegando con cada importación. La pausa vale desde entonces. Para pararla ya, hazlo en killbill.",
+      "fromKillbillEnd": "Hasta el cambio definitivo sus gastos los crea killbill y seguirán llegando con cada importación. Para que no se cree ninguno más, termínala también en killbill.",
+      "fromKillbillResumed": "«{name}» vuelve a estar activa. Sus gastos los crea killbill hasta el cambio definitivo",
+      "fromKillbillEdit": "Hasta el cambio definitivo sus gastos los crea killbill, con lo que diga allí. Lo que guardes aquí se conserva y vale para los que cree fogarr después. Si quieres que valga ya, cámbialo también en killbill.",
       "edit": "Editar",
       "editOf": "Editar «{name}»",
       "pause": "Pausar",

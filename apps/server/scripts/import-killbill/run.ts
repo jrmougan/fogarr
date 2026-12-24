@@ -11,7 +11,7 @@ import { matchOccurrences } from "./series";
 import { FREE_SPACE_FACTOR, receiptJobs, reportedReceiptExpenses, type ReceiptCopyResult, type ReceiptTarget } from "./receipts";
 import { UnknownSourceVersionError } from "./source";
 import { usedCategories } from "./fogarr-changes";
-import type { BalanceRow, ImportTarget, LoadResult, VerificationResult } from "./target";
+import type { BalanceRow, Cutover, ImportTarget, LoadResult, VerificationResult } from "./target";
 import { EXIT, type Anomaly, type ExitCode, type ImportSource, type SourceFingerprint } from "./types";
 
 export const TOOL_VERSION = 1;
@@ -39,6 +39,8 @@ export interface ImportReport {
   anomalies: Anomaly[];
   load: LoadResult | null;
   verification: VerificationResult | null;
+  /** Solo con `--finalize`, cuando se ha hecho. */
+  cutover: Cutover | null;
   balances: BalanceRow[];
   files: FileAnalysis | null;
   /** Fase 6: copia de los tickets a adjuntos (solo en una importación real con --uploads). */
@@ -90,10 +92,10 @@ function manualActions(plan: ImportPlan, anomalies: readonly Anomaly[], keptPass
   if (ids("A-KEPT-UNSURE").length > 0) actions.push(`Revisar a mano los datos conservados sin saber si se cambiaron en fogarr: ${ids("A-KEPT-UNSURE").join(", ")}.`);
   if (ids("A-CATEGORY-RETURNED").length > 0) actions.push(`Categorías borradas en fogarr que han vuelto porque las usan gastos de killbill: ${ids("A-CATEGORY-RETURNED").join(", ")}.`);
   if (ids("A-HOUSEHOLD-REMOVAL").length > 0) actions.push(`Hogares cerrados en fogarr a la espera de borrarse, que no se han importado: ${ids("A-HOUSEHOLD-REMOVAL").join(", ")}. Si alguno se recupera, hay que volver a lanzar la importación.`);
-  if (ids("A-SERIES-KEPT").length > 0) actions.push(`Gastos recurrentes que mandan en fogarr en lo que se cambió allí: ${ids("A-SERIES-KEPT").join(", ")}. Mientras killbill siga en marcha, haz allí el mismo cambio o pausa la serie en fogarr: si los dos crean el gasto con importes distintos, la siguiente importación se detiene.`);
+  if (ids("A-SERIES-KEPT").length > 0) actions.push(`Gastos recurrentes que mandan en fogarr en lo que se cambió allí: ${ids("A-SERIES-KEPT").join(", ")}. Hasta el cambio definitivo sus gastos los sigue creando killbill con lo que dice allí: si el cambio ya vale, hazlo también en killbill.`);
   actions.push(...occurrenceActions(anomalies));
   const movedSeries = (anomalies.find((item) => item.code === "A-EXPENSE-MOVED")?.details ?? []).flatMap((item) => (item["series"] ? [String(item["series"])] : []));
-  if (movedSeries.length > 0) actions.push(`Series de killbill cuyo gasto se pasó en fogarr a un hogar compartido: ${[...new Set(movedSeries)].join(", ")}. killbill sigue creando sus gastos en el hogar personal: termínalas allí para no tenerlos en los dos sitios.`);
+  if (movedSeries.length > 0) actions.push(`Series de killbill cuyo gasto se pasó en fogarr a un hogar compartido: ${[...new Set(movedSeries)].join(", ")}. killbill sigue creando sus gastos en el hogar personal. Si al pasarlo se creó una serie en el hogar compartido, termínalas en killbill para no tenerlos en los dos sitios.`);
   // Quien ya se puso una contraseña en fogarr no necesita el enlace.
   const withoutPassword = ids("A-NO-PASSWORD").filter((id) => !keptPasswords.includes(id));
   if (withoutPassword.length > 0) actions.push(`Generar enlaces de restablecimiento (fogarr user reset-password) para: ${withoutPassword.join(", ")}.`);
@@ -113,6 +115,15 @@ function occurrenceActions(anomalies: readonly Anomaly[]): string[] {
   return [
     ...(clash ? [`Gastos recurrentes que están en los dos sitios y no son iguales (o alguien tocó el de fogarr): ${clash}. Borra el de fogarr, y al relanzar llegará el de killbill.`] : []),
     ...(extra ? [`Gastos recurrentes que ha creado fogarr y killbill no tiene: ${extra}. En un hogar compartido, V-1 no pasa hasta que killbill cree el suyo o se borre el de fogarr.`] : []),
+  ];
+}
+
+function blockerActions(anomalies: readonly Anomaly[]): string[] {
+  const ids = (code: string) => anomalies.find((item) => item.code === code)?.ids ?? [];
+  const [tied, closing] = [ids("B-EXPENSE-HOUSEHOLD"), ids("B-HOUSEHOLD-REMOVAL")];
+  return [
+    ...(tied.length > 0 ? [`Gastos que en killbill han pasado a otro hogar y en fogarr tienen una foto, un documento, un coste o un tutor: ${tied.join(", ")}. Quítaselo en fogarr, o borra allí el gasto, y relanza: llegará al hogar nuevo.`] : []),
+    ...(closing.length > 0 ? [`Hogares a la espera de borrarse en fogarr: ${closing.join(", ")}. Tras el cambio definitivo ya no llegaría lo que tengan en killbill: recupéralos, espera a que se borren o, si no importa perderlo, usa --skip-import después de una última importación normal.`] : []),
   ];
 }
 
@@ -175,6 +186,7 @@ export async function runImport(options: ImportOptions, deps: RunDeps): Promise<
     anomalies: [],
     load: null,
     verification: null,
+    cutover: null,
     balances: [],
     files: null,
     receiptCopy: null,
@@ -189,11 +201,24 @@ export async function runImport(options: ImportOptions, deps: RunDeps): Promise<
   });
 
   const facts = await deps.target.facts();
-  // Sellado: tras `--finalize` la herramienta se niega a ejecutarse de nuevo.
-  if (facts.previousState?.sealed) return finish(EXIT.CONFIG, { message: "la migración ya está sellada en esta instancia (--finalize)" });
-  if (options.finalize) {
-    await deps.target.seal(now());
-    return finish(EXIT.OK, { committed: true });
+  // Tras el cambio definitivo no se importa más; repetirlo no hace nada.
+  if (facts.previousState?.sealed) {
+    if (options.finalize) return finish(EXIT.OK, { message: "el cambio definitivo ya estaba hecho: no se ha tocado nada" });
+    return finish(EXIT.CONFIG, { message: "el cambio definitivo ya está hecho en esta instancia (--finalize): ya no se importa de killbill" });
+  }
+  /** Una importación correcta. Con `--finalize`, y solo entonces, fogarr se queda con las series. */
+  const complete = async (partial: Partial<ImportReport>): Promise<ImportReport> => {
+    if (!options.finalize) return finish(EXIT.OK, partial);
+    const cutover = await deps.target.seal(now());
+    const paused = cutover.paused.length > 0 ? [`Gastos recurrentes que siguen en pausa en fogarr: ${cutover.paused.join(", ")}. No se creará ninguno hasta que alguien los reanude.`] : [];
+    if (cutover.stopped.length > 0) paused.push(`Gastos recurrentes que killbill ya no creaba (los terminó o los borró) y en fogarr seguían activos: ${cutover.stopped.join(", ")}. Se han dejado en pausa: reanúdalos si se siguen pagando, o termínalos.`);
+    // Lo último importado es de una versión que no apuntaba qué series dejó de crear killbill.
+    if (options.skipImport && facts.previousState?.stoppedSeries === undefined && cutover.activated.length > 0) paused.push(`Revisa estos gastos recurrentes: no se ha podido saber si killbill los seguía creando, y fogarr creará también los atrasados: ${cutover.activated.join(", ")}. Si alguno ya no se paga, termínalo.`);
+    return finish(EXIT.OK, { ...partial, committed: true, cutover, manualActions: [...(partial.manualActions ?? []), ...paused] });
+  };
+  if (options.skipImport) {
+    if (!facts.previousState) return finish(EXIT.CONFIG, { message: "no hay ninguna importación que dar por definitiva" });
+    return complete({});
   }
 
   // Fase 0: lectura del origen (solo lectura, instantánea coherente).
@@ -240,6 +265,14 @@ export async function runImport(options: ImportOptions, deps: RunDeps): Promise<
     const home = facts.existingLists.get(row.id);
     if (home !== undefined && home !== row["householdId"]) clashes.add("B-LIST-MOVED", row.id, { fogarr: home, killbill: String(row["householdId"]) });
   }
+  // Compartir en killbill un gasto ya importado: pasa entero al otro hogar, y lo que se le añadió en fogarr no puede ir con él.
+  for (const row of plan.tables.expenses_expense) {
+    const home = facts.expenseHomes.get(row.id);
+    if (home === undefined || home.householdId === row["householdId"]) continue;
+    clashes.add(home.tied ? "B-EXPENSE-HOUSEHOLD" : "A-EXPENSE-HOUSEHOLD", row.id, { fogarr: home.householdId, killbill: String(row["householdId"]), series: (row["seriesId"] as string | null) ?? null });
+  }
+  // Lo que un hogar cerrado tenga de más en killbill no llegaría nunca si se recupera después.
+  if (options.finalize) for (const id of plan.anomalies.find((item) => item.code === "A-HOUSEHOLD-REMOVAL")?.ids ?? []) clashes.add("B-HOUSEHOLD-REMOVAL", id);
   // Un gasto de una serie que han creado los dos y no es el mismo: elegir por la persona perdería uno.
   const { conflicts, extra } = matchOccurrences(plan.tables, facts.occurrences, new Set(facts.previousState?.ids["expenses_expense"] ?? []));
   for (const { id, killbill, householdId, seriesId, date, reason } of conflicts) clashes.add("B-OCCURRENCE", id, { killbill, household: householdId, series: seriesId, date, reason });
@@ -254,7 +287,7 @@ export async function runImport(options: ImportOptions, deps: RunDeps): Promise<
     if (free !== null && free < needed) anomalies.push({ code: "B-DISK-SPACE", severity: "blocker", count: 1, ids: ["FOGARR_DATA_DIR"], details: [{ freeBytes: free, neededBytes: needed }] });
   }
   anomalies.sort(byGravity);
-  if (hasBlockers(anomalies)) return finish(EXIT.BLOCKERS, { source, anomalies, files, sourceCounts: plan.sourceCounts, info: plan.info, manualActions: occurrenceActions(anomalies) });
+  if (hasBlockers(anomalies)) return finish(EXIT.BLOCKERS, { source, anomalies, files, sourceCounts: plan.sourceCounts, info: plan.info, manualActions: [...occurrenceActions(anomalies), ...blockerActions(anomalies)] });
 
   // Fases 3 a 5: una única transacción. En simulación termina SIEMPRE en ROLLBACK.
   const result = await deps.target.withTransaction(async (tx) => {
@@ -294,7 +327,13 @@ export async function runImport(options: ImportOptions, deps: RunDeps): Promise<
     committed: result.committed,
   };
   if (!result.verification.ok) return finish(EXIT.VERIFICATION_FAILED, common);
-  if (!result.committed || options.skipUploads || options.uploads === null) return finish(EXIT.OK, common);
+  if (!result.committed || options.skipUploads || options.uploads === null) {
+    if (!options.finalize) return finish(EXIT.OK, common);
+    // Después ya no se podrían copiar: con los tickets a medias no hay cambio definitivo.
+    const receipts = await deps.receipts.verify(plan.info.receipts, new Set());
+    if (receipts.ok) return complete(common);
+    return finish(EXIT.FILES_INCOMPLETE, { ...common, message: "faltan tickets por copiar y después del cambio definitivo ya no se podría: repite la orden con --uploads en lugar de --skip-uploads" });
+  }
 
   // Fase 6: copia de los tickets, fichero a fichero y después del COMMIT (apartado 6). Lo que
   // la canalización rechaza se informa como A-RECEIPT-TYPE; un error de E/S deja la fase
@@ -312,5 +351,5 @@ export async function runImport(options: ImportOptions, deps: RunDeps): Promise<
   if (copy.failed.length > 0 || !v6.ok) {
     return finish(EXIT.FILES_INCOMPLETE, { ...withFiles, message: "la base de datos está importada, pero la copia de tickets no se ha completado: relanza la misma orden para continuar" });
   }
-  return finish(EXIT.OK, withFiles);
+  return complete(withFiles);
 }

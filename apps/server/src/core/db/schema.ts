@@ -912,6 +912,7 @@ export interface ExpensesRecurringSeries {
   allParticipants: Generated<boolean>;
   amountCents: number;
   anchorDay: number | null;
+  awaitsImport: Generated<boolean>;
   categoryId: string;
   createdAt: Generated<Timestamp>;
   createdByMemberId: string | null;
@@ -970,6 +971,8 @@ export interface ExpensesSharedExpense {
   expenseId: string;
   householdId: string;
   id: string;
+  occurrenceDate: string | null;
+  seriesId: string | null;
   targetExpenseId: string;
   targetHouseholdId: string;
 }

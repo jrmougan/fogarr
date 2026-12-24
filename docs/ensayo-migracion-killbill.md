@@ -139,7 +139,7 @@ categorías, listas y gastos recurrentes. La tabla completa de qué manda en cad
 | borraste una etiqueta | no vuelve, y sus gastos llegan sin ella (`A-TAG-DROPPED`) |
 | alguien borró su cuenta, o borraste un hogar | no vuelve; los gastos compartidos de esa persona siguen llegando a nombre de su ficha |
 | un hogar está a la espera de borrarse | se queda como está; si lo recuperas, repite la importación |
-| pasaste un gasto personal a un hogar que no viene de killbill | no vuelve al personal; si era de una serie, termínala en killbill |
+| pasaste un gasto personal a un hogar que no viene de killbill | no vuelve al personal; si era de una serie, los siguientes siguen llegando al personal |
 | cambiaste un nombre, un papel, una marca | se queda lo de fogarr; el resto sigue llegando |
 | editaste, pausaste o terminaste un gasto recurrente | se queda lo de fogarr; los gastos que killbill siga creando llegan con lo de allí |
 | editaste un **gasto importado** | **vuelve a como está en killbill** |
@@ -151,15 +151,17 @@ puede saber si se cambió en fogarr) y decide quién es propietario si sale `A-O
 Si repetiste la importación con una versión **anterior** al 2026-12-23, las listas que fueran privadas quedaron a la
 vista de todo el hogar, y eso no se puede detectar después: revísalas y vuelve a hacerlas privadas.
 
-**Gastos recurrentes mientras killbill siga en marcha.** Los dos crean el gasto de cada mes. Si son iguales, al repetir la
-importación queda uno. Si no, se detiene sin escribir nada:
+**Gastos recurrentes mientras killbill siga en marcha.** Los crea solo killbill y llegan con cada importación; no hay que pausar nada.
+En fogarr, la serie dice «La crea killbill hasta el cambio definitivo». Si la cambias aquí, killbill sigue con lo que dice allí: haz el
+mismo cambio en los dos sitios.
 
-- `B-OCCURRENCE`: están los dos y no coinciden, por ejemplo porque subiste el alquiler solo en fogarr. Borra el de
-  fogarr y relanza: llegará el de killbill.
-- V-1 en rojo con `A-OCCURRENCE-EXTRA`: fogarr ya ha creado el suyo y killbill aún no. Espera a que lo cree, o borra el de fogarr.
+Una versión de fogarr anterior al 2026-12-24 sí los creaba. Si quedó alguno:
 
-Para no encontrártelo cada mes, pausa en fogarr las series de los hogares compartidos y reanúdalas cuando apagues
-killbill: sus gastos siguen llegando con cada importación y las pausas se respetan.
+- `A-OCCURRENCE-REPLACED`: era igual que el de killbill y queda uno. No hay que hacer nada.
+- `B-OCCURRENCE`: no coinciden. Borra el de fogarr y relanza: llegará el de killbill.
+- V-1 en rojo con `A-OCCURRENCE-EXTRA`: killbill aún no ha creado el suyo. Espera a que lo cree, o borra el de fogarr.
+
+Si pausaste series en fogarr para evitarlo, reanúdalas: una pausa se respeta también después del cambio definitivo.
 
 Lo que se borre en killbill entre dos importaciones se queda en fogarr (`A-STALE`): por ejemplo, los
 artículos quitados al vaciar una lista.
@@ -167,7 +169,9 @@ artículos quitados al vaciar una lista.
 Mientras dura la importación, también en simulación, cambiar la contraseña, el perfil, los miembros o
 una lista y algunos inicios de sesión esperan a que termine.
 
-No uses `--finalize` en un ensayo.
+No uses `--finalize` en un ensayo, salvo para probar el cambio definitivo y descartar después la base de datos: importa por última vez,
+fogarr empieza a crear los gastos recurrentes y ya no se puede importar más. Si fogarr ya se usa de verdad y V-1 no puede pasar, haz antes
+las importaciones que quieras y usa `--finalize --skip-import`: activa y sella sin leer killbill.
 
 ## 6. Limpieza
 

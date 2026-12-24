@@ -17,6 +17,7 @@ function EditIntro({ household, series }: { household: HouseholdView; series: Re
   const t = useTranslations();
   const { date } = useMoney();
   const [today] = useState(() => todayIn(household.timezone, new Date()));
+  if (series.awaitsImport) return <>{t("expenses.recurring.fromKillbillEdit")}</>;
   if (series.status === "PAUSED") {
     const unit = EXPENSE_RECURRING_UNITS.find((known) => known === series.unit);
     const next = unit ? resumeDate({ ...series, unit }, today) : series.nextRunDate;
@@ -76,7 +77,7 @@ export function RecurringEditPage({ household, seriesId, onDone }: { household: 
           <p className="text-sm text-muted" data-testid="recurring-edit-intro">
             <EditIntro household={household} series={series} />
           </p>
-          {can(household, "expenses.expense.create") ? (
+          {can(household, "expenses.expense.create") && !series.awaitsImport ? (
             <p className="text-sm text-muted">
               {t("expenses.recurring.editMoveDate")}{" "}
               <Link to="/h/$householdId/expenses/recurring/$seriesId/recreate" params={{ householdId: household.id, seriesId }} className="text-primary underline" data-testid="recurring-edit-recreate">

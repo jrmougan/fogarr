@@ -985,9 +985,10 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   escriba el importador se añade ahí. Lo borrado en fogarr no vuelve, tampoco cuentas, hogares ni un gasto pasado a compartido
   (`exclusions.ts`: `buildPlan` lo deja fuera; `docs/cambios/2026-12-24-importador-borrados-y-esquema.md`, decisiones
   confirmadas el 2026-12-24): de quien borró su cuenta solo se guarda el id. La visibilidad de una lista que ya existe NO se escribe nunca.
-  De una serie recurrente, igual (`docs/cambios/2026-12-24-importador-respeta-series.md`, con decisiones por confirmar): el importe va con
-  sus partes y la regla con sus fechas, y que el trabajo adelante `nextRunDate` no es un cambio (`import-killbill/series.ts`). El gasto que
-  crean los dos queda una vez, el de killbill; si no es igual, `B-OCCURRENCE`.
+  De una serie recurrente, igual (`docs/cambios/2026-12-24-importador-respeta-series.md`): el importe va con
+  sus partes y la regla con sus fechas (`import-killbill/series.ts`). Sus gastos los crea SOLO killbill hasta `--finalize`
+  (`docs/cambios/2026-12-24-importador-solo-killbill-crea.md`, con decisiones por confirmar; API revisión 55, `expenses/0016`): llevan `awaitsImport`, que todo lo que
+  cree gastos de series o prometa fechas respeta. `--finalize` importa por última vez, las activa y sella.
   Versiones de killbill admitidas: `KNOWN_KILLBILL_MIGRATIONS`, y el SQL de cada una en `fixtures/killbill-migrations.sql`.
   Faltan: los avatares con imagen,
   `lists_item_history` y la imagen `importer` publicada. Su prueba de integración necesita `FOGARR_TEST_KILLBILL_MYSQL_URL` (MySQL 8.0;

@@ -71,6 +71,8 @@ export async function recreateSeries(ctx: HouseholdContext, input: RecurringRecr
     const old = await lockSeriesRow(tx, input.seriesId);
     if (!old) throw new NotFoundError("Serie no encontrada");
     if (old.status === "ENDED") throw new PolicyError("SERIES_ENDED", "La serie ya está terminada");
+    // killbill seguiría creando los de esta y fogarr crearía los de la nueva: cada gasto, dos veces.
+    if (old.awaitsImport) throw new PolicyError("SERIES_AWAITS_IMPORT", "La serie la crea killbill hasta el cambio definitivo");
 
     const today = todayIn(ctx.household.timezone, ctx.now);
     // Lo que tocó durante una pausa no se recupera (RF-GAS-52 CA1), salvo que se pida esa fecha.

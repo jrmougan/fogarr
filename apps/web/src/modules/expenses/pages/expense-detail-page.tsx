@@ -146,11 +146,13 @@ export function ExpenseDetailPage({ household, registry, expenseId, onRemoved }:
               <dt className="text-muted">{t("expenses.detail.recurrence")}</dt>
               <dd className="flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="expense-recurrence">
                 <span>
-                  {data.recurrence.status === "ACTIVE"
-                    ? t("expenses.detail.recurrenceNext", { rule: ruleLabel(data.recurrence.unit, data.recurrence.every), date: date(data.recurrence.nextRunDate) })
-                    : data.recurrence.status === "PAUSED"
-                      ? t("expenses.detail.recurrencePaused")
-                      : t("expenses.detail.recurrenceEnded")}
+                  {data.recurrence.awaitsImport && data.recurrence.status !== "ENDED"
+                    ? t("expenses.detail.recurrenceFromKillbill", { rule: ruleLabel(data.recurrence.unit, data.recurrence.every) })
+                    : data.recurrence.status === "ACTIVE"
+                      ? t("expenses.detail.recurrenceNext", { rule: ruleLabel(data.recurrence.unit, data.recurrence.every), date: date(data.recurrence.nextRunDate) })
+                      : data.recurrence.status === "PAUSED"
+                        ? t("expenses.detail.recurrencePaused")
+                        : t("expenses.detail.recurrenceEnded")}
                 </span>
                 {can(household, "expenses.recurring.read") ? (
                   <Link to="/h/$householdId/expenses/recurring" params={params} className="text-primary hover:underline">
@@ -168,6 +170,7 @@ export function ExpenseDetailPage({ household, registry, expenseId, onRemoved }:
                   </Link>
                 ) : null}
                 {(data.recurrence.status === "ACTIVE" || data.recurrence.status === "PAUSED") &&
+                !data.recurrence.awaitsImport &&
                 household.status === "ACTIVE" &&
                 can(household, "expenses.recurring.manage") &&
                 can(household, "expenses.expense.create") ? (

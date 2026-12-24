@@ -45,6 +45,8 @@ function facts(overrides: Partial<TargetFacts> = {}): TargetFacts {
     existingUsers: new Set(),
     existingHouseholds: new Set(),
     movedExpenses: new Set(),
+    movedOccurrences: new Map(),
+    expenseHomes: new Map(),
     occurrences: [],
     existingCategories: new Map(),
     devicesPaired: false,
@@ -175,6 +177,11 @@ describe("lo borrado, cerrado o trasladado en fogarr (8.3)", () => {
     for (const table of ["expenses_split", "expenses_expense_tag"] as const) expect(p.tables[table].filter((row) => row["expenseId"] === "e_pers1")).toEqual([]);
     expect(p.tables.expenses_recurring_series.map((row) => row.id)).toEqual(["rs_alq"]);
     expect(anomaly(p, "A-EXPENSE-MOVED")?.ids).toEqual(["e_pers1"]);
+    // Por serie y fecha, solo si el que se pasó lo había creado fogarr: otro gasto de killbill con esa fecha sí llega.
+    for (const [moved, arrives] of [["creado_en_fogarr", false], ["e_pers2", true]] as const) {
+      const other = without([], { previousState: imported(data), movedExpenses: new Set([`p_u_ana|${moved}`]), movedOccurrences: new Map([["p_u_ana|rs_pers|2026-01-15", moved]]) });
+      expect(replan(data, other).tables.expenses_expense.some((row) => row.id === "e_pers1"), moved).toBe(arrives);
+    }
     // El mismo id en otro hogar no es ese gasto.
     expect(replan(data, without([], { movedExpenses: new Set(["c_pareja|e_pers1"]) })).tables.expenses_expense.map((row) => row.id)).toContain("e_pers1");
   });
@@ -252,7 +259,8 @@ describe("parseImportOptions (8.1)", () => {
     expect(() => parseImportOptions(["--source", "postgres://x", "--skip-uploads"])).toThrow(OptionsError);
     expect(() => parseImportOptions(["--source", "mysql://x"])).toThrow(OptionsError);
     expect(() => parseImportOptions([...args, "--timezone", "Marte/Olimpo"])).toThrow(OptionsError);
-    expect(() => parseImportOptions(["--finalize", "--dry-run"])).toThrow(OptionsError);
+    for (const bad of [["--finalize"], ["--finalize", "--skip-import", "--dry-run"], ["--skip-import", ...args], ["--finalize", "--skip-import", ...args], ["--finalize", "--only-households", "c1", ...args]]) expect(() => parseImportOptions(bad), bad.join(" ")).toThrow(OptionsError);
+    expect(parseImportOptions(["--finalize", "--skip-import"], { FOGARR_IMPORT_SOURCE_FILE: "/run/secrets/x" })).toMatchObject({ finalize: true, skipImport: true });
     expect(() => parseImportOptions([...args, "--no-existe"])).toThrow(OptionsError);
   });
 });
@@ -813,7 +821,7 @@ interface ReceiptFakeOptions {
   v6Ok?: boolean;
 }
 
-function fakes(snapshot: SourceSnapshot, options: { verificationOk?: boolean; sealed?: boolean; readError?: Error; keptPasswords?: string[]; keptFields?: KeptField[]; keptOwners?: string[]; receipts?: ReceiptFakeOptions } = {}) {
+function fakes(snapshot: SourceSnapshot, options: { verificationOk?: boolean; sealed?: boolean; readError?: Error; keptPasswords?: string[]; keptFields?: KeptField[]; keptOwners?: string[]; receipts?: ReceiptFakeOptions; facts?: Partial<TargetFacts> } = {}) {
   const log: string[] = [];
   let sealed = options.sealed ?? false;
   const source: ImportSource = {
@@ -827,7 +835,7 @@ function fakes(snapshot: SourceSnapshot, options: { verificationOk?: boolean; se
   const verification: VerificationResult = { ok: options.verificationOk ?? true, checks: [{ code: "V-1", ok: options.verificationOk ?? true }], balances: [], checksums: [] };
   const target: ImportTarget = {
     async facts() {
-      return facts({ previousState: sealed ? { toolVersion: 1, importedAt: "", source: snapshot.fingerprint, counts: {}, ids: {}, sealed: true } : null });
+      return facts({ ...options.facts, previousState: sealed ? { toolVersion: 1, importedAt: "", source: snapshot.fingerprint, counts: {}, ids: {}, sealed: true } : null });
     },
     async withTransaction(work) {
       log.push("begin");
@@ -850,6 +858,7 @@ function fakes(snapshot: SourceSnapshot, options: { verificationOk?: boolean; se
     async seal() {
       sealed = true;
       log.push("seal");
+      return { activated: ["rs_1"], paused: ["rs_2"], stopped: ["rs_3"] };
     },
   };
   const receipts: ReceiptTarget = {
@@ -1037,11 +1046,52 @@ describe("runImport (8.2 y 8.3)", () => {
     expect(report.manualActions.join("\n")).toContain("c_pareja");
   });
 
-  it("--finalize sella y después la herramienta se niega a ejecutarse (código 3)", async () => {
+  it("RF-GAS-59 CA6: --finalize importa, activa y sella, en ese orden; repetirlo no hace nada y ya no se importa (código 3)", async () => {
     const { log, deps } = fakes(snapshotOf());
-    expect((await runImport(parseImportOptions(["--finalize"]), deps)).exitCode).toBe(EXIT.OK);
+    const report = await runImport(parseImportOptions(["--finalize", ...args]), deps);
+    expect(report).toMatchObject({ exitCode: EXIT.OK, committed: true, cutover: { activated: ["rs_1"], paused: ["rs_2"], stopped: ["rs_3"] } });
+    expect(report.manualActions.join("\n")).toContain("siguen en pausa en fogarr: rs_2");
+    expect(report.manualActions.join("\n")).toContain("en fogarr seguían activos: rs_3");
+    expect(consoleSummary(report).join("\n")).toContain("Cambio definitivo HECHO");
+    expect(log.indexOf("seal")).toBeGreaterThan(log.indexOf("commit"));
+    const done = [...log];
+    const again = await runImport(parseImportOptions(["--finalize", ...args]), deps);
+    expect(again).toMatchObject({ exitCode: EXIT.OK, committed: false, cutover: null });
     expect((await runImport(parseImportOptions(args), deps)).exitCode).toBe(EXIT.CONFIG);
-    expect(log).toEqual(["seal"]);
+    expect(log).toEqual(done);
+  });
+
+  it("RF-GAS-59 CA6: si la última importación no sale bien, --finalize no activa nada y lo dice", async () => {
+    const { log, deps } = fakes(snapshotOf(), { verificationOk: false });
+    const report = await runImport(parseImportOptions(["--finalize", ...args]), deps);
+    expect(report).toMatchObject({ exitCode: EXIT.VERIFICATION_FAILED, cutover: null });
+    expect(log).not.toContain("seal");
+    expect(renderReportMarkdown(report)).toContain("Cambio definitivo SIN HACER");
+  });
+
+  it("RF-GAS-59 CA6 · RF-NUC-28: con un hogar a la espera de borrarse no hay cambio definitivo: si se recuperase, lo que falta no llegaría nunca", async () => {
+    const { log, deps } = fakes(snapshotOf(), { facts: { closingHouseholds: ["c_pareja"] } });
+    const report = await runImport(parseImportOptions(["--finalize", ...args]), deps);
+    expect(report).toMatchObject({ exitCode: EXIT.BLOCKERS, cutover: null });
+    expect(anomaly(report, "B-HOUSEHOLD-REMOVAL")?.ids).toEqual(["c_pareja"]);
+    expect(report.manualActions.join("\n")).toContain("--skip-import");
+    expect(log).not.toContain("commit");
+  });
+
+  it("RF-GAS-59 CA2: un gasto compartido en killbill después de importarlo detiene la importación solo si en fogarr tiene algo que no puede ir con él", async () => {
+    for (const [tied, code, exitCode] of [[true, "B-EXPENSE-HOUSEHOLD", EXIT.BLOCKERS], [false, "A-EXPENSE-HOUSEHOLD", EXIT.OK]] as const) {
+      const snapshot = snapshotOf();
+      const shared = snapshot.expenses.find((row) => row.coupleId !== null)?.id as string;
+      const { deps } = fakes(snapshot, { facts: { expenseHomes: new Map([[shared, { householdId: "p_u_ana", tied }]]) } });
+      const report = await runImport(parseImportOptions(args), deps);
+      expect([report.exitCode, anomaly(report, code)?.ids]).toEqual([exitCode, [shared]]);
+    }
+  });
+
+  it("RF-GAS-59 CA6: --skip-import exige que ya se haya importado", async () => {
+    const { log, deps } = fakes(snapshotOf());
+    expect((await runImport(parseImportOptions(["--finalize", "--skip-import"]), deps)).exitCode).toBe(EXIT.CONFIG);
+    expect(log).toEqual([]);
   });
 
   it("el informe y la consola no contienen correos, hashes ni la URL del origen", async () => {

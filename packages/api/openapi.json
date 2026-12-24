@@ -1,7 +1,7 @@
 {
   "info": {
     "title": "fogarr API",
-    "version": "1.54",
+    "version": "1.55",
     "description": "API REST de fogarr. Dentro de /api/v1 solo hay cambios aditivos; `x-api-revision` es la revisión del contrato.",
     "license": {
       "name": "AGPL-3.0-or-later"
@@ -80854,6 +80854,9 @@
                                   },
                                   "nextRunDate": {
                                     "type": "string"
+                                  },
+                                  "awaitsImport": {
+                                    "type": "boolean"
                                   }
                                 },
                                 "required": [
@@ -82197,6 +82200,9 @@
                             },
                             "nextRunDate": {
                               "type": "string"
+                            },
+                            "awaitsImport": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
@@ -83677,6 +83683,9 @@
                             },
                             "nextRunDate": {
                               "type": "string"
+                            },
+                            "awaitsImport": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
@@ -84820,6 +84829,9 @@
                             },
                             "nextRunDate": {
                               "type": "string"
+                            },
+                            "awaitsImport": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
@@ -86913,6 +86925,9 @@
                             },
                             "nextRunDate": {
                               "type": "string"
+                            },
+                            "awaitsImport": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
@@ -87998,6 +88013,9 @@
                                 },
                                 "nextRunDate": {
                                   "type": "string"
+                                },
+                                "awaitsImport": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
@@ -107616,6 +107634,9 @@
                           "status": {
                             "type": "string"
                           },
+                          "awaitsImport": {
+                            "type": "boolean"
+                          },
                           "failureCode": {
                             "anyOf": [
                               {
@@ -108354,6 +108375,9 @@
                     },
                     "status": {
                       "type": "string"
+                    },
+                    "awaitsImport": {
+                      "type": "boolean"
                     },
                     "failureCode": {
                       "anyOf": [
@@ -109197,6 +109221,9 @@
                     },
                     "status": {
                       "type": "string"
+                    },
+                    "awaitsImport": {
+                      "type": "boolean"
                     },
                     "failureCode": {
                       "anyOf": [
@@ -110470,6 +110497,9 @@
                     "status": {
                       "type": "string"
                     },
+                    "awaitsImport": {
+                      "type": "boolean"
+                    },
                     "failureCode": {
                       "anyOf": [
                         {
@@ -111306,6 +111336,9 @@
                         "status": {
                           "type": "string"
                         },
+                        "awaitsImport": {
+                          "type": "boolean"
+                        },
                         "failureCode": {
                           "anyOf": [
                             {
@@ -111495,6 +111528,9 @@
                         },
                         "status": {
                           "type": "string"
+                        },
+                        "awaitsImport": {
+                          "type": "boolean"
                         },
                         "failureCode": {
                           "anyOf": [
@@ -112774,6 +112810,9 @@
                     "status": {
                       "type": "string"
                     },
+                    "awaitsImport": {
+                      "type": "boolean"
+                    },
                     "failureCode": {
                       "anyOf": [
                         {
@@ -113520,6 +113559,9 @@
                     },
                     "status": {
                       "type": "string"
+                    },
+                    "awaitsImport": {
+                      "type": "boolean"
                     },
                     "failureCode": {
                       "anyOf": [
@@ -357153,5 +357195,5 @@
       }
     }
   },
-  "x-api-revision": 54
+  "x-api-revision": 55
 }

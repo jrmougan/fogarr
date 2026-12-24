@@ -6,7 +6,7 @@ import { seriesRef } from "./recurring.service";
 
 /**
  * Lo que Gastos aporta a la agenda (RF-GAS-52 CA2): los gastos que crearán las series activas, de hoy
- * en adelante. Fuera de un hogar `ACTIVE` no se crea ninguno, así que no se anuncian.
+ * en adelante. Los de una serie que aún crea killbill se anuncian diciéndolo y sin importe, que puede no ser el de allí. Fuera de un hogar `ACTIVE` no se crea ninguno, así que no se anuncian.
  */
 export const expensesCalendar: CalendarProvider = {
   async list(ctx, range) {
@@ -16,7 +16,7 @@ export const expensesCalendar: CalendarProvider = {
     if (range.to < from) return [];
     const series = await ctx.db
       .selectFrom("expenses_recurring_series")
-      .select(["id", "description", "amountCents", "unit", "every", "startDate", "anchorDay", "endDate", "nextRunDate", "status"])
+      .select(["id", "description", "amountCents", "unit", "every", "startDate", "anchorDay", "endDate", "nextRunDate", "status", "awaitsImport"])
       .where("status", "=", "ACTIVE")
       .where("nextRunDate", "<=", range.to)
       .where((eb) => eb.or([eb("endDate", "is", null), eb("endDate", ">=", from)]))
@@ -32,9 +32,10 @@ export const expensesCalendar: CalendarProvider = {
         id: `expenses:recurringSeries:${row.id}:${date}`,
         date,
         kind: "expenses.recurringSeries",
-        title: row.description,
         ref: seriesRef(row.id),
-        amount: { cents: row.amountCents, currency: ctx.household.currency },
+        ...(row.awaitsImport
+          ? { titleKey: "expenses.calendar.fromKillbill", titleParams: { description: row.description } }
+          : { title: row.description, amount: { cents: row.amountCents, currency: ctx.household.currency } }),
       }));
   },
 };

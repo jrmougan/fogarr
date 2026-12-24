@@ -140,7 +140,7 @@ async function move(from: HouseholdContext, to: HouseholdContext, input: Expense
   await eraseExpense(from, from.db, row, locked?.importFingerprint ?? null, { movedExpenseId: expense.id });
   await from.db
     .insertInto("expenses_shared_expense")
-    .values({ id: createId(), expenseId: row.id, targetHouseholdId: to.householdId, targetExpenseId: expense.id, createdAt: from.now })
+    .values({ id: createId(), expenseId: row.id, targetHouseholdId: to.householdId, targetExpenseId: expense.id, seriesId: row.seriesId, occurrenceDate: row.occurrenceDate, createdAt: from.now })
     .execute();
   await emit(from, "expenses.expense.shared", { expenseId: row.id, targetHouseholdId: to.householdId }, { tx: from.db, ref: expenseRef(row.id), summaryParams: { description: row.description } });
   // Otra vez, ya con la clave que toma quien crea un documento: uno archivado mientras tanto quedaría sin dueño.
@@ -174,18 +174,19 @@ async function matchTags(to: HouseholdContext, names: readonly string[]): Promis
 }
 
 /**
- * La serie que se muda con el gasto (CA5): solo si él es su PRIMERA ocurrencia y sigue activa. Queda
+ * La serie que se muda con el gasto (CA5): solo si él es su PRIMERA ocurrencia y sigue activa. La que aún crea
+ * killbill se queda: seguiría creando sus gastos aquí, y fogarr los mismos en el otro hogar. Queda
  * bloqueada antes de leer su próxima fecha: el trabajo que crea las ocurrencias espera y la encuentra terminada.
  */
 async function firstOccurrenceSeries(from: HouseholdContext, row: ExpenseRow) {
   if (row.seriesId === null) return null;
   const series = await from.db
     .selectFrom("expenses_recurring_series")
-    .select(["id", "unit", "every", "anchorDay", "startDate", "firstDate", "endDate", "nextRunDate", "status"])
+    .select(["id", "unit", "every", "anchorDay", "startDate", "firstDate", "endDate", "nextRunDate", "status", "awaitsImport"])
     .where("id", "=", row.seriesId)
     .forUpdate()
     .executeTakeFirst();
-  return series?.status === "ACTIVE" && row.occurrenceDate === (series.firstDate ?? series.startDate) ? series : null;
+  return series?.status === "ACTIVE" && !series.awaitsImport && row.occurrenceDate === (series.firstDate ?? series.startDate) ? series : null;
 }
 
 /**

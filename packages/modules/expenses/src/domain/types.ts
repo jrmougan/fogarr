@@ -327,6 +327,8 @@ export const expenseRecurrenceSchema = z.object({
   status: openEnum(EXPENSE_RECURRING_STATUSES),
   /** Próxima fecha programada de la serie. */
   nextRunDate: z.string(),
+  /** Como en la serie. @since 55 */
+  awaitsImport: z.boolean().optional(),
 });
 
 /**
@@ -721,6 +723,8 @@ export const recurringSeriesSchema = z.object({
   /** Próxima fecha programada. */
   nextRunDate: z.string(),
   status: openEnum(EXPENSE_RECURRING_STATUSES),
+  /** `true`: sus gastos los crea killbill hasta el cambio definitivo y llegan con cada importación (RF-GAS-59). @since 55 */
+  awaitsImport: z.boolean().optional(),
   /** Por qué no pudo crearse la ocurrencia pendiente; nulo si no hay ninguna atascada. */
   failureCode: openEnum(EXPENSE_RECURRING_FAILURES).nullable(),
   failedAt: z.string().nullable(),

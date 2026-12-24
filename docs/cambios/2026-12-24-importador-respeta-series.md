@@ -24,7 +24,7 @@ Solo el importador (`apps/server/scripts/import-killbill/`). Sin migraciones ni 
 - **El mismo gasto creado por los dos** queda una vez.
 - **V-1 no cambia.** V-5 comprueba además que las partes de cada serie suman su importe.
 
-## Decisiones conservadoras (por confirmar)
+## Decisiones conservadoras (confirmadas por el mantenedor el 2026-12-24)
 
 1. **El mismo gasto en los dos sitios: queda el de killbill.** Ejemplo: el 1 de enero fogarr y killbill crean «Alquiler, 800 €».
    Al repetir la importación hay uno solo, y el informe lo dice (`A-OCCURRENCE-REPLACED`).
@@ -35,6 +35,8 @@ Solo el importador (`apps/server/scripts/import-killbill/`). Sin migraciones ni 
    Ejemplo: Ana sube «Alquiler» a 850 € en fogarr y después alguien la termina en killbill: en fogarr queda terminada.
 
 ## Límites conocidos
+
+Desde `2026-12-24-importador-solo-killbill-crea.md` fogarr ya no crea los gastos de estas series: lo que sigue solo vale para los que creó antes.
 
 - Un gasto que solo ha creado fogarr en un hogar compartido detiene la importación (V-1), como cualquier gasto hecho allí. Pasa
   si se importa después de que fogarr cree el del mes y antes de que lo haga killbill. El informe lo nombra
