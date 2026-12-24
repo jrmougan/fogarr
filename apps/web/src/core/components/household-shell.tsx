@@ -33,7 +33,7 @@ declare module "@tanstack/react-router" {
  *
  * - escritorio (≥ 1024 px): barra lateral con «Inicio», todas las entradas, «Calendario»,
  *   «Recordatorios», «Contactos», «Documentos», «Actividad» y «Ajustes»;
- * - por debajo: barra inferior con «Inicio», hasta tres módulos y «Más», que abre una hoja
+ * - por debajo: barra inferior con «Inicio», hasta tres módulos (los que elija el miembro) y «Más», que abre una hoja
  *   con el resto de módulos, las entradas secundarias, «Calendario», «Recordatorios»,
  *   «Contactos», «Documentos», «Actividad» y «Ajustes».
  *
@@ -53,7 +53,7 @@ export function HouseholdShell({
   children: ReactNode;
 }) {
   const t = useTranslations();
-  const { sidebar, bar, more } = navigationLayout(visibleNavigation(household, moduleNavigation(registry.descriptors)));
+  const { sidebar, bar, more } = navigationLayout(visibleNavigation(household, moduleNavigation(registry.descriptors)), household.preferences?.bar);
   const params = { householdId: household.id };
   const seesReminders = can(household, "core.calendar.read");
   const seesContacts = can(household, "core.contact.read");

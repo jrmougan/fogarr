@@ -135,7 +135,7 @@ export const petsDescriptor: ModuleDescriptor = {
     { id: "pets.today", order: 30, size: "wide", permission: "pets.care.read" },
     { id: "pets.upcoming", order: 31, size: "small", permission: "pets.pet.read" },
   ],
-  settings: { schema: petsSettingsSchema, defaults: PETS_DEFAULT_SETTINGS },
+  settings: { schema: petsSettingsSchema, defaults: PETS_DEFAULT_SETTINGS, href: "/pets/settings", permission: "pets.settings.manage" },
   costs: { readPermission: "pets.cost.read" },
   offline: { level: "queue" },
 };

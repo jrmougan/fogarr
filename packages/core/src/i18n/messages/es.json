@@ -15,7 +15,9 @@
       "calendar": "Calendario",
       "contacts": "Contactos",
       "documents": "Documentos",
-      "activity": "Actividad"
+      "activity": "Actividad",
+      "quickActions": "Añadir",
+      "quickActionsTitle": "¿Qué quieres añadir?"
     },
     "server": {
       "title": "Servidor",
@@ -377,7 +379,8 @@
       "deleteNameHint": "Para confirmar, escribe: {name}",
       "deleteSubmit": "Cerrar y borrar en 7 días",
       "deleteBackups": "Las copias de seguridad de quien administra la instalación pueden conservarlo hasta que se sustituyan por otras más nuevas",
-      "transferArchived": "Reabre el hogar para poder pasar la propiedad a otra persona"
+      "transferArchived": "Reabre el hogar para poder pasar la propiedad a otra persona",
+      "moduleSettings": "Ajustes de {name}"
     },
     "export": {
       "title": "Exportar el hogar",
@@ -1205,7 +1208,24 @@
       "noModules": "Este hogar no tiene ningún módulo activo",
       "noModulesHint": "Activa los que necesites en «Módulos»",
       "noModulesAsk": "Pide a quien administra el hogar que active los que necesitéis",
-      "activityEmpty": "Todavía no hay actividad"
+      "activityEmpty": "Todavía no hay actividad",
+      "customize": "Personalizar",
+      "allHidden": "Has ocultado todos los bloques del panel",
+      "customizeTitle": "Personalizar el panel",
+      "customizeIntro": "Solo cambia lo que ves tú en este hogar, en la web y en la aplicación. Los demás siguen con su panel",
+      "widgets": "Bloques del panel",
+      "widgetsHint": "Elige qué bloques se ven y en qué orden",
+      "show": "Mostrar «{name}»",
+      "moveUp": "Subir «{name}»",
+      "moveDown": "Bajar «{name}»",
+      "moved": "«{name}» está ahora en el puesto {position} de {total}",
+      "bar": "Barra inferior",
+      "barHint": "Los módulos que quieres a mano en el móvil. El resto sigue en «Más»",
+      "barSlot": "Hueco {position}",
+      "reset": "Volver al panel original",
+      "resetConfirm": "¿Volver al panel original?",
+      "resetBody": "Se vuelven a ver todos los bloques, en el orden de siempre, y la barra inferior recupera sus módulos",
+      "saved": "Panel guardado"
     },
     "outbox": {
       "pendingCount": "{count, plural, one {# cambio pendiente} other {# cambios pendientes}}",

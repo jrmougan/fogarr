@@ -156,7 +156,10 @@ export const maintenanceDescriptor: ModuleDescriptor = {
     { id: "maintenance.pending", order: 50, size: "wide", permission: "maintenance.task.read" },
     { id: "maintenance.openIssues", order: 51, size: "small", permission: "maintenance.issue.read" },
   ],
-  settings: { schema: maintenanceSettingsSchema, defaults: MAINTENANCE_DEFAULT_SETTINGS },
+  quickActions: [
+    { id: "maintenance.newTask", labelKey: "maintenance.quickAction.newTask", icon: "Wrench", href: "/maintenance/tasks/new", order: 50, permission: "maintenance.task.create" },
+  ],
+  settings: { schema: maintenanceSettingsSchema, defaults: MAINTENANCE_DEFAULT_SETTINGS, href: "/maintenance/settings", permission: "maintenance.property.update" },
   costs: { readPermission: "maintenance.intervention.readCosts" },
   offline: { level: "queue" },
 };

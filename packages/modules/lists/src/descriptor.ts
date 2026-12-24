@@ -65,5 +65,8 @@ export const listsDescriptor: ModuleDescriptor = {
     { name: "lists.item.assigned", schema: itemAssignedEventSchema, audit: false },
   ],
   dashboard: [{ id: "lists.overview", order: 20, size: "small", permission: "lists.list.read" }],
+  quickActions: [
+    { id: "lists.addItem", labelKey: "lists.quickAction.addItem", icon: "ListChecks", href: "/lists/add", order: 20, permission: "lists.item.create" },
+  ],
   offline: { level: "replica", scope: "lists" },
 };

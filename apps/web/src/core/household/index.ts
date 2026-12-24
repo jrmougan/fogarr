@@ -13,7 +13,6 @@ export {
 } from "./household";
 export { dashboardWidgets, widgetTitleKey, type CoreWidget, type DashboardWidget, type WidgetLoader } from "./dashboard";
 export {
-  BOTTOM_BAR_MODULES,
   defineWebRegistry,
   MODULE_ROUTES,
   moduleNavigation,

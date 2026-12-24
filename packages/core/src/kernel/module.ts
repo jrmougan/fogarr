@@ -1,7 +1,7 @@
 import type { AttachmentRole } from "../lib/attachments";
 import type { ZodType } from "zod";
 import type { ModuleId } from "./entity-ref";
-import type { HouseholdType, MemberRole } from "./roles";
+import type { HouseholdStatus, HouseholdType, MemberRole } from "./roles";
 
 /**
  * Descriptor: la parte COMPARTIDA del contrato de un módulo. Solo datos; lo importan
@@ -40,8 +40,20 @@ export interface ModuleDescriptor {
   documentKinds?: DocumentKindDef[];
   /** Widgets que aporta al panel (solo la declaración). */
   dashboard?: DashboardWidgetDef[];
-  /** Ajustes del módulo por hogar. */
-  settings?: { schema: ZodType; defaults: unknown };
+  /** Acciones que aporta al botón «+» del hogar (RF-NUC-66): pocas, y solo datos. */
+  quickActions?: QuickActionDef[];
+  /**
+   * Ajustes del módulo por hogar (RF-NUC-59). Se cambian en una página del propio módulo, con el
+   * permiso que él diga; «Módulos» enlaza a ella.
+   */
+  settings?: {
+    schema: ZodType;
+    defaults: unknown;
+    /** Página de ajustes, relativa a /h/[householdId], p. ej. "/vehicles/settings". */
+    href: string;
+    /** Permiso del módulo para cambiarlos. */
+    permission: string;
+  };
   /**
    * Costes («gasto asociado»). Obligatorio si alguna entidad es `costable`: el permiso del
    * módulo que hace falta para VER los costes imputados a sus entidades (`costs.list`).
@@ -170,6 +182,25 @@ export interface DashboardWidgetDef {
   clients?: ClientKind[];
 }
 
+/** Una acción del botón «+» (RF-NUC-66). Quien puede verla lo decide `quickActionsFor`. */
+export interface QuickActionDef {
+  /** P. ej. "vehicles.newRefuel". */
+  id: string;
+  labelKey: string;
+  icon: string;
+  /** Ruta de destino, relativa a /h/[householdId]; admite parámetros («/expenses/new?scan=1»). */
+  href: string;
+  order: number;
+  /** El de lo que se va a hacer: sin él, la acción no se ofrece. */
+  permission: string;
+  /** Por defecto, los dos. */
+  clients?: ClientKind[];
+  /** Estados del hogar en los que se ofrece; por defecto, activo y saldando cuentas. Nunca archivado. */
+  statuses?: readonly HouseholdStatus[];
+  /** Solo si la instancia lo ofrece (`meta.features`). */
+  feature?: "ocr";
+}
+
 /** `<ownerId>.<entidad>.<verboEnPasado>`: tres segmentos, el primero el propietario. */
 export const EVENT_NAME = /^[a-z][a-z0-9]*\.[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/;
 
@@ -196,6 +227,7 @@ export function validateDescriptor(descriptor: ModuleDescriptor): string[] {
   const problems: string[] = [];
   const prefix = `${descriptor.id}.`;
   const path = `/${descriptor.id}`;
+  const insideModule = (href: string) => href === path || href.startsWith(`${path}/`) || href.startsWith(`${path}?`);
 
   if (descriptor.routes.basePath !== path || descriptor.routes.apiBasePath !== path) {
     problems.push(`${descriptor.id}: routes debe ser "${path}"`);
@@ -243,6 +275,21 @@ export function validateDescriptor(descriptor: ModuleDescriptor): string[] {
     if (widget.permission && !permissionKeys.has(widget.permission)) {
       problems.push(`${descriptor.id}: widget con permiso no declarado: ${widget.permission}`);
     }
+  }
+  const quickActionIds = new Set<string>();
+  for (const action of descriptor.quickActions ?? []) {
+    if (!action.id.startsWith(prefix)) problems.push(`${descriptor.id}: acción rápida sin prefijo del módulo: ${action.id}`);
+    if (quickActionIds.has(action.id)) problems.push(`${descriptor.id}: acción rápida repetida: ${action.id}`);
+    quickActionIds.add(action.id);
+    if (!action.labelKey.startsWith(prefix)) problems.push(`${descriptor.id}: clave i18n sin prefijo: ${action.labelKey}`);
+    if (!insideModule(action.href)) problems.push(`${descriptor.id}: acción rápida fuera del módulo: ${action.href}`);
+    if (!permissionKeys.has(action.permission)) problems.push(`${descriptor.id}: acción rápida con permiso no declarado: ${action.permission}`);
+    if (action.statuses?.includes("ARCHIVED")) problems.push(`${descriptor.id}: un hogar archivado no ofrece acciones: ${action.id}`);
+  }
+  if (descriptor.settings) {
+    const { href, permission } = descriptor.settings;
+    if (!insideModule(href)) problems.push(`${descriptor.id}: página de ajustes fuera del módulo: ${href}`);
+    if (!permissionKeys.has(permission)) problems.push(`${descriptor.id}: ajustes con permiso no declarado: ${permission}`);
   }
   const entityTypes = new Set<string>();
   for (const entity of descriptor.entities) {

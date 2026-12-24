@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { navigationFor, validateDescriptors, type ModuleDescriptor, type ModuleId } from "@fogarr/core/kernel";
+import { barModules, navigationFor, validateDescriptors, type ModuleDescriptor, type ModuleId } from "@fogarr/core/kernel";
 import { LOCALES } from "@fogarr/core/i18n";
 import type { LocaleLoaders } from "@/core/i18n";
 import type { FileRouteTypes } from "@/routeTree.gen";
@@ -108,9 +108,6 @@ export const SECONDARY_ROUTES: Readonly<Record<string, HouseholdRoute>> = {
   "maintenance.contracts": "/h/$householdId/maintenance/contracts",
 };
 
-/** Máximo de módulos en la barra inferior, entre «Inicio» y «Más» (RF-NUC-62). */
-export const BOTTOM_BAR_MODULES = 3;
-
 export interface ModuleNavItem {
   /** `id` de la entrada en el descriptor, p. ej. "vehicles.list". */
   id: string;
@@ -149,11 +146,11 @@ export interface NavigationLayout {
 
 /**
  * Reparte las entradas YA filtradas (`visibleNavigation`) entre la barra lateral, la barra
- * inferior y «Más» (RF-NUC-62): en la barra caben los `BOTTOM_BAR_MODULES` primeros
- * módulos; el resto, y toda entrada secundaria, va a «Más».
+ * inferior y «Más» (RF-NUC-62): en la barra caben `MAX_BAR_MODULES` módulos, los que haya elegido
+ * el miembro (`chosen`, RF-NUC-65) o los primeros; el resto, y toda entrada secundaria, va a «Más».
  */
-export function navigationLayout(items: readonly ModuleNavItem[]): NavigationLayout {
+export function navigationLayout(items: readonly ModuleNavItem[], chosen: readonly string[] | null = null): NavigationLayout {
   const primary = items.filter((item) => item.placement === "primary");
-  const bar = primary.slice(0, BOTTOM_BAR_MODULES);
+  const bar = barModules(primary.map((item) => item.moduleId), chosen).flatMap((id) => primary.filter((item) => item.moduleId === id));
   return { sidebar: [...items], bar, more: items.filter((item) => !bar.includes(item)) };
 }

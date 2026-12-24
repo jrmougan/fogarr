@@ -2,6 +2,7 @@
 export * from "./entity-ref";
 export * from "./roles";
 export * from "./module";
+export * from "./personalization";
 export * from "./core-events";
 export * from "./cost-policy";
 export * from "./list-proposals";

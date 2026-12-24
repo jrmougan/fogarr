@@ -87,6 +87,7 @@ export {
   useCan,
   useClaimInvite,
   useCreateHousehold,
+  useSetMemberPreferences,
   useCreateInvite,
   useCreateMember,
   useHousehold,

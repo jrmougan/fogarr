@@ -105,6 +105,10 @@ export const expensesDescriptor: ModuleDescriptor = {
     { id: "expenses.monthSummary", order: 12, size: "small", permission: "expenses.analytics.read" },
     { id: "expenses.recent", order: 13, size: "wide", permission: "expenses.expense.read" },
   ],
-  settings: { schema: expensesSettingsSchema, defaults: EXPENSES_DEFAULT_SETTINGS },
+  quickActions: [
+    { id: "expenses.newExpense", labelKey: "expenses.quickAction.newExpense", icon: "Receipt", href: "/expenses/new", order: 10, permission: "expenses.expense.create", statuses: ["ACTIVE"] },
+    { id: "expenses.scanReceipt", labelKey: "expenses.quickAction.scanReceipt", icon: "Camera", href: "/expenses/new?scan=1", order: 11, permission: "expenses.expense.create", statuses: ["ACTIVE"], feature: "ocr" },
+  ],
+  settings: { schema: expensesSettingsSchema, defaults: EXPENSES_DEFAULT_SETTINGS, href: "/expenses/settings", permission: "expenses.settings.manage" },
   offline: { level: "queue" },
 };
