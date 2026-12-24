@@ -231,8 +231,8 @@ El módulo aprende los nombres usados en listas `HOUSEHOLD` de tipo `SHOPPING` y
 - CA1: al escribir en la captura rápida se sugieren hasta 6 coincidencias por prefijo de palabra, ordenadas por `useCount` y recencia; tocar una sugerencia añade el elemento con su pasillo y unidad habituales.
 - CA2: con el campo vacío se ofrece el bloque «Frecuentes» (los 12 más usados que **no** estén pendientes en la lista).
 - CA3: el pasillo elegido a mano por el usuario para un nombre se recuerda y tiene prioridad sobre la autoasignación por palabras clave la próxima vez.
-- CA4: las listas `PRIVATE` y `RESTRICTED` no alimentan el historial del hogar. Si una lista del hogar deja de verla todo el hogar, en esa misma escritura se olvida lo que solo se había aprendido en ella, también lo que ya se había vaciado; lo usado además en otra lista del hogar se conserva.
-- CA5: se puede eliminar una sugerencia («No sugerir más», con un botón en la web y pulsación larga en la aplicación). Vale para todo el hogar.
+- CA4: las listas `PRIVATE` y `RESTRICTED` no alimentan el historial del hogar. Si una lista del hogar deja de verla todo el hogar, en esa misma escritura se olvida lo que solo se había aprendido en ella, también lo que ya se había vaciado; lo usado además en otra lista del hogar se conserva, sin la última cantidad ni la unidad.
+- CA5: se puede eliminar una sugerencia («No sugerir más», con un botón en la web y pulsación larga en la aplicación). Vale para todo el hogar, y la purga del historial no lo olvida.
 - CA6: en la aplicación, las sugerencias funcionan sin conexión con la copia local del historial (tipo `itemHistory` de la réplica). En la web requieren conexión.
 
 **RF-LIS-21 · Plantillas** — v1 — NUEVO

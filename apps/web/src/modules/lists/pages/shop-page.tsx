@@ -76,13 +76,18 @@ function Shop({ household, list, items, stale }: { household: HouseholdView; lis
     }
   }
 
-  async function add(value: QuickAddValue): Promise<void> {
-    setFailure(null);
-    try {
-      await addItem.mutateAsync({ id: newItemId(), ...value });
-    } catch (error) {
-      setFailure(failureText(error, t));
-    }
+  /** Como al marcar: sin red no se intenta, porque lo que queda en espera se pierde al cerrar la página. */
+  function add(value: QuickAddValue): boolean {
+    const online = navigator.onLine;
+    setFailure(online ? null : t("core.server.unreachable"));
+    if (online) addItem.mutateAsync({ id: newItemId(), ...value }).catch((error: unknown) => setFailure(failureText(error, t)));
+    return online;
+  }
+
+  function clear(): void {
+    if (navigator.onLine) return clearChecked.mutate({ householdId: household.id, listId: list.id }, { onSuccess: () => setConfirming(false) });
+    setConfirming(false);
+    setFailure(t("core.server.unreachable"));
   }
 
   return (
@@ -143,7 +148,7 @@ function Shop({ household, list, items, stale }: { household: HouseholdView; lis
             ) : null}
           </div>
         ) : null}
-        {canAdd ? <QuickAdd householdId={household.id} listId={list.id} caps={caps} items={items} compact onAdd={(value) => void add(value)} /> : null}
+        {canAdd ? <QuickAdd householdId={household.id} listId={list.id} caps={caps} items={items} compact onAdd={add} /> : null}
         <div className="flex gap-2">
           {canScan ? (
             <Button asChild variant="secondary" className="flex-1 px-2">
@@ -169,7 +174,7 @@ function Shop({ household, list, items, stale }: { household: HouseholdView; lis
         danger
         pending={clearChecked.isPending}
         onCancel={() => setConfirming(false)}
-        onConfirm={() => clearChecked.mutate({ householdId: household.id, listId: list.id }, { onSuccess: () => setConfirming(false) })}
+        onConfirm={clear}
       >
         <p>{t("lists.shop.clearBody", { count: checkedCount })}</p>
         {clearChecked.isError ? (

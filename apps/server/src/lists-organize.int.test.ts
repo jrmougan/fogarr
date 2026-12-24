@@ -405,6 +405,16 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: secciones, deseos y pa
       expect((await s.addItem(at, s.carlos, at.shopping, { name: "Nueces" })).aisleKey).toBeNull();
     });
 
+    it("RF-LIS-27 CA2, RF-LIS-20 CA3: elegir un pasillo que alguien acaba de borrar no enseña al hogar que ese artículo va sin pasillo", async () => {
+      const at = await s.home();
+      const own = customAisleKey(createId());
+      await s.ok(put(at, s.dani, own, { label: "A granel" }));
+      const milk = await s.addItem(at, s.carlos, at.shopping, { name: "Leche" });
+      await s.ok(s.dani.send("DELETE", A(at, `/${own}`)));
+      expect((await s.editItem(at, s.carlos, milk, { aisleKey: own })).aisleKey).toBeNull();
+      expect((await s.addItem(at, s.carlos, at.shopping, { name: "Leche" })).aisleKey).toBe("dairy_eggs");
+    });
+
     it("RF-LIS-27 CA1: las palabras clave del hogar ganan a las de sistema al añadir, y dejan de valer al quitarlas", async () => {
       const at = await s.home();
       const own = customAisleKey(createId());

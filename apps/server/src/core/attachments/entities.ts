@@ -106,5 +106,14 @@ export async function seenEntities(ctx: HouseholdContext, refs: readonly EntityR
   return candidates.filter((ref) => !isMemberScoped(ref.moduleId, ref.entityType) || seen.has(`${ref.moduleId}:${ref.entityType}:${ref.entityId}`));
 }
 
+/**
+ * ¿Está en algo que su módulo enseña solo a algunos, y a este miembro no? Con el módulo desactivado no se
+ * sabe, y no cuenta.
+ */
+export async function isHiddenFromMember(ctx: HouseholdContext, refs: readonly EntityRef[]): Promise<boolean> {
+  const scoped = refs.filter((ref) => isMemberScoped(ref.moduleId, ref.entityType) && canSeeEntity(ctx, ref.moduleId, ref.entityType));
+  return scoped.length > 0 && (await seenEntities(ctx, scoped)).length === 0;
+}
+
 /** ¿Es un documento del archivador? Sus ficheros siguen la regla de lectura del documento. */
 export const isDocumentRef = (refModule: string, refType: string) => refModule === "core" && refType === "document";

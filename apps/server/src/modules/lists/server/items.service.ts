@@ -350,13 +350,16 @@ export async function updateItem(ctx: HouseholdContext, input: ItemUpdateInput &
     const name = input.name === undefined ? row.name : validName(input.name);
     const rules = await aisleRules(tx, list, [name]);
     let aisleKey = row.aisleKey;
+    let picked = false;
     // El que ya tiene vale aunque el hogar lo haya borrado: reenviarlo no es elegirlo.
     if (input.aisleKey !== undefined && input.aisleKey !== row.aisleKey) {
       const requested = normalizeAisle(input.aisleKey, (key) => rules.isKnown(key) || isCustomAisle(key));
       if (requested.kind === "invalid") throw caps.aisles ? invalidInput("INVALID_AISLE", "Ese pasillo no existe") : notAllowed("aisleKey");
       if (requested.kind === "set") {
         if (!caps.aisles && requested.key !== null) throw notAllowed("aisleKey");
-        aisleKey = requested.key !== null && !rules.isKnown(requested.key) ? null : requested.key;
+        // Uno que alguien acaba de borrar deja el elemento sin pasillo, pero no se recuerda como elección.
+        picked = requested.key === null || rules.isKnown(requested.key);
+        aisleKey = picked ? requested.key : null;
       }
     } else if (input.aisleKey === undefined && caps.aisles && row.aisleKey === null && name !== row.name) {
       aisleKey = rules.auto(name);
@@ -377,7 +380,7 @@ export async function updateItem(ctx: HouseholdContext, input: ItemUpdateInput &
     const changed = EDITABLE.some((field) => next[field] !== current[field]);
     if (!changed) return { item: current, revision: list.revision };
     if (next.photoAttachmentId !== row.photoAttachmentId) await replacePhoto(ctx, tx, row, next.photoAttachmentId);
-    if (input.aisleKey !== undefined && next.aisleKey !== row.aisleKey) learned = { name, quantity: null, unit: null, aisle: { key: next.aisleKey } };
+    if (picked && next.aisleKey !== row.aisleKey) learned = { name, quantity: null, unit: null, aisle: { key: next.aisleKey } };
 
     const updated = await tx.updateTable("lists_item").set({ ...next, updatedAt: ctx.now }).where("id", "=", row.id).where("listId", "=", list.id).returningAll().executeTakeFirstOrThrow();
     const revision = await bumpRevision(tx, list.id);

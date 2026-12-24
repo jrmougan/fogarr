@@ -96,6 +96,20 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: foto de un elemento (P
       await s.share(at, s.dani, list.id, "PRIVATE");
       expect(await access(at, s.carlos, item, photo)).toEqual(HIDDEN);
       expect(await access(at, s.dani, item, photo)).toEqual(SEEN);
+      // Tampoco puede borrarla: ni la tocaría ni sabría si sigue ahí.
+      expect((await s.carlos.send("DELETE", file(at, photo))).status).toBe(404);
+      expect([await isDeleted(photo), await pointerOf(item)]).toEqual([false, photo]);
+      await s.ok(s.dani.send("DELETE", file(at, photo)));
+    });
+
+    it("RF-LIS-28 CA2: la foto que usan dos elementos sigue viva al borrar uno de ellos", async () => {
+      const at = await s.home();
+      const { list, item, photo } = await photographed(at);
+      const other = await s.addItem(at, s.carlos, at.shopping, { name: "Bicicleta de repuesto" });
+      await s.editItem(at, s.carlos, other, { photoAttachmentId: photo });
+      await s.ok(s.carlos.send("DELETE", s.L(at, `/lists/${list.id}/items/${item.id}`)));
+      expect([await isDeleted(photo), await pointerOf(other)]).toEqual([false, photo]);
+      expect(await access(at, s.mario, other, photo)).toEqual(SEEN);
     });
 
     it("RF-LIS-28 CA3, RF-NUC-71: con el módulo desactivado no la ve nadie; una foto enlazada a dos elementos la ve quien ve alguno", async () => {
@@ -123,7 +137,7 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: foto de un elemento (P
   });
 
   describe("cuándo se suelta (CA2)", () => {
-    it("RF-LIS-28 CA2: al borrar el elemento, vaciar marcados, cambiarla, quitarla o borrar la lista se quita el enlace, sin borrar el fichero", async () => {
+    it("RF-LIS-28 CA2: al borrar el elemento, vaciar marcados, cambiarla, quitarla o borrar la lista se quita el enlace y, si nada más la usa, queda borrada", async () => {
       const at = await s.home();
       const cases: Record<string, (made: Awaited<ReturnType<typeof photographed>>) => Promise<unknown>> = {
         "borrar el elemento": ({ list, item }) => s.ok(s.mario.send("DELETE", s.L(at, `/lists/${list.id}/items/${item.id}`))),
@@ -146,7 +160,7 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: foto de un elemento (P
         expect(await linksOf(made.photo), way).toEqual([]);
         // Sin enlaces, ya no la ve cualquiera del hogar.
         expect((await s.raw(s.eva, "GET", file(at, made.photo, "/content"))).status, way).toBe(404);
-        expect(await isDeleted(made.photo), way).toBe(false);
+        expect(await isDeleted(made.photo), way).toBe(true);
       }
     });
 

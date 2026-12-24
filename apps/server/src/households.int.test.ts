@@ -269,6 +269,9 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
     };
     // Listas: listas y elementos, con su orden, su revisión y su estado.
     const lists = {
+      listSections: await db.selectFrom("lists_section").selectAll().where("householdId", "=", householdId).orderBy("id").execute(),
+      listAisles: await db.selectFrom("lists_aisle").selectAll().where("householdId", "=", householdId).orderBy("id").execute(),
+      listHistory: await db.selectFrom("lists_item_history").selectAll().where("householdId", "=", householdId).orderBy("id").execute(),
       lists: await db.selectFrom("lists_list").select(["id", "name", "type", "visibility", "ownerMemberId", "sortOrder", "revision", "archivedAt", "updatedAt"]).where("householdId", "=", householdId).orderBy("id").execute(),
       items: await db
         .selectFrom("lists_item")
@@ -315,7 +318,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
   /** Un gasto, una categoría personalizada (con otra de destino), una etiqueta y un pago pendiente REALES de Casa A: las rutas de Gastos se recorren con ellos. */
   const expensesA = { expense: "", category: "", otherCategory: "", tag: "", settlement: "", scan: createId(), series: "" };
   /** Datos reales de Listas en Casa A: una lista con dos elementos (uno marcado). */
-  const listsA = { list: "", item: "", other: "" };
+  const listsA = { list: "", item: "", other: "", section: "" };
   /** Una exportación REAL y lista de Casa A, pedida por Ana (RF-NUC-134). */
   let exportA = "";
   /** Un vehículo de Casa A con un coste sin enlazar (ningún módulo los registra aún por la API). */
@@ -459,6 +462,10 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       listsA[slot] = String((item.json?.["item"] as { id?: string } | undefined)?.id);
     }
     expect((await ana.send("POST", H(casaA, `/lists/lists/${listsA.list}/items/${listsA.other}/check`))).status).toBe(200);
+    const packing = await ana.send("POST", H(casaA, "/lists/lists"), { name: "Maleta de Casa A", type: "PACKING" });
+    const section = await ana.send("POST", H(casaA, `/lists/lists/${String(packing.json?.["id"])}/sections`), { name: "Ropa de Casa A" });
+    expect(section.status, section.text).toBe(201);
+    listsA.section = String((section.json?.["section"] as { id?: string } | undefined)?.id);
 
     // Un recordatorio de Casa A: las rutas de recordatorios se recorren con él.
     const reminder = await ana.send("POST", H(casaA, "/reminders"), {
@@ -536,6 +543,8 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         .replace("{seriesId}", expensesA.series)
         .replace("{listId}", listsA.list)
         .replace("{itemId}", listsA.item)
+        .replace("{sectionId}", listsA.section)
+        .replace("{key}", "bakery")
         .replace("{exportId}", exportA)
         .replace("{contactId}", contactA)
         .replace("{documentId}", documentA)
@@ -678,6 +687,16 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       get "lists.items.reorder"() {
         return { order: [listsA.other, listsA.item] };
       },
+      "lists.sections.create": { name: "Intrusa" },
+      "lists.sections.update": { name: "Intrusa" },
+      "lists.sections.delete": {},
+      get "lists.sections.reorder"() {
+        return { order: [listsA.section] };
+      },
+      "lists.suggestions.hide": {},
+      "lists.aisles.upsert": { emoji: "🍞", isHidden: true },
+      "lists.aisles.reorder": { order: ["bakery"] },
+      "lists.aisles.delete": {},
     };
 
     /**

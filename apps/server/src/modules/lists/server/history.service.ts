@@ -84,7 +84,8 @@ async function learn(ctx: HouseholdContext, tx: TenantDb, listId: string, usages
 
 /**
  * La lista (ya BLOQUEADA por quien llama) deja de verla todo el hogar: se olvida lo que solo se
- * aprendió en ella, también lo que ya se vació. Lo usado además en otra lista del hogar se queda.
+ * aprendió en ella, también lo que ya se vació. Lo usado además en otra lista del hogar se queda, sin la
+ * última cantidad ni la unidad, que pudieron escribirse en esta.
  * Devuelve lo que quien llama debe anotar en su `recordChanges`.
  */
 export async function forgetList(tx: TenantDb, list: Pick<ListRow, "id" | "type">): Promise<SyncRecord[]> {
@@ -94,7 +95,7 @@ export async function forgetList(tx: TenantDb, list: Pick<ListRow, "id" | "type"
   if (only.length > 0) await tx.deleteFrom("lists_item_history").where("id", "in", only).execute();
   const shared = rows.filter((row) => row.sourceListIds.length > 1);
   for (const row of shared) {
-    await tx.updateTable("lists_item_history").set({ sourceListIds: row.sourceListIds.filter((id) => id !== list.id) }).where("id", "=", row.id).execute();
+    await tx.updateTable("lists_item_history").set({ sourceListIds: row.sourceListIds.filter((id) => id !== list.id), lastQuantity: null, unit: null }).where("id", "=", row.id).execute();
   }
   return [...householdChanges("itemHistory", only, "DELETE"), ...householdChanges("itemHistory", shared.map((row) => row.id), "UPSERT")];
 }
@@ -142,14 +143,14 @@ export function toItemHistory(row: HistoryRow): SyncItemHistory {
   };
 }
 
-/** Trabajo `lists.history.prune` (apartado 9.3): deja los 1000 más recientes de cada tipo. */
+/** Trabajo `lists.history.prune` (apartado 9.3): deja los 1000 más recientes de cada tipo, y antes que nada los de «No sugerir más». */
 export const pruneHistory: JobHandler = async (_payload, run) => {
   await forEachHousehold("lists", { now: run.now, signal: run.signal }, async (scope) => {
     await scope.db.transaction(async (tx) => {
       await tx.lockKey(LOCK);
       const removed: string[] = [];
       for (const type of ["SHOPPING", "PACKING"] as const) {
-        const excess = await tx.selectFrom("lists_item_history").select("id").where("type", "=", type).orderBy("lastUsedAt", "desc").orderBy("id").offset(MAX_HISTORY_PER_TYPE).execute();
+        const excess = await tx.selectFrom("lists_item_history").select("id").where("type", "=", type).orderBy("isHidden", "desc").orderBy("lastUsedAt", "desc").orderBy("id").offset(MAX_HISTORY_PER_TYPE).execute();
         removed.push(...excess.map((row) => row.id));
       }
       if (removed.length === 0) return;

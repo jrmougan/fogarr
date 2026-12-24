@@ -2,8 +2,9 @@ import { useEffect, useRef, useState, type FormEvent, type RefObject } from "rea
 import { useTranslations } from "use-intl";
 import { useHideSuggestion, useSuggestions } from "@fogarr/module-lists/client/use-lists";
 import type { ListTypeCapabilities } from "@fogarr/module-lists/domain/list-types";
-import { findPendingDuplicate, normalizeItemName } from "@fogarr/module-lists/domain/normalize";
+import { findPendingDuplicate } from "@fogarr/module-lists/domain/normalize";
 import { parseQuickAddFor } from "@fogarr/module-lists/domain/quick-add";
+import { startsAWord } from "@fogarr/module-lists/domain/suggestions";
 import { ITEM_NAME_MAX, SUGGESTIONS_LIMIT, type ListItem, type Suggestion } from "@fogarr/module-lists/domain/types";
 import { failureText } from "@/core/api";
 import { Button, ConfirmDialog, Icon } from "@/ui";
@@ -23,7 +24,8 @@ export interface QuickAddProps {
   listId: string;
   caps: ListTypeCapabilities;
   items: readonly ListItem[];
-  onAdd(value: QuickAddValue): void;
+  /** `false`: no se ha podido ni intentar (sin red), y lo escrito se queda en el campo. */
+  onAdd(value: QuickAddValue): boolean | void;
   /** Puede quitar sugerencias para todo el hogar («No sugerir más»). */
   canHide?: boolean;
   /**
@@ -41,11 +43,6 @@ function useDebounced(value: string, delay: number): string {
     return () => clearTimeout(timer);
   }, [value, delay]);
   return settled;
-}
-
-/** ¿Empieza alguna palabra del nombre por lo escrito? Descarta al instante lo que ya no casa mientras llega lo nuevo. */
-function startsAWord(name: string, wanted: string): boolean {
-  return ` ${normalizeItemName(name)}`.includes(` ${normalizeItemName(wanted)}`);
 }
 
 /**
@@ -82,7 +79,7 @@ export function QuickAdd({ householdId, listId, caps, items, onAdd, canHide = fa
       setDuplicate(existing.name);
       return;
     }
-    onAdd({ name: parsed.name.slice(0, ITEM_NAME_MAX), quantity: parsed.quantity, unit: parsed.unit });
+    if (onAdd({ name: parsed.name.slice(0, ITEM_NAME_MAX), quantity: parsed.quantity, unit: parsed.unit }) === false) return;
     setText("");
     setDuplicate(null);
     input.current?.focus();
@@ -95,7 +92,7 @@ export function QuickAdd({ householdId, listId, caps, items, onAdd, canHide = fa
 
   /** Sin pasillo: el servidor pone el habitual de ese artículo (RF-LIS-20 CA1 y CA3). */
   function addSuggestion(suggestion: Suggestion): void {
-    onAdd({ name: suggestion.name, quantity: typing ? parsed.quantity : null, unit: caps.unit ? ((typing ? parsed.unit : null) ?? suggestion.unit) : null });
+    if (onAdd({ name: suggestion.name, quantity: typing ? parsed.quantity : null, unit: caps.unit ? ((typing ? parsed.unit : null) ?? suggestion.unit) : null }) === false) return;
     setText("");
     setDuplicate(null);
     // Desde «Frecuentes» el foco no va al campo: abriría el teclado encima de lo que se está tocando.

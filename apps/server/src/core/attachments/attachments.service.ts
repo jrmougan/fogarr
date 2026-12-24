@@ -34,7 +34,7 @@ import { requirePermission } from "@/core/permissions";
 import { ATTACHMENT_GUEST_UPLOAD_RULE, ATTACHMENT_UPLOAD_RULE, consumeRateLimit } from "@/core/rate-limit";
 import { attachmentsConfig } from "./config";
 import { detectAcceptedType } from "./detect";
-import { assertAttachable, isDocumentRef, seenEntities } from "./entities";
+import { assertAttachable, isDocumentRef, seenEntities, isHiddenFromMember } from "./entities";
 import { ImageRejectedError, normalizeImage } from "./normalize";
 import { insertWithinQuota } from "./quota";
 import { storageKeyFor, thumbKeyOf, type StorageDriver } from "./storage";
@@ -468,8 +468,13 @@ export async function remove(ctx: HouseholdContext, attachmentId: string): Promi
   const row = await findRow(ctx, attachmentId);
   if (!row) throw new NotFoundError("Adjunto no encontrado");
   const own = row.uploadedByMemberId === ctx.member.id;
-  // Quien ni siquiera puede verlo no llega a saber que existe, tampoco un administrador.
-  if (!own && !(await canSee(ctx, row))) throw new NotFoundError("Adjunto no encontrado");
+  // Quien ni siquiera puede verlo no llega a saber que existe, tampoco un administrador. Lo propio se puede
+  // borrar aunque su módulo esté desactivado, pero no si está en algo que ya no ve (la lista pasó a privada).
+  if (!(await canSee(ctx, row))) {
+    const links = await ctx.db.selectFrom("core_attachment_link").select(["refModule", "refType", "refId"]).where("attachmentId", "=", row.id).execute();
+    const refs = links.map((item) => ({ moduleId: item.refModule as EntityRef["moduleId"], entityType: item.refType, entityId: item.refId }));
+    if (!own || (await isHiddenFromMember(ctx, refs))) throw new NotFoundError("Adjunto no encontrado");
+  }
   if (!own && !roleAtLeast(ctx.member.role, "ADMIN")) {
     throw new ForbiddenError("Solo quien lo subió o un administrador puede borrarlo", { permission: "core.attachment.delete" });
   }

@@ -165,8 +165,8 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: artículos frecuentes 
 
     it("RF-LIS-20 (apartado 5.2, regla 4): si el historial falla, el alta y la corrección del pasillo se guardan igual", async () => {
       const at = await s.home();
-      const constraint = sql.id("prueba_historial_roto");
-      await sql`ALTER TABLE "lists_item_history" ADD CONSTRAINT ${constraint} CHECK ("displayName" <> 'Historial roto') NOT VALID`.execute(integrationDb());
+      const constraint = "prueba_historial_roto";
+      await integrationDb().schema.alterTable("lists_item_history").addCheckConstraint(constraint, sql`"displayName" <> 'Historial roto'`).execute();
       try {
         const item = await s.addItem(at, s.carlos, at.shopping, { name: "Historial roto" });
         expect((await s.editItem(at, s.carlos, item, { aisleKey: "frozen" })).aisleKey).toBe("frozen");
@@ -176,8 +176,20 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: artículos frecuentes 
         await s.addItem(at, s.carlos, at.shopping, { name: "Historial sano" });
         expect((await s.history(at)).map((row) => row.displayName)).toEqual(["Historial sano"]);
       } finally {
-        await sql`ALTER TABLE "lists_item_history" DROP CONSTRAINT ${constraint}`.execute(integrationDb());
+        await integrationDb().schema.alterTable("lists_item_history").dropConstraint(constraint).execute();
       }
+    });
+
+    it("RF-LIS-20 CA5 (apartado 9.3): la purga no olvida un «No sugerir más», por antiguo que sea", async () => {
+      const at = await s.home();
+      const rows = Array.from({ length: MAX_HISTORY_PER_TYPE + 1 }, (_, index) => ({
+        id: createId(), householdId: at.id, type: "SHOPPING" as const, normalizedName: `articulo ${index}`, displayName: `Artículo ${index}`,
+        lastUsedAt: new Date(Date.UTC(2030, 0, 1) + index * 60_000), isHidden: index === 0, sourceListIds: [at.shopping],
+      }));
+      await seedReplicated([at.id], (trx) => trx.insertInto("lists_item_history").values(rows).execute());
+      await pruneHistory({}, { id: "purga-ocultos", attempt: 1, signal: new AbortController().signal, now: new Date() });
+      const left = new Set((await s.history(at)).map((row) => row.normalizedName));
+      expect([left.size, left.has("articulo 0"), left.has("articulo 1")]).toEqual([MAX_HISTORY_PER_TYPE, true, false]);
     });
 
     it("RF-LIS-20 (apartado 9.3): la purga deja los 1000 más recientes de cada tipo, aunque los antiguos se usaran más, sin tocar otros hogares; repetirla no quita nada", async () => {
@@ -228,13 +240,15 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: artículos frecuentes 
       const removed = await s.addItem(at, s.carlos, gifts.id, { name: "Pulsera trenzada" });
       await s.ok(s.carlos.send("DELETE", s.L(at, `/lists/${gifts.id}/items/${removed.id}`)));
       await s.addItem(at, s.carlos, gifts.id, { name: "Anillo de compromiso" });
-      await s.addItem(at, s.carlos, gifts.id, { name: "Chocolate" });
+      await s.addItem(at, s.carlos, gifts.id, { name: "Chocolate", quantity: "7", unit: "para Mario" });
       await s.addItem(at, s.mario, at.shopping, { name: "chocolate" });
       await s.addItem(at, s.mario, at.shopping, { name: "Harina" });
       expect(await s.history(at)).toHaveLength(5);
 
       await s.share(at, s.carlos, gifts.id, "PRIVATE");
       expect((await s.history(at)).map((row) => [row.normalizedName, row.sourceListIds])).toEqual([["chocolate", [at.shopping]], ["harina", [at.shopping]]]);
+      // Lo compartido se queda, sin la cantidad ni la unidad que se escribieron en la que ya no ven.
+      expect((await s.history(at)).map((row) => [row.lastQuantity, row.unit])).toEqual([[null, null], [null, null]]);
       for (const user of [s.ana, s.dani, s.carlos]) expect((await s.suggested(at, user)).map((name) => name.toLowerCase()).sort()).toEqual(["chocolate", "harina"]);
 
       // Siendo privada no aprende; al volver al hogar, solo lo que se añada desde entonces.

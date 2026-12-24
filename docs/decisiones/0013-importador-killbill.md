@@ -65,7 +65,7 @@ ellos en el mismo cambio.
 | `07` §4.11 y el `CHECK` de destino | Serie con importe ≤ 0 migrada como `ENDED` frente a `amountCents > 0` | Sin plantilla y con importe ≤ 0, se omite con `A-SERIES-NO-TEMPLATE` |
 | `07` §4.12 y `normalizeTagName` | «Difieren en tildes» se fusionan, pero la función no quita tildes; la colación de MySQL ya impide duplicados compartidos | Se aclara en `07`; no se cambia la función |
 | `01` RF-NUC-110 y `07` §5 | Solo el bus escribe `core_activity`, frente a una entrada por hogar de la importación | Excepción explícita en `07` §5 |
-| `07` §4.13 y el esquema | `lists_item_history` no existe | Aplazado (`07` §8.7, `03` §4.8) |
+| `07` §4.13 y el esquema | `lists_item_history` no existía; desde la API revisión 53 existe, sin sembrar | Aplazado (`07` §8.7, `03` §4.8) |
 | `07` §8.5 | `A-POLICY` listado sin regla que lo produzca | Marcado como reservado |
 | `07` §4.2, §4.4, §6 y §8.5 | Casos sin código: avatar con imagen, usuario sin correo, estilo fuera del registro, tipo de fichero no admitido, importe no entero, enumerado desconocido | Códigos nuevos `A-AVATAR-IMAGE`, `A-NO-EMAIL`, `A-CATEGORY-STYLE`, `A-RECEIPT-TYPE`, `B-AMOUNT-FORMAT` y `B-ENUM` |
 

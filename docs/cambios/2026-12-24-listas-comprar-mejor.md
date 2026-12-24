@@ -27,14 +27,15 @@ Las listas del MVP sirven para apuntar. Falta lo que las hace cómodas en el sup
 
 ## Decisiones conservadoras (por confirmar)
 
-1. **Hacer privada una lista olvida lo que solo se aprendió en ella.** Si «Regalos» era del hogar y pasa a privada, «Anillo» deja de sugerirse a todos; «Leche», usada también en «Compra», se queda.
+1. **Hacer privada una lista olvida lo que solo se aprendió en ella.** Si «Regalos» era del hogar y pasa a privada, «Anillo» deja de sugerirse a todos; «Leche», usada también en «Compra», se queda, sin su última cantidad.
 2. «No sugerir más» vale para todo el hogar.
 3. Borrar un pasillo propio no toca sus artículos: se ven en «Sin pasillo».
 4. La suma estimada cuenta cada deseo una vez, sin multiplicar por la cantidad.
 5. Lo añadido al aceptar una propuesta de otro módulo no cuenta como frecuente.
 6. Si alguien borra una sección mientras otra persona añade en ella, lo añadido entra sin sección.
 7. Una palabra clave puesta por el hogar gana siempre a las de sistema.
-8. Quien administra ya no puede borrar una foto o un fichero que no puede ver: recibe 404.
+8. Nadie puede borrar una foto de una lista que no ve, tampoco quien administra ni quien la subió: recibe 404.
+9. Una foto que deja de usar su último elemento se da por borrada en ese momento.
 
 ## Tareas
 

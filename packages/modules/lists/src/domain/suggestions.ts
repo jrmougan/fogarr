@@ -21,7 +21,8 @@ const byUse = (a: HistoryEntry, b: HistoryEntry) =>
   b.useCount - a.useCount || (a.lastUsedAt === b.lastUsedAt ? 0 : a.lastUsedAt < b.lastUsedAt ? 1 : -1) || (a.normalizedName < b.normalizedName ? -1 : a.normalizedName > b.normalizedName ? 1 : 0);
 
 /** ¿Empieza alguna palabra del nombre por lo escrito? «le» → «Leche» y «Café con leche», no «Chocolate»; «cola» → «Coca-Cola». */
-function matches(name: string, wanted: string): boolean {
+export function startsAWord(text: string, typed: string): boolean {
+  const [name, wanted] = [normalizeItemName(text), normalizeItemName(typed)];
   for (let at = name.indexOf(wanted); at !== -1; at = name.indexOf(wanted, at + 1)) {
     if (at === 0 || !/[\p{L}\p{N}]/u.test(name[at - 1] ?? "")) return true;
   }
@@ -36,7 +37,7 @@ export function pickSuggestions(history: readonly HistoryEntry[], options: { que
   const wanted = normalizeItemName(options.query ?? "");
   const pending = new Set((options.pendingNames ?? []).map(normalizeItemName));
   return history
-    .filter((entry) => !entry.isHidden && !pending.has(entry.normalizedName) && (wanted === "" || matches(entry.normalizedName, wanted)))
+    .filter((entry) => !entry.isHidden && !pending.has(entry.normalizedName) && (wanted === "" || startsAWord(entry.normalizedName, wanted)))
     .sort(byUse)
     .slice(0, options.limit ?? (wanted === "" ? FREQUENT_LIMIT : SUGGESTIONS_LIMIT))
     .map(({ id, displayName, aisleKey, unit, lastQuantity }) => ({ id, name: displayName, aisleKey, unit, lastQuantity }));
