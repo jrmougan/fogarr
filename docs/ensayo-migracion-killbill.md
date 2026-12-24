@@ -8,6 +8,8 @@ Reglas del ensayo:
 
 - Nunca contra la base de datos de producción de killbill: siempre contra un volcado
   restaurado en un MySQL temporal.
+- **Hasta el cambio definitivo, los gastos y los pagos se apuntan solo en killbill.** Uno apuntado en fogarr en un hogar
+  compartido importado detiene la importación siguiente, a propósito (V-1), y habría que borrarlo para seguir.
 - El fogarr de ensayo es una base de datos **nueva**, que se descarta al terminar.
 - El volcado, la copia de las subidas, el fichero con la URL y el informe contienen datos
   personales. Van en una carpeta con permisos `0700` y se borran al terminar.
@@ -23,6 +25,10 @@ docker run --rm -v killbill_uploads:/u -v "$PWD":/out alpine tar czf /out/upload
 
 Lleva los dos ficheros a la máquina del ensayo (`scp`) a una carpeta privada, por ejemplo
 `~/ensayo-kb` con `chmod 700`, y descomprime `uploads.tgz` en `~/ensayo-kb/uploads`.
+
+En las versiones recientes de killbill las fotos nuevas van a otra carpeta (`/app/uploads`, o la de `UPLOAD_DIR`) y las
+antiguas pueden seguir en `/app/public/uploads`. Mira qué carpetas tienes montadas y, si son dos, copia los ficheros de las
+dos en `~/ensayo-kb/uploads`: la herramienta solo lee una. Las que falten salen como `A-RECEIPT-MISSING`.
 
 ## 2. MySQL temporal con el volcado
 
@@ -80,6 +86,9 @@ pnpm --filter @fogarr/server cli import-killbill \
 `mysql2` es una dependencia opcional del servidor. Si falta, la orden termina con el código
 `3` sin conectarse a nada.
 
+Si termina con el código `3` y dice «versión de killbill desconocida», tu killbill tiene una migración que la herramienta no
+conoce (`07`, 8.2). No la fuerces: hay que actualizar la herramienta.
+
 Lee `~/ensayo-kb/informes/<fecha>/report.md`:
 
 - **Código 1** (bloqueantes `B-…`): se corrige el dato **en killbill** y se repite desde el
@@ -127,6 +136,10 @@ categorías y listas. La tabla completa de qué manda en cada dato está en `07`
 |---|---|
 | hiciste privada una lista | sigue privada |
 | borraste una lista o un artículo | no vuelve |
+| borraste una etiqueta | no vuelve, y sus gastos llegan sin ella (`A-TAG-DROPPED`) |
+| alguien borró su cuenta, o borraste un hogar | no vuelve; los gastos compartidos de esa persona siguen llegando a nombre de su ficha |
+| un hogar está a la espera de borrarse | se queda como está; si lo recuperas, repite la importación |
+| pasaste un gasto personal a un hogar que no viene de killbill | no vuelve al personal; si era de una serie, termínala en killbill |
 | cambiaste un nombre, un papel, una marca | se queda lo de fogarr; el resto sigue llegando |
 | editaste un **gasto importado** | **vuelve a como está en killbill** |
 | apuntaste un gasto o un pago en un hogar compartido importado | la importación no se confirma (V-1) |

@@ -10,6 +10,7 @@ import { recalculateExpenseSplit, type ItemizedLine } from "@fogarr/module-expen
 import { canonicalMemberOrder, SplitError, splitEqually } from "@fogarr/module-expenses/domain/splits";
 import type { ExpenseSplitStrategy } from "@fogarr/module-expenses/domain/types";
 import { AnomalyLog } from "./anomalies";
+import { FORMER_MEMBER, NO_EXCLUSIONS, type Exclusions } from "./exclusions";
 import { receiptAttachmentId, receiptFileName } from "./files";
 import { killbillOrder, sourceFormulaBalances, sourceLedgerBalances } from "./balances";
 import { isSystemCategory } from "./preflight";
@@ -107,6 +108,14 @@ export interface ImportPlan {
   created: Record<string, number>;
   anomalies: Anomaly[];
   info: PlanInfo;
+  /** Lo que no se importa porque se borró, se cerró o se trasladó en fogarr. */
+  exclude: Exclusions;
+  /** Fichas de quien borró su cuenta en fogarr: las que ya existen no se tocan. */
+  formerMembers: Set<string>;
+  /** Ids que `exclude` deja fuera, por tabla: siguen en killbill, así que no son A-STALE. */
+  skipped: Record<string, Set<string>>;
+  /** De ellos, los de un hogar o una cuenta borrados: el estado de la importación deja de guardarlos. */
+  forget: Record<string, Set<string>>;
 }
 
 export interface PlanInfo {
@@ -134,6 +143,7 @@ export interface PlanOptions {
   onlyHouseholds: readonly string[] | null;
   /** Módulos por defecto de un tipo de hogar (`defaultEnabled[type]` de los descriptores). */
   modulesFor(type: string): readonly string[];
+  exclude?: Exclusions;
 }
 
 const personalId = (userId: string) => `p_${userId}`;
@@ -146,6 +156,24 @@ function counter(): SourceCount {
 
 /** Construye el plan. Supone que el control previo no encontró bloqueantes. */
 export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options: PlanOptions): ImportPlan {
+  const plan = planRows(snapshot, facts, options);
+  const { users, deletedHouseholds, closingHouseholds, movedExpenses } = plan.exclude;
+  // Los hogares huérfanos solo existen si hay cuentas borradas.
+  if (users.size + deletedHouseholds.size + closingHouseholds.size + movedExpenses.size === 0) return plan;
+  // Qué se queda fuera, por diferencia con el plan que lo incluiría todo.
+  const whole = planRows(snapshot, facts, { ...options, exclude: NO_EXCLUSIONS });
+  for (const table of LOAD_ORDER) {
+    const kept = new Set(plan.tables[table].map((row) => row.id));
+    const out = whole.tables[table].filter((row) => !kept.has(row.id));
+    plan.skipped[table] = new Set(out.map((row) => row.id));
+    // De una cuenta o un hogar borrados se recuerda su id, y nada más.
+    if (table !== "core_user" && table !== "core_household") plan.forget[table] = new Set(out.filter((row) => (table === "core_account" ? users.has(String(row["userId"])) : deletedHouseholds.has(String(row["householdId"])))).map((row) => row.id));
+  }
+  return plan;
+}
+
+function planRows(snapshot: SourceSnapshot, facts: TargetFacts, options: PlanOptions): ImportPlan {
+  const exclude = options.exclude ?? NO_EXCLUSIONS;
   const log = new AnomalyLog();
   const tz = options.timezone;
   const subset = options.onlyHouseholds ? new Set(options.onlyHouseholds) : null;
@@ -214,14 +242,23 @@ export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options:
 
   // ------------------------------------------------------------------ 4.1 Hogares
   const households = new Map<string, string>();
-  const included = (householdId: string) => subset === null || subset.has(householdId);
+  const included = (householdId: string) => (subset === null || subset.has(householdId)) && !exclude.deletedHouseholds.has(householdId) && !exclude.closingHouseholds.has(householdId) && !exclude.orphanHouseholds.has(householdId);
+  /** Por qué no se migra lo de un hogar que no está en el plan. */
+  const why = (householdId: string, otherwise = "hogar no migrado") =>
+    exclude.deletedHouseholds.has(householdId) ? "hogar borrado en fogarr" : exclude.orphanHouseholds.has(householdId) ? "solo queda gente que borró su cuenta en fogarr" : exclude.closingHouseholds.has(householdId) ? "hogar a la espera de borrarse en fogarr" : subset ? "--only-households" : otherwise;
+  for (const id of exclude.users) log.add("A-ACCOUNT-DELETED", id);
+  const source = new Set([...snapshot.couples.map((couple) => couple.id), ...snapshot.users.map((user) => personalId(user.id))]);
+  for (const id of exclude.deletedHouseholds) if (subset === null || subset.has(id)) log.add("A-HOUSEHOLD-DELETED", id);
+  for (const id of exclude.closingHouseholds) if (source.has(id) && (subset === null || subset.has(id))) log.add("A-HOUSEHOLD-REMOVAL", id);
+  for (const id of exclude.orphanHouseholds) if (subset === null || subset.has(id)) log.add("A-HOUSEHOLD-ORPHAN", id);
+  const formerMembers = new Set<string>();
   const couples = new Map(snapshot.couples.map((couple) => [couple.id, couple]));
   const householdRows = new Map<string, Row>();
 
   for (const couple of snapshot.couples) {
     if (couple.type === "INDIVIDUAL") continue;
     if (!included(couple.id)) {
-      omit("Couple", "--only-households");
+      omit("Couple", why(couple.id));
       continue;
     }
     const ephemeral = couple.type === "EPHEMERAL";
@@ -237,7 +274,7 @@ export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options:
       icon: null,
       expiresAt: null,
       archivedAt: ephemeral ? (couple.archivedAt ?? options.now) : couple.archivedAt,
-      createdByUserId: couple.createdById,
+      createdByUserId: couple.createdById !== null && exclude.users.has(couple.createdById) ? null : couple.createdById,
       createdAt: couple.createdAt,
       updatedAt: couple.createdAt,
     };
@@ -303,7 +340,7 @@ export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options:
 
   for (const [coupleId, list] of membershipsByCouple) {
     if (!households.has(coupleId)) {
-      const reason = couples.has(coupleId) && !included(coupleId) ? "--only-households" : "espacio no migrado";
+      const reason = couples.has(coupleId) && !included(coupleId) ? why(coupleId) : "espacio no migrado";
       for (let index = 0; index < list.length; index += 1) omit("Membership", reason);
       continue;
     }
@@ -323,19 +360,22 @@ export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options:
         role = "LIMITED";
         log.add("A-GUEST-ROLE", membership.id, { household: coupleId });
       }
-      const user = userOf(membership.userId);
+      // Quien borró su cuenta no vuelve: su ficha, si ya existe, no se toca (`formerMembers`); si es de un
+      // hogar nuevo, nace de baja, sin cuenta y sin nombre, solo para que cuadren sus gastos.
+      const former = exclude.users.has(membership.userId);
+      if (former) formerMembers.add(membership.id);
       memberRows.set(membership.id, {
         id: membership.id,
         householdId: coupleId,
-        userId: membership.userId,
-        displayName: text(user.name, null, membership.id, "displayName"),
-        avatar: avatarOf(membership.userId, membership.id),
+        userId: former ? null : membership.userId,
+        displayName: former ? FORMER_MEMBER : text(userOf(membership.userId).name, null, membership.id, "displayName"),
+        avatar: former ? null : avatarOf(membership.userId, membership.id),
         color: null,
         role,
-        status: membership.status,
+        status: former && membership.status === "ACTIVE" ? "LEFT" : membership.status,
         preferences: null,
         joinedAt: new Date(joinedAt),
-        leftAt: membership.leftAt,
+        leftAt: former && membership.status === "ACTIVE" ? options.now : membership.leftAt,
         guestTokenHash: null,
         createdAt: membership.createdAt,
         updatedAt: membership.updatedAt,
@@ -347,15 +387,20 @@ export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options:
       migrated("Membership");
     }
     killbillMemberOrder.set(coupleId, ids);
-    const active = ids.filter((id) => memberRows.get(id)?.["status"] === "ACTIVE");
+    // Los activos de killbill, también quien borró su cuenta en fogarr: son quienes allí se reparten los gastos.
+    const active = ordered.filter((membership) => membership.status === "ACTIVE").map((membership) => membership.id);
     activeOrder.set(coupleId, active);
     if (active.length === 0) {
       log.add("A-EMPTY-SPACE", coupleId, { household: coupleId });
     } else if (!active.some((id) => memberRows.get(id)?.["role"] === "OWNER")) {
+      // Si le toca a quien borró su cuenta en fogarr, lo decide la carga, que ve quién es propietario allí
+      // (`keepOwners`): ascender aquí a otra persona podría darle un papel que en fogarr nadie le dio.
       const oldest = active[0] as string;
-      const row = memberRows.get(oldest) as Row;
-      log.add("A-OWNER-PROMOTED", oldest, { household: coupleId, member: oldest, previousRole: String(row["role"]) });
-      row["role"] = "OWNER";
+      if (!formerMembers.has(oldest)) {
+        const row = memberRows.get(oldest) as Row;
+        log.add("A-OWNER-PROMOTED", oldest, { household: coupleId, member: oldest, previousRole: String(row["role"]) });
+        row["role"] = "OWNER";
+      }
     }
   }
   for (const coupleId of households.keys()) {
@@ -531,7 +576,7 @@ export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options:
     const template = series.templateId ? sourceExpenses.get(series.templateId) : undefined;
     const viable = template !== undefined || series.amount > 0;
     if (!households.has(home)) {
-      omit("RecurringSeries", subset ? "--only-households" : "hogar no migrado");
+      omit("RecurringSeries", why(home));
       continue;
     }
     if (!viable) {
@@ -609,7 +654,12 @@ export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options:
     const shared = expense.coupleId !== null;
     const householdId = expense.coupleId ?? personalId(expense.ownerId);
     if (!households.has(householdId)) {
-      omit("Expense", subset ? "--only-households" : "hogar no migrado");
+      omit("Expense", why(householdId));
+      continue;
+    }
+    if (!shared && exclude.movedExpenses.has(`${householdId}|${expense.id}`)) {
+      log.add("A-EXPENSE-MOVED", expense.id, { household: householdId, series: expense.seriesId });
+      omit("Expense", "pasado a un hogar compartido en fogarr");
       continue;
     }
     if (shared && expense.visibility === "PERSONAL") log.add("A-VISIBILITY", expense.id, { table: "Expense" });
@@ -694,7 +744,9 @@ export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options:
       } else {
         const owner = users.get(expense.ownerId);
         const personal = personalId(expense.ownerId);
-        if (!owner || owner.isGuest || !households.has(personal) || !/^[0-9a-f]{64}$/.test(expense.importFingerprint)) {
+        if (exclude.deletedHouseholds.has(personal) || exclude.closingHouseholds.has(personal)) {
+          // Su hogar personal no se importa: no hay a quién avisar de que ese movimiento ya entró.
+        } else if (!owner || owner.isGuest || !households.has(personal) || !/^[0-9a-f]{64}$/.test(expense.importFingerprint)) {
           log.add("A-FINGERPRINT", expense.id, { household: householdId, reason: "huella de un gasto compartido sin hogar personal donde guardarla" });
         } else {
           const key = `${personal}|${expense.importFingerprint}`;
@@ -767,7 +819,7 @@ export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options:
   for (const line of snapshot.lineItems) if (!plannedExpenses.has(line.expenseId)) omit("ReceiptLineItem", "gasto no migrado");
   for (const split of snapshot.splits) {
     const expense = sourceExpenses.get(split.expenseId);
-    if (expense && expense.coupleId !== null && !plannedExpenses.has(split.expenseId)) omit("Split", "gasto no migrado");
+    if (expense && !plannedExpenses.has(split.expenseId)) omit("Split", "gasto no migrado");
   }
 
   // Ocurrencias repetidas en la misma fecha (único (seriesId, occurrenceDate)): la más antigua la conserva.
@@ -809,6 +861,11 @@ export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options:
     const householdId = seriesHome.get(series.id);
     if (householdId === undefined) continue;
     const personal = households.get(householdId) === "PERSONAL";
+    if (series.templateId !== null && exclude.importedSeries.has(series.id) && exclude.movedExpenses.has(`${householdId}|${series.templateId}`)) {
+      // Pasar el gasto a compartido terminó la serie en fogarr, o la dejó allí a propósito.
+      omit("RecurringSeries", "su gasto se pasó a un hogar compartido en fogarr");
+      continue;
+    }
     const sourceTemplate = series.templateId ? sourceExpenses.get(series.templateId) : undefined;
     const template = sourceTemplate ? plannedExpenses.get(sourceTemplate.id) : undefined;
     const usable = template !== undefined && template.householdId === householdId;
@@ -869,7 +926,7 @@ export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options:
   for (const settlement of snapshot.settlements) {
     const householdId = settlement.coupleId;
     if (!households.has(householdId)) {
-      omit("Settlement", subset ? "--only-households" : "hogar no migrado");
+      omit("Settlement", why(householdId));
       continue;
     }
     if (settlement.amount === 0) {
@@ -915,7 +972,7 @@ export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options:
     const householdId = scopeOf(budget.coupleId, budget.ownerId, budget.id);
     if (householdId === null || !households.has(householdId)) {
       if (householdId === null) log.add("A-XOR-NONE", budget.id, { table: "Budget" });
-      omit("Budget", householdId === null ? "sin hogar (A-XOR-NONE)" : subset ? "--only-households" : "hogar no migrado");
+      omit("Budget", householdId === null ? "sin hogar (A-XOR-NONE)" : why(householdId));
       continue;
     }
     if (budget.periodType !== "MONTH" || budget.amount <= 0) {
@@ -953,7 +1010,7 @@ export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options:
       continue;
     }
     if (!households.has(householdId)) {
-      omit("ShoppingList", subset ? "--only-households" : "hogar no migrado");
+      omit("ShoppingList", why(householdId));
       continue;
     }
     tables.lists_list.push({
@@ -985,8 +1042,9 @@ export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options:
     }
     let quantity: string | null = null;
     if (item.quantity !== null) {
-      if (item.quantity <= 0 || item.quantity > 100_000) log.add("A-ITEM-QUANTITY", item.id, { table: "ShoppingListItem", value: item.quantity, result: null });
-      else quantity = `${item.quantity}.000`;
+      const scaled = decimalToScale3(item.quantity);
+      if (scaled === null || !isPositiveScale3(scaled) || Number(scaled) > 100_000) log.add("A-ITEM-QUANTITY", item.id, { table: "ShoppingListItem", value: item.quantity, result: null });
+      else quantity = scaled;
     }
     let aisleKey: string | null = null;
     if (item.aisle !== null && item.aisle.trim() !== "") {
@@ -1027,7 +1085,7 @@ export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options:
       log.add("A-XOR-NONE", category.id, { table: "Category" });
       omit("Category", "sin hogar (A-XOR-NONE; se clona donde se usa)");
     } else {
-      omit("Category", subset ? "--only-households" : "hogar no migrado");
+      omit("Category", why(home));
     }
   }
   for (const tag of snapshot.tags) {
@@ -1038,7 +1096,7 @@ export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options:
       log.add("A-XOR-NONE", tag.id, { table: "Tag" });
       omit("Tag", "sin hogar (A-XOR-NONE; se clona donde se usa)");
     } else {
-      omit("Tag", subset ? "--only-households" : "hogar no migrado");
+      omit("Tag", why(home));
     }
   }
 
@@ -1124,13 +1182,14 @@ export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options:
 
   // ------------------------------------------------------------------ Miembros sintéticos y usuarios
   for (const [id, synth] of synthetic) {
-    const user = userOf(synth.userId);
+    const former = exclude.users.has(synth.userId);
+    if (former) formerMembers.add(id);
     memberRows.set(id, {
       id,
       householdId: synth.householdId,
-      userId: synth.userId,
-      displayName: text(user.name, null, id, "displayName"),
-      avatar: avatarOf(synth.userId, id),
+      userId: former ? null : synth.userId,
+      displayName: former ? FORMER_MEMBER : text(userOf(synth.userId).name, null, id, "displayName"),
+      avatar: former ? null : avatarOf(synth.userId, id),
       color: null,
       role: "MEMBER",
       status: "REMOVED",
@@ -1145,6 +1204,10 @@ export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options:
   }
   const neededUsers = subset === null ? new Set(snapshot.users.map((user) => user.id)) : new Set([...memberRows.values()].map((row) => String(row["userId"])));
   for (const user of snapshot.users) {
+    if (exclude.users.has(user.id)) {
+      omit("User", "cuenta borrada en fogarr");
+      continue;
+    }
     if (!neededUsers.has(user.id)) {
       omit("User", "--only-households");
       continue;
@@ -1265,6 +1328,10 @@ export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options:
     created,
     anomalies: log.list(),
     info,
+    exclude,
+    formerMembers,
+    skipped: {},
+    forget: {},
   };
 }
 

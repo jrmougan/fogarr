@@ -2,11 +2,58 @@
 import type { ImportSource, SourceSnapshot } from "./types";
 import { parseBoolean, parseCents, parseInstant, parseInstantOrNull, parseInteger } from "./values";
 
+/** Migraciones de killbill anteriores a la versión más antigua que se admite. */
+const OLDER_KILLBILL_MIGRATIONS: readonly string[] = [
+  "20260125125249_check_sync",
+  "20260125145451_add_group_type",
+  "20260125153546_multi_group_v3",
+  "20260128202437_add_invite_codes",
+  "20260201143107_link_expenses_to_settlements",
+  "20260402000000_add_recurring_tags_budget",
+  "20260615000000_enforce_int_amounts",
+  "20260615000200_split_unique",
+  "20260615000300_schema_integrity",
+  "20260615000400_string_enums",
+  "20260615000500_capture_schema_drift",
+  "20260616000000_budget_category_enum",
+  "20260704000000_add_personal_expenses_and_budgets",
+  "20260704090000_phase0_hygiene_currency",
+  "20260704093000_phase1_group_membership",
+  "20260708120000_phase2a_split_strategy",
+  "20260708130000_phase2b_category_table",
+  "20260708140000_phase2c_receipt_line_items",
+  "20260708150000_phase2d_recurring_series",
+  "20260708160000_phase2e_budget_periods",
+  "20260708170000_phase3_ledger",
+  "20260708180000_phase4_budget_periods_read",
+  "20260708190000_phase4_recurring_sync",
+  "20260708200000_phase4_recurring_template_ptr",
+  "20260708220000_phase4_check_constraints",
+  "20260708260000_phase4_budget_unique_swap",
+  "20260709100000_phase5_contract_drops",
+  "20260709200000_import_fingerprint",
+  "20260710000000_add_space_type_lifecycle",
+  "20260710000100_add_guest_access",
+  "20260711000000_restrict_user_money_cascades",
+  "20260711100000_add_category_owner",
+  "20260711120000_add_shopping_lists",
+];
+
 /**
- * Últimas migraciones de killbill que esta versión de la herramienta conoce. Con otra, la
- * herramienta no sabe qué columnas encontrará: código 3 antes de leer nada más.
+ * Versiones de killbill que esta herramienta conoce, por su última migración y en orden: la más antigua que
+ * admite y las posteriores, una a una. Con otra no sabe qué columnas encontrará ni qué significan:
+ * código 3 antes de leer nada más.
  */
-export const KNOWN_KILLBILL_MIGRATIONS = ["20260711130000_remove_list_bridge_add_aisle"] as const;
+export const KNOWN_KILLBILL_MIGRATIONS = [
+  "20260711130000_remove_list_bridge_add_aisle",
+  "20261006100000_add_user_token_version",
+  "20261006110000_ledger_query_indexes_split_restrict",
+  "20261006110001_scope_check_constraints",
+  // Única que cambia un dato que se importa: `ShoppingListItem.quantity` admite decimales.
+  "20261006120000_shopping_item_decimal_quantity",
+  "20261103120000_add_ai_provider_config",
+  "20261124100000_add_access_tokens",
+] as const;
 
 /** Tablas de killbill que entran en la huella del origen (recuento y `MAX(updatedAt)`). */
 export const SOURCE_TABLES = {
@@ -29,8 +76,8 @@ export const SOURCE_TABLES = {
 } as const;
 
 export class UnknownSourceVersionError extends Error {
-  constructor(readonly migration: string) {
-    super(`versión de killbill desconocida: ${migration || "(sin migraciones)"}`);
+  constructor(readonly migration: string, reason = "versión de killbill desconocida") {
+    super(`${reason}: ${migration || "(sin migraciones)"}`);
     this.name = "UnknownSourceVersionError";
   }
 }
@@ -43,6 +90,25 @@ export class MissingDriverError extends Error {
     );
     this.name = "MissingDriverError";
   }
+}
+
+/**
+ * Última migración de killbill, si su esquema es uno de los conocidos. No basta con mirar la última: una
+ * desconocida puede llevar una fecha intermedia, y una a medias deja el esquema entre dos versiones.
+ * `rows`: las de `_prisma_migrations` sin las revertidas.
+ */
+export function knownVersion(rows: ReadonlyArray<{ name: string; finished: boolean }>): string {
+  const known: readonly string[] = KNOWN_KILLBILL_MIGRATIONS;
+  const applied = new Set(rows.map((row) => row.name));
+  const unfinished = rows.find((row) => !row.finished);
+  if (unfinished) throw new UnknownSourceVersionError(unfinished.name, "killbill tiene una migración a medias");
+  const unknown = [...applied].filter((name) => !known.includes(name) && !OLDER_KILLBILL_MIGRATIONS.includes(name)).sort();
+  if (unknown.length > 0) throw new UnknownSourceVersionError(unknown.at(-1) as string);
+  const last = known.findLastIndex((name) => applied.has(name));
+  if (last < 0) throw new UnknownSourceVersionError([...applied].sort().at(-1) ?? "");
+  const missing = known.slice(0, last).find((name) => !applied.has(name));
+  if (missing) throw new UnknownSourceVersionError(missing, "a killbill le falta una migración intermedia");
+  return known[last] as string;
 }
 
 type Raw = Record<string, unknown>;
@@ -217,7 +283,7 @@ export function toSnapshot(raw: Record<string, Raw[]>, fingerprint: SourceSnapsh
       id: str(r["id"]),
       listId: str(r["listId"]),
       name: str(r["name"]),
-      quantity: r["quantity"] === null || r["quantity"] === undefined ? null : int(r["quantity"]),
+      quantity: optStr(r["quantity"]),
       unit: optStr(r["unit"]),
       note: optStr(r["note"]),
       aisle: optStr(r["aisle"]),
@@ -241,7 +307,7 @@ const QUERIES: Record<string, string> = {
   Expense:
     "SELECT id, description, CAST(amount AS CHAR) AS amount, date, categoryId, receiptUrl, visibility, splitStrategy, notes, importFingerprint, paidById, createdById, ownerId, coupleId, settlementId, seriesId, currency, minorUnit, createdAt, updatedAt FROM `Expense` ORDER BY id",
   Split: "SELECT id, expenseId, userId, CAST(amount AS CHAR) AS amount, createdAt, updatedAt FROM `Split` ORDER BY id",
-  // `quantity` es DOUBLE: se lee como texto para no pasar por `float` en JavaScript.
+  // `quantity` es DOUBLE, y la de un artículo de lista también desde 20261006120000: se lee como texto para no pasar por `float` en JavaScript.
   ReceiptLineItem:
     "SELECT id, expenseId, description, CAST(quantity AS CHAR) AS quantity, CAST(unitPrice AS CHAR) AS unitPrice, CAST(lineTotal AS CHAR) AS lineTotal, position, assignedToId, createdAt, updatedAt FROM `ReceiptLineItem` ORDER BY id",
   Settlement: "SELECT id, date, fromUserId, toUserId, coupleId, CAST(amount AS CHAR) AS amount, status, method, currency, minorUnit, createdAt, updatedAt FROM `Settlement` ORDER BY id",
@@ -252,7 +318,7 @@ const QUERIES: Record<string, string> = {
   ExpenseTag: "SELECT expenseId, tagId FROM `ExpenseTag` ORDER BY expenseId, tagId",
   ShoppingList: "SELECT id, name, description, sortOrder, groupId, ownerId, createdById, createdAt, updatedAt FROM `ShoppingList` ORDER BY id",
   ShoppingListItem:
-    "SELECT id, listId, name, quantity, unit, note, aisle, checked, checkedById, checkedAt, sortOrder, createdAt, updatedAt FROM `ShoppingListItem` ORDER BY id",
+    "SELECT id, listId, name, CAST(quantity AS CHAR) AS quantity, unit, note, aisle, checked, checkedById, checkedAt, sortOrder, createdAt, updatedAt FROM `ShoppingListItem` ORDER BY id",
   LedgerBalance:
     "SELECT a.groupId, a.userId, CAST(COALESCE(SUM(e.amount), 0) AS CHAR) AS amount FROM `Account` a LEFT JOIN `LedgerEntry` e ON e.accountId = a.id GROUP BY a.groupId, a.userId ORDER BY a.groupId, a.userId",
 };
@@ -273,9 +339,8 @@ export async function createMysqlSource(url: string): Promise<ImportSource> {
       await connection.query("START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY");
       try {
         const select = async (sql: string) => (await connection.query(sql))[0] as Raw[];
-        const [migration] = await select("SELECT migration_name FROM `_prisma_migrations` WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name DESC LIMIT 1");
-        const lastMigration = migration ? str(migration["migration_name"]) : "";
-        if (!(KNOWN_KILLBILL_MIGRATIONS as readonly string[]).includes(lastMigration)) throw new UnknownSourceVersionError(lastMigration);
+        const migrations = await select("SELECT migration_name, finished_at IS NOT NULL AS finished FROM `_prisma_migrations` WHERE rolled_back_at IS NULL");
+        const lastMigration = knownVersion(migrations.map((row) => ({ name: str(row["migration_name"]), finished: parseBoolean(row["finished"]) })));
         const counts: Record<string, number> = {};
         const maxUpdatedAt: Record<string, string | null> = {};
         for (const [table, column] of Object.entries(SOURCE_TABLES)) {

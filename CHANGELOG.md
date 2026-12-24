@@ -196,6 +196,10 @@ sección **Migración**.
 - Repetir la importación de killbill ya no vuelve a enseñar al hogar una lista que hiciste privada en fogarr, ni
   recupera las listas y los artículos que borraste, ni deshace los cambios en listas, en categorías o en el
   nombre y el estado del hogar. Añadir artículos en fogarr a una lista importada ya no detiene la importación.
+- Repetir la importación de killbill ya no devuelve lo borrado en fogarr: cuentas, hogares y etiquetas. Los gastos
+  compartidos de quien borró su cuenta se siguen importando a nombre de su ficha. Tampoco devuelve al hogar personal
+  un gasto que ya pasaste a uno compartido. Y admite las versiones de killbill hasta noviembre de 2026, con
+  cantidades decimales en las listas.
 - `FOGARR_BIND` elige en qué dirección se abre el puerto de `docker-compose.yml`; por defecto, como hasta
   ahora, en toda la red. **Migración**: no hay que cambiar nada. Si tienes un proxy inverso en la misma
   máquina, conviene añadir `FOGARR_BIND=127.0.0.1` a `.env` para que no se pueda entrar sin pasar por él.

@@ -45,8 +45,14 @@ ellos en el mismo cambio.
 10. **Listas, hogar y categorías al repetir la importación** (decisión del mantenedor, 2026-12-23): la misma
    regla que en la 9. Quién ve una lista no lo escribe nunca una importación repetida, sepa o no si
    alguien lo cambió; y lo borrado en fogarr no vuelve. Los gastos quedan fuera: los manda killbill. Qué manda en
-   cada dato está en una sola tabla, en `07`, 8.3; las decisiones por confirmar, en
-   [`docs/cambios/2026-12-23-importador-respeta-listas.md`](../cambios/2026-12-23-importador-respeta-listas.md).
+   cada dato está en una sola tabla, en `07`, 8.3; las decisiones, confirmadas el
+   2026-12-24, en [`docs/cambios/2026-12-23-importador-respeta-listas.md`](../cambios/2026-12-23-importador-respeta-listas.md).
+
+11. **Lo borrado en fogarr no vuelve, tampoco cuentas y hogares** (decisión del mantenedor, 2026-12-24). De quien
+   borró su cuenta solo se guarda el identificador de killbill. Una etiqueta borrada tampoco vuelve y sus gastos
+   llegan sin ella, a diferencia de una categoría, que sus gastos necesitan. V-1 no se relaja: si hay gastos
+   nuevos en fogarr en un hogar importado, la importación se detiene. Detalle en `07`, 8.3, y en
+   [`docs/cambios/2026-12-24-importador-borrados-y-esquema.md`](../cambios/2026-12-24-importador-borrados-y-esquema.md).
 
 ## 3. Contradicciones encontradas y cómo se resolvieron
 

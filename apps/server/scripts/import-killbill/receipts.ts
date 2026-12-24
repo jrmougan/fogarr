@@ -8,7 +8,7 @@
 // `receiptAttachmentId` de cada gasto se escriben en UNA transacción por fichero.
 import { statfs } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { importedImageIntact, ImportedImageRejectedError, LocalStorage, recordImportedAttachment, storeImportedImage, type StorageDriver, type StoredImportedImage } from "@/core/attachments";
+import { importedImageIntact, ImportedImageRejectedError, LocalStorage, recordImportedAttachment, storeImportedImage, thumbKeyOf, type StorageDriver, type StoredImportedImage } from "@/core/attachments";
 import { getRootDb } from "@/core/db/root";
 import type { Kysely } from "kysely";
 import type { DB } from "@/core/db";
@@ -108,6 +108,11 @@ function errorName(error: unknown): string {
   return "Error";
 }
 
+/** Quien relance la importación ya no tendrá ese hogar o ese gasto en el plan. */
+class ReceiptOwnerGoneError extends Error {
+  override name = "ReceiptOwnerGoneError";
+}
+
 async function copyOne(db: Kysely<DB>, storage: StorageDriver, job: ReceiptJob, uploadsDir: string, result: ReceiptCopyResult): Promise<void> {
   const existing = await db.selectFrom("core_attachment").select(["storageKey", "sizeBytes", "householdId", "deletedAt"]).where("id", "=", job.attachmentId).executeTakeFirst();
   const intact = existing !== undefined && existing.householdId === job.householdId && existing.deletedAt === null && (await importedImageIntact(storage, existing.storageKey, existing.sizeBytes));
@@ -117,7 +122,11 @@ async function copyOne(db: Kysely<DB>, storage: StorageDriver, job: ReceiptJob, 
   } else {
     image = await storeImportedImage(storage, { householdId: job.householdId, attachmentId: job.attachmentId, sourcePath: join(uploadsDir, job.fileName), at: job.createdAt });
   }
-  await db.transaction().execute(async (tx) => {
+  const write = db.transaction().execute(async (tx) => {
+    // La carga ya se ha confirmado: entretanto, el hogar puede haberse cerrado o borrado, o el gasto, trasladado.
+    const open = await tx.selectFrom("core_household").select("id").where("id", "=", job.householdId).where("removalDueAt", "is", null).forKeyShare().executeTakeFirst();
+    const present = open === undefined ? [] : await tx.selectFrom("expenses_expense").select("id").where("householdId", "=", job.householdId).where("id", "in", job.expenseIds).forKeyShare().execute();
+    if (present.length < job.expenseIds.length) throw new ReceiptOwnerGoneError();
     if (image) {
       const { linksCreated } = await recordImportedAttachment(
         tx,
@@ -152,6 +161,13 @@ async function copyOne(db: Kysely<DB>, storage: StorageDriver, job: ReceiptJob, 
       .executeTakeFirst();
     result.pointersSet += Number(pointers.numUpdatedRows);
   });
+  try {
+    await write;
+  } catch (error) {
+    // Sin fila que lo nombre, nadie borraría el fichero.
+    if (image && !existing) for (const key of [image.storageKey, thumbKeyOf(image.storageKey)]) await storage.delete(key);
+    throw error;
+  }
   if (image) result.copied += 1;
 }
 

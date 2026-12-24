@@ -26,7 +26,7 @@ Solo el importador (`apps/server/scripts/import-killbill/`). Sin migraciones ni 
   importa nada (`B-STATE-MISSING`).
 - **V-4** cuenta solo los artículos importados. Añadir artículos en fogarr deja de detener la importación.
 
-## Decisiones conservadoras (por confirmar)
+## Decisiones conservadoras (confirmadas el 2026-12-24)
 
 1. **Lo borrado en killbill se queda en fogarr.** Ejemplo: en killbill vacías la lista de la compra; al repetir, esos
    artículos siguen en fogarr y salen en el informe. Es la regla que ya había (`A-STALE`), pero antes esa
@@ -40,6 +40,8 @@ Solo el importador (`apps/server/scripts/import-killbill/`). Sin migraciones ni 
 
 ## V-1 no se ha relajado
 
+El mantenedor decidió el 2026-12-24 dejarla así: la importación se detiene si hay gastos nuevos en fogarr.
+
 Hoy un gasto o un pago hecho en fogarr en un hogar compartido importado detiene la importación. Hay una
 forma que parece segura, sin implementar: comparar el saldo de lo importado por separado y exigir que lo añadido
 en fogarr cuadre por su cuenta. Ejemplo: killbill dice que Ana debe 20 €; en fogarr alguien apuntó una cena por la
@@ -49,8 +51,9 @@ la importación: no se puede saber cuál de los dos estados es el bueno.
 
 ## Fuera de alcance
 
-- Gastos, liquidaciones, series, presupuestos y etiquetas: los sigue mandando killbill.
-- Un hogar o una cuenta borrados en fogarr: la importación los vuelve a crear, el hogar sin las listas que ya se
+- Gastos, liquidaciones, series y presupuestos: los sigue mandando killbill.
+- Un hogar o una cuenta borrados y las etiquetas: resuelto después en
+  [`2026-12-24-importador-borrados-y-esquema.md`](2026-12-24-importador-borrados-y-esquema.md). Con este cambio: la importación los vuelve a crear, el hogar sin las listas que ya se
   hubieran importado. Ejemplo: Dani borra su cuenta en fogarr; al repetir vuelve a existir, con su correo y su
   contraseña de killbill, y unida a sus antiguas fichas de miembro. Es anterior a este cambio.
 - Las listas privadas que una importación con una versión anterior ya dejó a la vista: no se puede detectar.
