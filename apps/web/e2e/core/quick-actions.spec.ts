@@ -80,6 +80,15 @@ test("RF-NUC-66 (web): desde el panel se abre y se usa cada acción, y la hoja s
     expect(chooser.isMultiple()).toBe(false);
   });
 
+  await test.step("RF-NUC-66 (e): elegir otra vez «Escanear ticket» abre el selector, sin perder lo tecleado", async () => {
+    const description = page.getByTestId("expense-form").getByLabel("Descripción");
+    await description.fill("Cena");
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), choose(page, "expenses.scanReceipt")]);
+    expect(chooser.isMultiple()).toBe(false);
+    await expect(page.getByTestId("receipt-scan")).toBeFocused();
+    await expect(description).toHaveValue("Cena");
+  });
+
   await test.step("RF-NUC-66: «Añadir a la lista» propone «Compra» y deja añadir varios seguidos", async () => {
     await page.goto(home);
     await choose(page, "lists.addItem");
@@ -95,6 +104,11 @@ test("RF-NUC-66 (web): desde el panel se abre y se usa cada acción, y la hoja s
     }
     await expect(page.getByTestId("add-to-list-added")).toContainText("«leche», añadido a «Compra»");
     await expect(page.getByTestId("add-to-list-added")).toContainText("«Tomates», añadido a «Compra»");
+    // Otra vez la misma acción (RF-NUC-66 e): el foco vuelve al campo, con lo que hubiera escrito.
+    await input.fill("Arroz");
+    await choose(page, "lists.addItem");
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue("Arroz");
     await page.getByTestId("add-to-list-open").click();
     await expect(page.getByTestId("list-items").locator('[data-item="leche"]')).toContainText("2");
     await expect(page.getByTestId("list-items").locator('[data-item="Tomates"]')).toBeVisible();

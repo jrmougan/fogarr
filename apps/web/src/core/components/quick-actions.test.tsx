@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { HouseholdView } from "@/core/household";
+import { useQuickActionRepeat, type HouseholdView } from "@/core/household";
 import { webRegistry } from "@/modules/registry";
 import { renderWithApp } from "@/testing/render";
 import { HouseholdShell } from "./household-shell";
@@ -45,6 +45,14 @@ const household = (overrides: Partial<HouseholdView> = {}): HouseholdView => ({
   ...overrides,
 });
 
+const repeated = vi.fn();
+/** La pantalla abierta: atiende su acción cuando se elige otra vez. */
+function Screen() {
+  useQuickActionRepeat("lists.addItem", () => repeated("lists.addItem"));
+  useQuickActionRepeat("maintenance.newTask", () => repeated("maintenance.newTask"));
+  return "contenido";
+}
+
 /** `meta`: lo que contesta el servidor sobre la lectura de tickets; `null`, todavía nada. */
 async function show(view: HouseholdView, meta: { ocr: boolean } | null = { ocr: true }) {
   const reads: string[] = [];
@@ -56,7 +64,7 @@ async function show(view: HouseholdView, meta: { ocr: boolean } | null = { ocr: 
           repintar
         </button>
         <HouseholdShell household={view} registry={webRegistry}>
-          contenido
+          <Screen />
         </HouseholdShell>
       </>
     );
@@ -80,6 +88,7 @@ const actions = () => [...screen.getByTestId("quick-actions-sheet").querySelecto
 
 beforeEach(() => {
   location.pathname = "/h/h1";
+  repeated.mockClear();
 });
 
 describe("RF-NUC-66: botón «+» de la web", () => {
@@ -135,6 +144,18 @@ describe("RF-NUC-66: botón «+» de la web", () => {
       expect(screen.getByTestId("nav-more")).toBeTruthy();
       view.unmount();
     }
+  });
+
+  it("RF-NUC-66 (e): elegir la acción de la pantalla ya abierta avisa a esa pantalla; las demás solo navegan", async () => {
+    location.pathname = "/h/h1/lists/add";
+    await show(household());
+    await open();
+    await userEvent.click(screen.getByText("Nueva tarea"));
+    expect(repeated).not.toHaveBeenCalled();
+    await open();
+    await userEvent.click(screen.getByText("Añadir a la lista"));
+    expect(repeated.mock.calls).toEqual([["lists.addItem"]]);
+    expect(actions()).toEqual([]);
   });
 
   it("RF-NUC-66: la hoja se cierra al elegir y al cambiar de ruta, y no se mezcla con «Más»", async () => {

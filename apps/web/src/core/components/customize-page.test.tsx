@@ -10,7 +10,7 @@ import { CustomizePage } from "./customize-page";
 import { DashboardPage } from "./dashboard-page";
 
 const router = vi.hoisted(() => ({ invalidate: vi.fn(async () => undefined) }));
-vi.mock("@tanstack/react-router", async (original) => ({ ...(await original<typeof import("@tanstack/react-router")>()), useRouter: () => router }));
+vi.mock("@tanstack/react-router", async (original) => ({ ...(await original<typeof import("@tanstack/react-router")>()), useRouter: () => router, useBlocker: () => ({ status: "idle" }) }));
 
 const allPermissions = [...webRegistry.descriptors.flatMap((descriptor) => descriptor.permissions.map((permission) => permission.key)), "core.calendar.read", "core.activity.read"];
 const NONE: MemberPreferences = { dashboard: null, bar: null };

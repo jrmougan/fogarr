@@ -25,7 +25,7 @@ otra pantalla cuesta tres toques y un asistente conectado por MCP tiene herramie
 - **MCP:** `providers.mcpResources` y `providers.mcpPrompts`; `fogarr://households`, el resumen de presupuestos y las
   tres plantillas de killbill.
 
-## Decisiones conservadoras (por confirmar)
+## Decisiones (confirmadas por el mantenedor el 2026-12-24)
 
 1. **El botón «+» va en la barra inferior, no flotando.** Ejemplo: en el móvil está junto a «Más»; no tapa el último gasto
    ni el botón «Guardar». En el ordenador encabeza la barra lateral.
@@ -40,6 +40,10 @@ otra pantalla cuesta tres toques y un asistente conectado por MCP tiene herramie
 6. **Se reordena con botones, sin arrastrar.** Ejemplo: «Subir» y «Bajar» funcionan igual con el dedo, el ratón y el teclado.
 7. **Lo que no se puede añadir a una lista se queda en pantalla.** Ejemplo: apuntas «leche» y luego «tomates»; si «leche»
    falla, sale un aviso con «Reintentar» y «Quitar» mientras sigues escribiendo.
+8. **Salir de personalizar con cambios sin guardar pregunta antes** (pedido por el mantenedor al confirmar). Ejemplo: ocultas
+   un bloque y pulsas «Inicio»: «¿Salir sin guardar?». Al cerrar o recargar la pestaña pregunta el navegador, con su texto.
+9. **Repetir una acción del «+» en su propia pantalla hace algo.** Ejemplo: estás en «Añadir a la lista» y la eliges otra vez:
+   el cursor vuelve al campo. Con «Escanear ticket» se abre la cámara o el selector de foto.
 
 ## Fuera de alcance
 

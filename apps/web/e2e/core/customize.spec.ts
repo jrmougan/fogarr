@@ -95,6 +95,45 @@ test("RF-NUC-65 (web): ocultar, reordenar con el teclado y elegir la barra se co
   expect(problems).toEqual([]);
 });
 
+test("RF-NUC-65 (g) (web): con cambios sin guardar pregunta antes de salir, también con «atrás» y al recargar", async ({ page }, testInfo) => {
+  const home = await createHome(page, `Sin guardar ${testInfo.project.name} ${testInfo.retry}`);
+  await page.getByRole("main").getByRole("link", { name: "Personalizar" }).click();
+  const toggle = page.getByRole("switch", { name: "Mostrar «Resumen del mes»" });
+  await toggle.uncheck();
+  const question = page.getByRole("dialog", { name: "¿Salir sin guardar?" });
+  const stay = async () => {
+    await question.getByRole("button", { name: "Seguir aquí" }).click();
+    await expect(question).toBeHidden();
+    await expect(page).toHaveURL(new RegExp(`${home}/customize$`));
+    await expect(toggle).not.toBeChecked();
+  };
+
+  await goHome(page);
+  await expect(question).toBeVisible();
+  await stay();
+  await page.evaluate(() => window.history.back());
+  await expect(question).toBeVisible();
+  await stay();
+
+  await test.step("RF-NUC-65 (g): al recargar pregunta el navegador; si se cancela, todo sigue ahí", async () => {
+    const [asked] = await Promise.all([page.waitForEvent("dialog"), page.evaluate(() => void setTimeout(() => window.location.reload()))]);
+    expect(asked.type()).toBe("beforeunload");
+    await asked.dismiss();
+    await expect(toggle).not.toBeChecked();
+  });
+
+  await goHome(page);
+  await question.getByRole("button", { name: "Salir sin guardar" }).click();
+  await expect.poll(() => widgetIds(page)).toEqual(ORIGINAL);
+
+  // Guardado, ya no hay nada que preguntar.
+  await page.getByRole("main").getByRole("link", { name: "Personalizar" }).click();
+  await toggle.uncheck();
+  await save(page);
+  await goHome(page);
+  await expect.poll(() => widgetIds(page)).toEqual(ORIGINAL.filter((id) => id !== "expenses.monthSummary"));
+});
+
 test("RF-NUC-65 (web, panel): con todo oculto, el panel lo dice y enlaza a personalizar", async ({ page }, testInfo) => {
   const home = await createHome(page, `Oculto ${testInfo.project.name} ${testInfo.retry}`);
   await page.goto(`${home}/customize`);

@@ -873,7 +873,9 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   también `firstSteps`) puede nombrar widgets o módulos que hoy no se ven: no se enseñan ni se pierden (`mergeArrangement`), y
   lo que no nombra es nuevo y aparece. Una acción del botón «+» se declara en `descriptor.quickActions` y su destino web en
   `QUICK_ACTION_ROUTES`; sin destino no se pinta. Los ajustes de un módulo viven en SU página (`descriptor.settings.href`); el
-  núcleo no tiene otra. Falta la aplicación (los *hooks* existen). Decisiones por confirmar en la propuesta.
+  núcleo no tiene otra. Una pantalla con cambios sin guardar pregunta antes de salir con `<UnsavedChangesDialog when>` (hoy, solo
+  personalizar); elegir una acción estando ya en su pantalla la atiende `useQuickActionRepeat`. Falta la aplicación (los
+  *hooks* existen). Decisiones confirmadas (2026-12-24) en la propuesta.
 - **Aplicación** (`apps/mobile`; `docs/cambios/2026-12-10-app-conexion-y-emparejamiento.md`):
   existen la dirección del servidor (HTTPS; `http://` solo local y con aviso), la
   comprobación de versiones con `meta` (`MIN_SERVER_REVISION` = 7) y la pantalla bloqueante,

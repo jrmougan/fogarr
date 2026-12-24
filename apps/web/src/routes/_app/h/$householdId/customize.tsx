@@ -8,5 +8,5 @@ export const Route = createFileRoute("/_app/h/$householdId/customize")({
 
 function HouseholdCustomize() {
   const { household, registry } = Route.useRouteContext();
-  return <CustomizePage household={household} registry={registry} />;
+  return <CustomizePage key={household.id} household={household} registry={registry} />;
 }

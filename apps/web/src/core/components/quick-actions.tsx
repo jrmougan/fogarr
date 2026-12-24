@@ -1,8 +1,8 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 import { useTranslations } from "use-intl";
 import { useServerMeta } from "@fogarr/core/client";
 import { quickActionsFor, type ModuleDescriptor } from "@fogarr/core/kernel";
-import { QUICK_ACTION_ROUTES, type HouseholdView, type QuickActionTarget } from "@/core/household";
+import { QUICK_ACTION_ROUTES, repeatQuickAction, type HouseholdView, type QuickActionTarget } from "@/core/household";
 import { Icon } from "@/ui";
 import { MoreSheet } from "./more-sheet";
 
@@ -27,17 +27,24 @@ export function useQuickActions(household: HouseholdView, descriptors: readonly 
   });
 }
 
-/** Hoja con las acciones rápidas; se cierra al elegir una. */
+/** Hoja con las acciones rápidas; se cierra al elegir una. La de la pantalla ya abierta la atiende esa pantalla. */
 export function QuickActionsSheet({ householdId, actions, open, onClose, linkClass }: { householdId: string; actions: readonly QuickAction[]; open: boolean; onClose(): void; linkClass: string }) {
   const t = useTranslations();
+  const pathname = useLocation({ select: (location) => location.pathname });
+
+  function choose({ id, target }: QuickAction): void {
+    onClose();
+    if (target.to.replace("$householdId", householdId) === pathname) repeatQuickAction(id);
+  }
+
   return (
     <MoreSheet open={open} onClose={onClose} title={t("core.nav.quickActionsTitle")} testId="quick-actions-sheet">
       <ul className="flex flex-col gap-1">
-        {actions.map(({ id, labelKey, icon, target }) => (
-          <li key={id}>
-            <Link to={target.to} params={{ householdId }} search={target.search ?? {}} className={linkClass} onClick={onClose} data-action={id}>
-              <Icon name={icon} />
-              {t(labelKey)}
+        {actions.map((action) => (
+          <li key={action.id}>
+            <Link to={action.target.to} params={{ householdId }} search={action.target.search ?? {}} className={linkClass} onClick={() => choose(action)} data-action={action.id}>
+              <Icon name={action.icon} />
+              {t(action.labelKey)}
             </Link>
           </li>
         ))}

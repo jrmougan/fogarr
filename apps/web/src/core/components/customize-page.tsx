@@ -8,6 +8,7 @@ import { failureText } from "@/core/api";
 import { dashboardWidgets, moduleNavigation, visibleNavigation, type CoreWidget, type HouseholdView, type WebRegistry } from "@/core/household";
 import { Button, Card, ConfirmDialog, Icon, SelectField, Switch } from "@/ui";
 import { CORE_WIDGETS } from "./core-widgets";
+import { UnsavedChangesDialog } from "./unsaved-changes-dialog";
 
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id, index) => id === b[index]);
 
@@ -204,6 +205,7 @@ export function CustomizePage({
           {t("core.dashboard.reset")}
         </Button>
       </div>
+      <UnsavedChangesDialog when={Object.keys(changes()).length > 0} />
       <ConfirmDialog
         open={confirmReset}
         title={t("core.dashboard.resetConfirm")}

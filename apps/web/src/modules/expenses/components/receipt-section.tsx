@@ -5,6 +5,7 @@ import type { Member } from "@fogarr/core/contract";
 import type { ReceiptReview, ReceiptScanner } from "@fogarr/module-expenses/client/use-receipt";
 import type { ReceiptScan } from "@fogarr/module-expenses/domain/types";
 import { attachmentUrl, prepareImage } from "@/core/attachments";
+import { useQuickActionRepeat } from "@/core/household";
 import { Button, Card, cn } from "@/ui";
 import { useMoney } from "./use-money";
 
@@ -45,6 +46,11 @@ export interface ReceiptSectionProps {
   focusPhoto?: boolean;
 }
 
+function showPhotoButton(button: HTMLButtonElement | null): void {
+  button?.focus({ preventScroll: true });
+  button?.scrollIntoView?.({ block: "center" });
+}
+
 /**
  * Ticket de un gasto: foto, lectura por OCR con confirmación y desglose editable con
  * asignación a personas. Es el MISMO componente en el alta y en la edición (RF-GAS-32):
@@ -58,13 +64,18 @@ export function ReceiptSection(props: ReceiptSectionProps) {
   const camera = useRef<HTMLInputElement>(null);
   const gallery = useRef<HTMLInputElement>(null);
   const photoButton = useRef<HTMLButtonElement>(null);
+  const section = useRef<HTMLDivElement>(null);
   const { focusPhoto = false, ocrEnabled } = props;
   // Con `ocrEnabled`: si se sabe después de abrir, el botón cambia por el de escanear.
   useEffect(() => {
-    if (!focusPhoto) return;
-    photoButton.current?.focus({ preventScroll: true });
-    photoButton.current?.scrollIntoView?.({ block: "center" });
+    if (focusPhoto) showPhotoButton(photoButton.current);
   }, [focusPhoto, ocrEnabled]);
+  // Otra vez «Escanear ticket» estando aquí: se abre ya la cámara o el selector. Con una lectura en
+  // marcha no hay botón: se enseña cómo va. La vista y el foco, cuando la hoja ya se ha cerrado.
+  useQuickActionRepeat("expenses.scanReceipt", () => {
+    if (!scanner.busy) camera.current?.click();
+    setTimeout(() => (photoButton.current ? showPhotoButton(photoButton.current) : section.current?.scrollIntoView?.({ block: "center" })));
+  });
   const [bulk, setBulk] = useState<string[] | null>(null);
 
   async function choose(event: ChangeEvent<HTMLInputElement>): Promise<void> {
@@ -100,7 +111,7 @@ export function ReceiptSection(props: ReceiptSectionProps) {
 
   return (
     <Card title={t("expenses.receipt.title")}>
-      <div className="flex flex-col gap-4" data-testid="receipt-section">
+      <div ref={section} className="flex flex-col gap-4" data-testid="receipt-section">
         {/* ---- Foto y lectura ---- */}
         <input ref={camera} type="file" className="sr-only" tabIndex={-1} aria-hidden="true" accept="image/*" capture="environment" onChange={(event) => void choose(event)} data-testid="receipt-camera" />
         <input ref={gallery} type="file" className="sr-only" tabIndex={-1} aria-hidden="true" accept="image/*" onChange={(event) => void choose(event)} data-testid="receipt-file" />

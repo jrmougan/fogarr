@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { HouseholdView } from "@/core/household";
+import { repeatQuickAction, type HouseholdView } from "@/core/household";
 import { renderWithApp } from "@/testing/render";
 import { AddToListPage } from "./add-to-list-page";
 
@@ -113,6 +113,16 @@ describe("RF-NUC-66 (Listas): añadir a la lista desde el botón «+»", () => {
     // La región existía antes de tener contenido: un lector de pantalla lo anuncia.
     expect(screen.getByTestId("add-to-list-added").getAttribute("aria-live")).toBe("polite");
     expect(screen.getByRole("link", { name: "Abrir «Compra»" }).getAttribute("href")).toBe("/h/h1/lists/l2");
+  });
+
+  it("RF-NUC-66 (e): elegir otra vez «Añadir a la lista» devuelve el foco al campo y conserva lo tecleado", async () => {
+    await show();
+    const field = await input();
+    await userEvent.type(field, "arroz");
+    screen.getByLabelText("Lista").focus();
+    repeatQuickAction("lists.addItem");
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    expect(field.value).toBe("arroz");
   });
 
   it("RF-NUC-66: al elegir otra lista se conserva lo tecleado y va a esa", async () => {

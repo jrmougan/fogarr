@@ -1227,6 +1227,12 @@
       "resetBody": "Se vuelven a ver todos los bloques, en el orden de siempre, y la barra inferior recupera sus módulos",
       "saved": "Panel guardado"
     },
+    "unsaved": {
+      "title": "¿Salir sin guardar?",
+      "body": "Has hecho cambios que todavía no están guardados. Si sales, se pierden",
+      "leave": "Salir sin guardar",
+      "stay": "Seguir aquí"
+    },
     "outbox": {
       "pendingCount": "{count, plural, one {# cambio pendiente} other {# cambios pendientes}}",
       "openPending": "Ver los cambios pendientes",

@@ -22,7 +22,7 @@ export function AppHeader({ children }: { children?: ReactNode }) {
       return;
     }
     resetSession({ queryClient, api });
-    await navigate({ to: "/login", replace: true });
+    await navigate({ to: "/login", replace: true, ignoreBlocker: true });
   }
 
   return (

@@ -7,7 +7,7 @@ import { findPendingDuplicate } from "@fogarr/module-lists/domain/normalize";
 import { parseQuickAddFor } from "@fogarr/module-lists/domain/quick-add";
 import { ITEM_NAME_MAX, type ListSummary } from "@fogarr/module-lists/domain/types";
 import { failureText } from "@/core/api";
-import { can, type HouseholdView } from "@/core/household";
+import { can, useQuickActionRepeat, type HouseholdView } from "@/core/household";
 import { Button, Card, Icon, SelectField, TextField } from "@/ui";
 import { canWriteHousehold } from "../components/read-only";
 
@@ -170,6 +170,8 @@ export function AddToListPage({ household }: { household: HouseholdView }) {
   const noteFailed = (failure: Failure) => setFailures((current) => [...current.filter(({ item }) => item.id !== failure.item.id), failure]);
   // El botón pulsado desaparece con su aviso: el foco vuelve al campo, no al principio de la página.
   const focusField = () => page.current?.querySelector("input")?.focus();
+  // Otra vez «Añadir a la lista» estando aquí: el foco va al campo cuando la hoja ya se ha cerrado.
+  useQuickActionRepeat("lists.addItem", () => setTimeout(focusField));
 
   return (
     <div ref={page} className="flex max-w-xl flex-col gap-4" data-testid="add-to-list-page">

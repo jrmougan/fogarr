@@ -13,7 +13,8 @@ sección **Migración**.
 ### Añadido
 
 - Personalizar el panel: cada persona elige qué bloques ve, en qué orden y qué tres módulos lleva en la barra inferior del
-  móvil, sin cambiar el panel de los demás. «Volver al panel original» lo deshace. Requiere la API revisión 54.
+  móvil, sin cambiar el panel de los demás. «Volver al panel original» lo deshace, y salir
+  con cambios sin guardar pregunta antes. Requiere la API revisión 54.
 - Botón «+» en todas las pantallas del hogar: nuevo gasto, escanear ticket, añadir a la lista, nuevo repostaje y nueva tarea.
 - «Módulos» enlaza a los ajustes de cada módulo.
 - Mantenimiento: lo urgente vencido sale lo primero en el panel, y la duración estimada se lee en horas y minutos.

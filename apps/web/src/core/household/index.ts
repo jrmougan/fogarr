@@ -12,6 +12,7 @@ export {
   type RouterContext,
 } from "./household";
 export { dashboardWidgets, personalDashboard, widgetTitleKey, type CoreWidget, type DashboardWidget, type WidgetLoader } from "./dashboard";
+export { repeatQuickAction, useQuickActionRepeat } from "./quick-action-repeat";
 export {
   defineWebRegistry,
   MODULE_ROUTES,

@@ -20,7 +20,7 @@ onUnauthorized(() => {
   const { pathname, href } = router.state.location;
   if (pathname === "/login" || pathname === "/setup") return;
   resetSession(context);
-  void router.navigate({ to: "/login", search: { redirect: href }, replace: true });
+  void router.navigate({ to: "/login", search: { redirect: href }, replace: true, ignoreBlocker: true });
 });
 
 declare module "@tanstack/react-router" {
