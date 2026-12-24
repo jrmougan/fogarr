@@ -209,6 +209,41 @@ describe.skipIf(!integrationDatabaseAvailable())("exportación de los módulos d
     }
   });
 
+  it("RF-LIS-34, RF-LIS-20, RF-LIS-24, RF-LIS-27, RF-LIS-28: salen las secciones y la foto de lo que ve quien exporta, y los pasillos y artículos frecuentes del hogar, sin decir en qué listas se aprendieron", async () => {
+    const [shared, hidden, foreign] = [
+      await addList(home, "Maleta común", { visibility: "HOUSEHOLD", by: mateId }),
+      await addList(home, "Escapada secreta", { visibility: "PRIVATE", by: mateId }),
+      await addList(other, "Maleta ajena", { visibility: "HOUSEHOLD", by: other.memberId }),
+    ];
+    const sectionIds: string[] = [];
+    for (const [household, list, name] of [[home, shared, "Aseo personal"], [home, hidden, "Regalo escondido"], [other, foreign, "Sección ajena"]] as const) {
+      const section = { id: createId(), householdId: household.householdId, listId: list.id, name, sortOrder: 1 };
+      await integrationDb().insertInto("lists_section").values(section).execute();
+      await integrationDb().updateTable("lists_item").set({ sectionId: section.id }).where("listId", "=", list.id).execute();
+      sectionIds.push(section.id);
+    }
+    const attachmentId = createId();
+    await integrationDb().updateTable("lists_item").set({ photoAttachmentId: attachmentId, url: "https://tienda.example/bici", estimatedPriceCents: 1250 }).where("listId", "=", shared.id).execute();
+    for (const [household, label] of [[home, "A granel"], [other, "Pasillo ajeno"]] as const) {
+      const { householdId } = household;
+      await integrationDb().insertInto("lists_aisle").values({ id: createId(), householdId, key: "c_granel0000", label, sortOrder: 1, keywords: ["nueces"] }).execute();
+      await integrationDb()
+        .insertInto("lists_item_history")
+        .values({ id: createId(), householdId, type: "SHOPPING", normalizedName: `leche ${label}`, displayName: `Leche ${label}`, useCount: 3, lastUsedAt: new Date(), sourceListIds: ["lista-de-la-que-se-aprendio"] })
+        .execute();
+    }
+
+    const { collections, entities, text } = await runExport("lists", home);
+    expect(collections["sections"]).toEqual([expect.objectContaining({ id: sectionIds[0], listId: shared.id, name: "Aseo personal" })]);
+    expect((collections["items"] ?? []).find((row) => row["listId"] === shared.id)).toMatchObject({ sectionId: sectionIds[0], photoAttachmentId: attachmentId, url: "https://tienda.example/bici", estimatedPriceCents: 1250 });
+    expect(collections["aisles"]).toEqual([expect.objectContaining({ key: "c_granel0000", label: "A granel", keywords: ["nueces"] })]);
+    expect(collections["itemHistory"]).toEqual([expect.objectContaining({ displayName: "Leche A granel", useCount: 3 })]);
+    expect(entities["listItem"]).toEqual(expect.arrayContaining(shared.itemIds));
+    for (const secret of [hidden.id, "Escapada", "Regalo escondido", sectionIds[1], "Sección ajena", sectionIds[2], "Pasillo ajeno", "sourceListIds", "lista-de-la-que-se-aprendio"]) expect(text, secret).not.toContain(secret);
+    // Para quien es suya, sí.
+    expect((await runExport("lists", home, mateId)).text).toContain("Regalo escondido");
+  });
+
   it("RF-LIS-34 (más de una página): con más de 500 elementos salen todos, una sola vez, y ninguno de una lista oculta", async () => {
     const long = await addList(home, "Larga", { visibility: "HOUSEHOLD", by: mateId }, 1201);
     const hidden = await addList(home, "Larga oculta", { visibility: "PRIVATE", by: mateId }, 600);

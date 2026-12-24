@@ -5,8 +5,7 @@ import { LIST_TYPES, type ListType } from "./types";
  * que decide qué admite cada tipo: la validación del servidor y lo que pinta cada cliente la
  * consultan; no hay `if (type === …)` repartidos.
  *
- * Solo lo de MVP: secciones, fecha de vencimiento, enlace y precio estimado y sugerencias
- * son v1 y todavía no se admiten en ningún tipo.
+ * La fecha de vencimiento de una tarea (RF-LIS-23) todavía no se admite en ningún tipo.
  */
 export interface ListTypeCapabilities {
   /** Admite cantidad. */
@@ -15,6 +14,12 @@ export interface ListTypeCapabilities {
   unit: boolean;
   /** Pasillos: autoasignación al crear y agrupación en la vista. */
   aisles: boolean;
+  /** Secciones con nombre (RF-LIS-24). */
+  sections: boolean;
+  /** Enlace y precio estimado (RF-LIS-25). */
+  wish: boolean;
+  /** Artículos frecuentes y sugerencias (RF-LIS-20). */
+  suggestions: boolean;
   /** Acción de limpieza que se ofrece primero (RF-LIS-11, RF-LIS-12). */
   defaultCleanup: "clearChecked" | "reset";
   /** Acciones de limpieza que se ofrecen. */
@@ -24,11 +29,11 @@ export interface ListTypeCapabilities {
 }
 
 export const LIST_TYPE_CAPABILITIES: Readonly<Record<ListType, ListTypeCapabilities>> = {
-  SHOPPING: { quantity: true, unit: true, aisles: true, defaultCleanup: "clearChecked", cleanups: ["clearChecked"], icon: "ShoppingCart" },
-  TODO: { quantity: false, unit: false, aisles: false, defaultCleanup: "clearChecked", cleanups: ["clearChecked", "reset"], icon: "ListTodo" },
-  PACKING: { quantity: true, unit: false, aisles: false, defaultCleanup: "reset", cleanups: ["reset"], icon: "Luggage" },
-  WISHLIST: { quantity: true, unit: false, aisles: false, defaultCleanup: "clearChecked", cleanups: ["clearChecked"], icon: "Gift" },
-  GENERIC: { quantity: true, unit: true, aisles: false, defaultCleanup: "clearChecked", cleanups: ["clearChecked", "reset"], icon: "ListChecks" },
+  SHOPPING: { quantity: true, unit: true, aisles: true, sections: false, wish: false, suggestions: true, defaultCleanup: "clearChecked", cleanups: ["clearChecked"], icon: "ShoppingCart" },
+  TODO: { quantity: false, unit: false, aisles: false, sections: true, wish: false, suggestions: false, defaultCleanup: "clearChecked", cleanups: ["clearChecked", "reset"], icon: "ListTodo" },
+  PACKING: { quantity: true, unit: false, aisles: false, sections: true, wish: false, suggestions: true, defaultCleanup: "reset", cleanups: ["reset"], icon: "Luggage" },
+  WISHLIST: { quantity: true, unit: false, aisles: false, sections: false, wish: true, suggestions: false, defaultCleanup: "clearChecked", cleanups: ["clearChecked"], icon: "Gift" },
+  GENERIC: { quantity: true, unit: true, aisles: false, sections: true, wish: false, suggestions: false, defaultCleanup: "clearChecked", cleanups: ["clearChecked", "reset"], icon: "ListChecks" },
 };
 
 /** Tipo por defecto de una lista nueva (RF-LIS-01 CA1). */

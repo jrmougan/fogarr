@@ -110,7 +110,7 @@ const CASES: Record<string, Case> = {
 
 describe("RF-NUC-167 (e): entidades con documentos", () => {
   it("todas las que admiten documentos tienen su caso en esta prueba", () => {
-    const declared = registry.descriptors.flatMap(({ id, entities }) => entities.filter((entity) => entity.attachable).map((entity) => `${id}.${entity.type}`));
+    const declared = registry.descriptors.flatMap(({ id, entities }) => entities.filter((entity) => entity.attachable && !entity.memberScoped).map((entity) => `${id}.${entity.type}`));
     expect(Object.keys(CASES).sort()).toEqual(declared.sort());
   });
 });

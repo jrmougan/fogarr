@@ -5,13 +5,15 @@ import { afterAll, beforeAll, describe, expect, it, onTestFailed } from "vitest"
 import type { SyncPage } from "@fogarr/core/contract";
 import type { MemberRole } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
-import { LISTS_SYNC_SCHEMAS, syncListSchema, type ListItem, type ListSummary, type SyncList } from "@fogarr/module-lists/domain/types";
+import { customAisleKey, effectiveAisles } from "@fogarr/module-lists/domain/aisles";
+import { pickSuggestions } from "@fogarr/module-lists/domain/suggestions";
+import { LISTS_SYNC_SCHEMAS, syncListSchema, type ListItem, type ListSection, type ListSnapshot, type ListSummary, type SyncAisle, type SyncItemHistory, type SyncList, type SyncSection } from "@fogarr/module-lists/domain/types";
 import { loadEnv } from "@/core/config";
 import { tenantDb } from "@/core/db";
 import { loadHouseholdContext } from "@/core/households";
 import { pruneSyncLog, recordChanges } from "@/core/sync";
 import { holdInTransaction, integrationDatabaseAvailable, integrationDb, seedReplicated, useFreshDatabase, waitForLockWaiters, type FreshDatabase } from "@/core/testing/integration";
-import { itemChanges, listChange } from "@/modules/lists/server/changes";
+import { itemChanges, listChange, sectionChanges } from "@/modules/lists/server/changes";
 import { createItems, updateItem } from "@/modules/lists/server/items.service";
 import { onMemberLeft } from "@/modules/lists/server/on-member-left";
 import { createList, restoreList, updateList } from "@/modules/lists/server/lists.service";
@@ -71,21 +73,38 @@ async function pull(user: User, householdId: string, query: Record<string, strin
   return { page: reply.json as unknown as SyncPage, text: reply.text };
 }
 
+/** Lo que guarda un dispositivo, por tipo de entidad (sin las propuestas: `lists-target.int.test.ts`). */
+const emptyStore = () => ({
+  list: new Map<string, SyncList>(),
+  listItem: new Map<string, ListItem>(),
+  listSection: new Map<string, SyncSection>(),
+  listAisle: new Map<string, SyncAisle>(),
+  itemHistory: new Map<string, SyncItemHistory>(),
+});
+type Store = ReturnType<typeof emptyStore>;
+const STORED = Object.keys(emptyStore()) as Array<keyof Store>;
+
 /** La réplica de un dispositivo: aplica las páginas como dice el contrato (`syncPageSchema`). */
 class Replica {
   since: number | undefined;
-  lists = new Map<string, SyncList>();
-  items = new Map<string, ListItem>();
+  store = emptyStore();
 
   constructor(
     readonly user: User,
     readonly householdId: string,
   ) {}
 
-  private apply(page: SyncPage, lists: Map<string, SyncList>, items: Map<string, ListItem>): void {
+  get lists() {
+    return this.store.list;
+  }
+  get items() {
+    return this.store.listItem;
+  }
+
+  apply(page: Pick<SyncPage, "changes">, store: Store = this.store): void {
     for (const change of page.changes) {
-      expect(["list", "listItem"]).toContain(change.entityType);
-      const target: Map<string, unknown> = change.entityType === "list" ? lists : items;
+      expect(STORED).toContain(change.entityType);
+      const target: Map<string, unknown> = store[change.entityType as keyof Store];
       if (change.op === "DELETE") {
         expect(change).toEqual({ entityType: change.entityType, id: change.id, op: "DELETE" });
         target.delete(change.id);
@@ -103,7 +122,7 @@ class Replica {
     const changes: SyncPage["changes"] = [];
     let text = "";
     let cursor: string | undefined;
-    let staged: { lists: Map<string, SyncList>; items: Map<string, ListItem> } | null = null;
+    let staged: Store | null = null;
     for (let pages = 1; pages < 2_000; pages += 1) {
       const query: Record<string, string | number> = { limit };
       if (cursor !== undefined) query["cursor"] = cursor;
@@ -114,19 +133,18 @@ class Replica {
       expect(page.changes.length).toBeLessThanOrEqual(limit);
       expect(page.hasMore && page.changes.length === 0, "una página vacía no puede anunciar más").toBe(false);
       if (page.reset) {
-        staged ??= { lists: new Map(), items: new Map() };
-        this.apply(page, staged.lists, staged.items);
+        staged ??= emptyStore();
+        this.apply(page, staged);
         expect(page.hasMore).toBe(page.nextCursor !== null);
         if (page.nextCursor !== null) {
           cursor = page.nextCursor;
           continue;
         }
-        this.lists = staged.lists;
-        this.items = staged.items;
+        this.store = staged;
         this.since = page.revision;
         return { changes, text, pages, reset: true };
       }
-      this.apply(page, this.lists, this.items);
+      this.apply(page);
       expect(page.revision).toBeGreaterThanOrEqual(this.since ?? 0);
       this.since = page.revision;
       if (!page.hasMore) return { changes, text, pages, reset: false };
@@ -220,8 +238,9 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
 
   const L = (home: Home, rest = "") => householdPath(home.id, `/lists/lists${rest}`);
 
+  /** Genérica si no se dice otra cosa: la de la compra y la de equipaje anotan además lo que aprenden (RF-LIS-20). */
   async function newList(home: Home, user: User, body: Record<string, unknown>): Promise<ListSummary> {
-    const reply = await user.send("POST", L(home), body);
+    const reply = await user.send("POST", L(home), { type: "GENERIC", ...body });
     expect(reply.status, reply.text).toBe(201);
     return reply.json as unknown as ListSummary;
   }
@@ -247,13 +266,23 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
       lists.push(...((reply.json?.["items"] ?? []) as ListSummary[]));
     }
     const items: ListItem[] = [];
+    const sections: Array<ListSection & { listId: string }> = [];
     for (const list of lists) {
-      const snapshot = (await ok(user.get(householdPath(householdId, `/lists/lists/${list.id}`)))).json as unknown as { list: ListSummary; items: ListItem[] };
+      const snapshot = (await ok(user.get(householdPath(householdId, `/lists/lists/${list.id}`)))).json as unknown as ListSnapshot;
       expect(snapshot.list).toEqual(list);
       items.push(...snapshot.items);
+      sections.push(...snapshot.sections.map((section) => ({ ...section, listId: list.id })));
     }
     expect(byId(replica.lists.values()), `listas de ${user.name}`).toEqual(byId(lists.map((list) => syncListSchema.parse(list))));
     expect(byId(replica.items.values()), `elementos de ${user.name}`).toEqual(byId(items));
+    expect(byId(replica.store.listSection.values()), `secciones de ${user.name}`).toEqual(byId(sections).map((section) => expect.objectContaining(section)));
+    // Los pasillos y las sugerencias se calculan en el dispositivo con lo replicado (RF-LIS-20 CA6, RF-LIS-27).
+    const read = async (rest: string) => (await ok(user.get(householdPath(householdId, `/lists${rest}`)))).json?.["items"];
+    expect(effectiveAisles([...replica.store.listAisle.values()].map(({ id: _, ...setting }) => setting)), `pasillos de ${user.name}`).toEqual(await read("/aisles"));
+    for (const type of ["SHOPPING", "PACKING"]) {
+      const history = [...replica.store.itemHistory.values()].filter((entry) => entry.type === type);
+      expect(pickSuggestions(history, {}), `frecuentes de ${user.name}`).toEqual(await read(`/suggestions?type=${type}`));
+    }
     for (const list of lists) {
       const own = [...replica.items.values()].filter((item) => item.listId === list.id);
       const pending = own.filter((item) => !item.isChecked);
@@ -366,7 +395,7 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
         seen.push(...page.changes);
       }
       expect(seen.map((change) => change.id)).not.toContain(its.id);
-      for (const change of seen) ((change.entityType === "list" ? replica.lists : replica.items) as Map<string, unknown>).set(change.id, change.data);
+      replica.apply({ changes: seen });
       replica.since = page.revision;
       expect(replica.lists.has(second.id)).toBe(true);
       expect((await replica.sync()).reset).toBe(false);
@@ -385,13 +414,18 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
       marked: { id: string; listId: string };
       itemOrder: string[];
       listOrder: string[];
+      /** Una sección y la lista en la que está (RF-LIS-24). */
+      section: { id: string; listId: string };
+      /** Un pasillo propio del hogar (RF-LIS-27) y un artículo recordado (RF-LIS-20). */
+      aisleKey: string;
+      historyId: string;
       /** Distingue los nombres y alterna la visibilidad de las listas nuevas. */
       counter: number;
     }
 
     /** Todas las operaciones de Listas, con su peso en el sorteo del recorrido. */
-    const OPERATIONS: ReadonlyArray<{ kind: string; weight: number; run: (home: Home, target: Target) => Promise<Reply> }> = [
-      { kind: "lista: alta", weight: 5, run: (home, { user, counter }) => user.send("POST", L(home), { name: `Lista ${counter}`, visibility: counter % 2 === 0 ? "PRIVATE" : "HOUSEHOLD" }) },
+    const OPERATIONS: ReadonlyArray<{ kind: string; weight: number; type?: string; run: (home: Home, target: Target) => Promise<Reply> }> = [
+      { kind: "lista: alta", weight: 5, run: (home, { user, counter }) => user.send("POST", L(home), { name: `Lista ${counter}`, type: counter % 3 === 0 ? "SHOPPING" : "PACKING", visibility: counter % 2 === 0 ? "PRIVATE" : "HOUSEHOLD" }) },
       { kind: "lista: edición", weight: 3, run: (home, { user, listId, counter }) => user.send("PATCH", L(home, `/${listId}`), { name: `Renombrada ${counter}` }) },
       { kind: "lista: a privada", weight: 2, run: (home, { user, listId }) => user.send("PATCH", L(home, `/${listId}`), { visibility: "PRIVATE" }) },
       { kind: "lista: al hogar", weight: 9, run: (home, { user, listId }) => user.send("PATCH", L(home, `/${listId}`), { visibility: "HOUSEHOLD" }) },
@@ -408,6 +442,17 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
       { kind: "elementos: reordenar", weight: 4, run: (home, { user, listId, itemOrder }) => user.send("PUT", L(home, `/${listId}/items/order`), { order: itemOrder }) },
       { kind: "elementos: vaciar marcados", weight: 5, run: (home, { user, marked }) => user.send("POST", L(home, `/${marked.listId}/clear-checked`)) },
       { kind: "elementos: desmarcar todo", weight: 7, run: (home, { user, marked }) => user.send("POST", L(home, `/${marked.listId}/reset`)) },
+      // Pocos nombres distintos: el mismo artículo se usa en varias listas, y al hacer privada una se olvida o no.
+      { kind: "elemento: alta que se recuerda", weight: 12, type: "SHOPPING", run: (home, { user, listId, counter }) => user.send("POST", L(home, `/${listId}/items`), { name: `Artículo ${counter % 7}` }) },
+      { kind: "sección: alta", weight: 6, run: (home, { user, listId, counter }) => user.send("POST", L(home, `/${listId}/sections`), { name: `Sección ${counter}` }) },
+      { kind: "sección: edición", weight: 3, run: (home, { user, section, counter }) => user.send("PATCH", L(home, `/${section.listId}/sections/${section.id}`), { name: `Cambiada ${counter}` }) },
+      { kind: "sección: borrar", weight: 2, run: (home, { user, section }) => user.send("DELETE", L(home, `/${section.listId}/sections/${section.id}`)) },
+      { kind: "secciones: reordenar", weight: 3, run: (home, { user, section }) => user.send("PUT", L(home, `/${section.listId}/sections/order`), { order: [section.id] }) },
+      { kind: "elemento: a una sección", weight: 6, run: (home, { user, item, section }) => user.send("PATCH", L(home, `/${item.listId}/items/${item.id}`), { sectionId: section.id }) },
+      { kind: "pasillo: guardar", weight: 5, run: (home, { user, aisleKey, counter }) => user.send("PUT", householdPath(home.id, `/lists/aisles/${aisleKey}`), { label: `Pasillo ${counter}` }) },
+      { kind: "pasillo: borrar", weight: 3, run: (home, { user, aisleKey }) => user.send("DELETE", householdPath(home.id, `/lists/aisles/${aisleKey}`)) },
+      { kind: "pasillos: reordenar", weight: 3, run: (home, { user, aisleKey, counter }) => user.send("PUT", householdPath(home.id, "/lists/aisles/order"), { order: counter % 2 === 0 ? [aisleKey, "frozen"] : ["frozen", aisleKey] }) },
+      { kind: "sugerencia: no sugerir más", weight: 2, type: "SHOPPING", run: (home, { user, historyId }) => user.send("DELETE", householdPath(home.id, `/lists/suggestions/${historyId}`)) },
     ];
 
     // Que cada operación del recorrido hace algo se comprueba AQUÍ, una a una: en el recorrido
@@ -416,16 +461,21 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
       const home = await newHome("Una a una");
       const [replica] = (await upToDate(home, ana)) as [Replica];
       const previous = await newList(home, ana, { name: "Anterior" });
-      for (const [counter, { kind, run }] of OPERATIONS.entries()) {
-        const list = await newList(home, ana, { name: kind });
+      const aisleKey = customAisleKey(createId());
+      for (const [counter, { kind, type = "GENERIC", run }] of OPERATIONS.entries()) {
+        const list = await newList(home, ana, { name: kind, type });
         const items: ListItem[] = [];
         for (const name of ["Uno", "Dos", "Tres"]) items.push(await addItem(home, ana, list.id, { name }));
         const [item, marked] = items as [ListItem, ListItem];
         await ok(ana.send("POST", L(home, `/${list.id}/items/${marked.id}/check`)));
+        const section = { id: createId(), listId: list.id };
+        if (type === "GENERIC") for (const id of [createId(), section.id]) await ok(ana.send("POST", L(home, `/${list.id}/sections`), { id, name: "Sección" }));
+        if (kind.startsWith("pasillo")) await ok(ana.send("PUT", householdPath(home.id, `/lists/aisles/${aisleKey}`), { label: "Propio" }));
+        const known = await integrationDb().selectFrom("lists_item_history").select("id").where("householdId", "=", home.id).where("isHidden", "=", false).executeTakeFirst();
         if (kind === "lista: al hogar") await ok(ana.send("PATCH", L(home, `/${list.id}`), { visibility: "PRIVATE" }));
         if (kind === "lista: restaurar") await ok(ana.send("POST", L(home, `/${list.id}/archive`)));
         await replica.sync();
-        await ok(run(home, { user: ana, assignee: home.ana, listId: list.id, item, marked, itemOrder: items.map(({ id }) => id).reverse(), listOrder: [list.id, previous.id], counter }));
+        await ok(run(home, { user: ana, assignee: home.ana, listId: list.id, item, marked, itemOrder: items.map(({ id }) => id).reverse(), listOrder: [list.id, previous.id], section, aisleKey, historyId: known?.id ?? "", counter }));
         expect((await replica.sync()).changes, kind).not.toEqual([]);
         await expectFaithful(replica, home.ana);
       }
@@ -452,6 +502,9 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
       ]);
       let lists: string[] = [];
       let items: Array<{ id: string; listId: string }> = [];
+      let sections: Array<{ id: string; listId: string }> = [];
+      let remembered: string[] = [];
+      const aisleKeys = [customAisleKey(createId()), customAisleKey(createId())];
       let checked = new Set<string>();
       const drawn = new Set<string>();
       let effective = 0;
@@ -470,12 +523,18 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
         const marked = own.pick(items.filter((candidate) => checked.has(candidate.id)).concat(item));
         const itemOrder = items.filter((candidate) => candidate.listId === listId && own.chance(0.6)).map((candidate) => candidate.id).reverse();
         const listOrder = lists.filter(() => own.chance(0.5)).reverse();
-        return { kind, run: () => run(home, { user, assignee, listId, item, marked, itemOrder, listOrder, counter }) };
+        // La sección y el elemento, de la misma lista cuando se puede: si no, casi nunca coincidirían.
+        const section = own.pick(sections.filter((candidate) => candidate.listId === item.listId).concat(own.pick(sections)));
+        const aisleKey = own.pick(aisleKeys);
+        const historyId = remembered.length > 0 ? own.pick(remembered) : createId();
+        return { kind, run: () => run(home, { user, assignee, listId, item, marked, itemOrder, listOrder, section, aisleKey, historyId, counter }) };
       };
 
       const supply = async (name: string) => {
-        const { id: listId } = await newList(home, ana, { name });
+        const { id: listId } = await newList(home, ana, { name, type: "PACKING" });
         lists.push(listId);
+        const { section } = (await ok(ana.send("POST", L(home, `/${listId}/sections`), { name: "Inicial" }))).json as unknown as { section: ListSection };
+        sections.push({ id: section.id, listId });
         for (let index = 0; index < 4; index += 1) items.push({ id: (await addItem(home, ana, listId, { name: `${name}, ${index}` })).id, listId });
       };
       for (let index = 0; index < 3; index += 1) await supply(`Inicial ${index}`);
@@ -499,6 +558,7 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
           // Lo nuevo entra en el sorteo en el orden en que se pidió, no en el que ha llegado.
           if (reply.status !== 201) continue;
           if (kind === "lista: alta") lists.push(String(reply.json?.["id"]));
+          else if (kind === "sección: alta") sections.push((reply.json?.["section"] as ListSection & { listId: string }));
           else {
             const item = reply.json?.["item"] as ListItem;
             items.push({ id: item.id, listId: item.listId });
@@ -511,8 +571,11 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
         items = items.filter((item) => aliveIds.has(item.id));
         const aliveLists = new Set((await integrationDb().selectFrom("lists_list").select("id").where("householdId", "=", home.id).execute()).map((row) => row.id));
         lists = lists.filter((id) => aliveLists.has(id));
+        const aliveSections = new Map((await integrationDb().selectFrom("lists_section").select(["id", "listId"]).where("householdId", "=", home.id).execute()).map((row) => [row.id, row.listId]));
+        sections = sections.filter((section) => aliveSections.has(section.id)).map(({ id }) => ({ id, listId: String(aliveSections.get(id)) }));
+        remembered = (await integrationDb().selectFrom("lists_item_history").select("id").where("householdId", "=", home.id).orderBy("type").orderBy("normalizedName").execute()).map((row) => row.id);
         // Que el azar no deje el sorteo sin nada que tocar.
-        if (lists.length < 3 || items.length < 6) await supply(`Reposición ${round}`);
+        if (lists.length < 3 || items.length < 6 || sections.length < 2) await supply(`Reposición ${round}`);
         // La compactación del registro no puede cambiar lo que recibe nadie.
         if (round % 25 === 0) await pruneSyncLog({ now: new Date() });
         if (round % 26 === 0) {
@@ -533,8 +596,7 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
         // Y una instantánea nueva da lo mismo que haber ido al día.
         const fresh = new Replica(replica.user, home.id);
         await fresh.sync(7);
-        expect(byId(fresh.lists.values())).toEqual(byId(replica.lists.values()));
-        expect(byId(fresh.items.values())).toEqual(byId(replica.items.values()));
+        for (const type of STORED) expect(byId<{ id: string }>(fresh.store[type].values()), type).toEqual(byId<{ id: string }>(replica.store[type].values()));
         // Al día, no queda nada por recibir.
         expect((await replica.sync()).changes).toEqual([]);
       }
@@ -733,6 +795,138 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
     });
   });
 
+  // ------------------------------------------------------------------ Secciones, pasillos y frecuentes
+
+  describe("secciones, pasillos y artículos frecuentes (RF-LIS-20, 24 y 27)", () => {
+    const aisle = (home: Home, key: string) => householdPath(home.id, `/lists/aisles/${key}`);
+    const newSection = async (home: Home, user: User, listId: string, name: string) => ((await ok(user.send("POST", L(home, `/${listId}/sections`), { name }))).json as unknown as { section: ListSection }).section;
+    const historyId = async (home: Home, name: string) => (await integrationDb().selectFrom("lists_item_history").select("id").where("householdId", "=", home.id).where("displayName", "=", name).executeTakeFirstOrThrow()).id;
+    /** Sin repetidos: una entidad que cambia dos veces puede ir en dos páginas de la incremental. */
+    const typesOf = (changes: SyncPage["changes"], op: "UPSERT" | "DELETE") => [...new Set(changes.filter((change) => change.op === op).map((change) => `${change.entityType}:${change.id}`))].sort();
+
+    it("RF-LIS-17, RF-LIS-20 CA6, RF-LIS-24, RF-LIS-27: la instantánea los trae con cualquier `limit`, sin repetir ni saltarse nada, y sin lo de una privada ajena", async () => {
+      const home = await newHome("Tres tipos");
+      const bag = await newList(home, carlos, { name: "Maleta", type: "PACKING" });
+      const sections = [await newSection(home, carlos, bag.id, "Ropa"), await newSection(home, carlos, bag.id, "Aseo"), await newSection(home, carlos, bag.id, "Papeles")];
+      for (const name of ["Camisa", "Peine"]) await addItem(home, carlos, bag.id, { name, sectionId: sections[0]?.id });
+      const hidden = await newList(home, dani, { name: "Escapada secreta", type: "PACKING", visibility: "PRIVATE" });
+      const hiddenSection = await newSection(home, dani, hidden.id, "Regalo sorpresa");
+      await addItem(home, dani, hidden.id, { name: "Anillo de compromiso", sectionId: hiddenSection.id });
+      for (const key of [customAisleKey(createId()), customAisleKey(createId())]) await ok(ana.send("PUT", aisle(home, key), { label: "Propio", keywords: ["granel"] }));
+      await ok(ana.send("PUT", aisle(home, "bakery"), { isHidden: true }));
+
+      const expected = ["list", ...Array(3).fill("listSection"), ...Array(2).fill("listItem"), ...Array(3).fill("listAisle"), ...Array(2).fill("itemHistory")];
+      for (const limit of [1, 2, 3, 4, 5, 6, 7, 10, 11, 1_000]) {
+        const replica = new Replica(eva, home.id);
+        const result = await replica.sync(limit);
+        expect(result.changes.map((change) => change.entityType), `limit ${limit}`).toEqual(expected);
+        expect(new Set(result.changes.map((change) => change.id)).size).toBe(expected.length);
+        expect(result.pages).toBe(Math.ceil(expected.length / limit));
+        for (const secret of [hidden.id, hiddenSection.id, "Escapada", "Regalo sorpresa", "Anillo", "sourceListIds"]) expect(result.text).not.toContain(secret);
+        await expectFaithful(replica, home.eva);
+      }
+    });
+
+    it("RF-LIS-24, RF-LIS-27, RF-LIS-20: por la incremental llega solo lo que cambia; borrar una sección trae también sus elementos y borrar la lista, sus secciones", async () => {
+      const home = await newHome("Incremental");
+      const list = await newList(home, ana, { name: "Tareas", type: "PACKING" });
+      const [replica] = (await upToDate(home, eva)) as [Replica];
+      const next = async () => {
+        const { changes, reset } = await replica.sync(2);
+        expect(reset).toBe(false);
+        await expectFaithful(replica, home.eva);
+        return [typesOf(changes, "UPSERT"), typesOf(changes, "DELETE")];
+      };
+      const [a, b] = [await newSection(home, ana, list.id, "Cocina"), await newSection(home, ana, list.id, "Baño")];
+      expect(await next()).toEqual([[`list:${list.id}`, `listSection:${a.id}`, `listSection:${b.id}`].sort(), []]);
+      const item = await addItem(home, ana, list.id, { name: "Lejía", sectionId: a.id });
+      const learned = await historyId(home, "Lejía");
+      expect(await next()).toEqual([[`list:${list.id}`, `listItem:${item.id}`, `itemHistory:${learned}`].sort(), []]);
+      await ok(ana.send("DELETE", L(home, `/${list.id}/sections/${a.id}`)));
+      expect(await next()).toEqual([[`list:${list.id}`, `listItem:${item.id}`].sort(), [`listSection:${a.id}`]]);
+      expect(replica.items.get(item.id)?.sectionId).toBeNull();
+
+      const key = customAisleKey(createId());
+      const saved = (await ok(ana.send("PUT", aisle(home, key), { label: "A granel" }))).json;
+      expect(saved?.["key"]).toBe(key);
+      const [row] = await integrationDb().selectFrom("lists_aisle").select("id").where("householdId", "=", home.id).execute();
+      expect(await next()).toEqual([[`listAisle:${row?.id}`], []]);
+      await ok(ana.send("DELETE", aisle(home, key)));
+      expect(await next()).toEqual([[], [`listAisle:${row?.id}`]]);
+
+      await ok(ana.send("DELETE", householdPath(home.id, `/lists/suggestions/${learned}`)));
+      expect(await next()).toEqual([[`itemHistory:${learned}`], []]);
+      await ok(ana.send("DELETE", L(home, `/${list.id}`)));
+      const [, gone] = await next();
+      expect(gone).toEqual(expect.arrayContaining([`list:${list.id}`, `listItem:${item.id}`, `listSection:${b.id}`]));
+      expect(replica.store.listSection.size).toBe(0);
+    });
+
+    it("RF-LIS-17, RF-LIS-24, RF-LIS-20 CA4: al pasar a privada, los demás reciben la retirada de la lista, sus elementos y sus secciones, y todos, la de lo olvidado; después, ni un identificador; al volver, su contenido", async () => {
+      const home = await newHome("Ida y vuelta");
+      const list = await newList(home, carlos, { name: "Escapada", type: "PACKING" });
+      const other = await newList(home, ana, { name: "Colonias", type: "PACKING" });
+      const section = await newSection(home, carlos, list.id, "Regalo sorpresa");
+      const item = await addItem(home, carlos, list.id, { name: "Anillo de compromiso", sectionId: section.id });
+      await addItem(home, carlos, list.id, { name: "Cepillo" });
+      await addItem(home, ana, other.id, { name: "Cepillo" });
+      const forgotten = await historyId(home, "Anillo de compromiso");
+      const kept = await historyId(home, "Cepillo");
+      const others = await upToDate(home, ana, dani, eva);
+      const [owner] = (await upToDate(home, carlos)) as [Replica];
+
+      await ok(carlos.send("PATCH", L(home, `/${list.id}`), { visibility: "PRIVATE" }));
+      for (const replica of others) {
+        const { changes, text } = await replica.sync(2);
+        const gone = typesOf(changes, "DELETE");
+        expect(gone, replica.user.name).toEqual(expect.arrayContaining([`list:${list.id}`, `listSection:${section.id}`, `listItem:${item.id}`, `itemHistory:${forgotten}`]));
+        expect(gone).toHaveLength(5);
+        for (const secret of ["Escapada", "Regalo sorpresa", "Anillo"]) expect(text).not.toContain(secret);
+        expect([replica.lists.has(other.id), replica.store.listSection.size, [...replica.store.itemHistory.keys()]]).toEqual([true, 0, [kept]]);
+      }
+      expect(typesOf((await owner.sync()).changes, "DELETE")).toEqual([`itemHistory:${forgotten}`]);
+
+      // Mientras es privada, los demás no reciben ni que algo ha cambiado.
+      const late = await newSection(home, carlos, list.id, "Otra sorpresa");
+      await ok(carlos.send("PATCH", L(home, `/${list.id}/sections/${section.id}`), { name: "Regalo cambiado" }));
+      const added = await addItem(home, carlos, list.id, { name: "Alianzas grabadas", sectionId: late.id });
+      for (const replica of others) {
+        const { changes, text } = await replica.sync();
+        expect(changes, replica.user.name).toEqual([]);
+        for (const id of [list.id, section.id, late.id, item.id, added.id]) expect(text).not.toContain(id);
+        const fresh = await new Replica(replica.user, home.id).sync(1);
+        for (const secret of [list.id, section.id, late.id, item.id, added.id, "sorpresa", "Regalo", "Anillo", "Alianzas"]) expect(fresh.text).not.toContain(secret);
+      }
+
+      await ok(carlos.send("PATCH", L(home, `/${list.id}`), { visibility: "HOUSEHOLD" }));
+      for (const [index, replica] of others.entries()) {
+        const { changes } = await replica.sync(2);
+        expect(typesOf(changes, "UPSERT")).toEqual(expect.arrayContaining([`list:${list.id}`, `listSection:${section.id}`, `listSection:${late.id}`, `listItem:${item.id}`, `listItem:${added.id}`]));
+        // Lo que ya tenía la lista no se aprende por volver al hogar.
+        expect([...replica.store.itemHistory.keys()]).toEqual([kept]);
+        await expectFaithful(replica, [home.ana, home.dani, home.eva][index] as string);
+      }
+      await owner.sync();
+      await expectFaithful(owner, home.carlos);
+    });
+
+    it("RF-NUC-161, RF-LIS-24 (guardián): un cambio de visibilidad que se deja las secciones, o una sección escrita sin anotar, no se confirma", async () => {
+      const home = await newHome("Secciones mal anotadas");
+      const list = await newList(home, ana, { name: "De todos", type: "TODO" });
+      const section = await newSection(home, ana, list.id, "Cocina");
+      const db = tenantDb(integrationDb(), home.id);
+      await expect(db.updateTable("lists_section").set({ name: "Colada" }).where("id", "=", section.id).execute()).rejects.toThrow(/lists_section sin su recordChange/);
+      const hide = (complete: boolean) =>
+        db.transaction(async (tx) => {
+          const after = { ...list, visibility: "PRIVATE" as const, ownerMemberId: home.ana };
+          await tx.updateTable("lists_list").set({ visibility: "PRIVATE", ownerMemberId: home.ana }).where("id", "=", list.id).execute();
+          await recordChanges(tx, { now: new Date() }, [listChange(after, "UPSERT", list), ...(complete ? sectionChanges([section.id], "UPSERT", after, list) : [])]);
+        });
+      await expect(hide(false)).rejects.toThrow(/sección/);
+      await hide(true);
+    });
+  });
+
   // ------------------------------------------------------------------ Hogar nuevo y altas en bloque
 
   describe("hogar nuevo y altas en bloque", () => {
@@ -766,6 +960,7 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
         return createItems(ctx, { listId: list.id, items });
       };
       const items = ["Pan", "Leche", "Huevos"].map((name) => ({ id: createId(), name }));
+      // (La de una lista de la compra anota aparte, después, lo que aprende: RF-LIS-20.)
       const since = (await changesOf(home.id)).length;
       await bulk(items);
       expect((await changesOf(home.id)).slice(since).map((change) => [change.entityType, change.entityId, change.op])).toEqual([["list", list.id, "UPSERT"], ...items.map((item) => ["listItem", item.id, "UPSERT"])]);

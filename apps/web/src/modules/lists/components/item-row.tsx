@@ -1,11 +1,16 @@
 import { useState, type FormEvent } from "react";
 import { useLocale, useTranslations } from "use-intl";
-import { SYSTEM_AISLES } from "@fogarr/module-lists/domain/aisles";
 import type { ListTypeCapabilities } from "@fogarr/module-lists/domain/list-types";
 import { parseQuantity } from "@fogarr/module-lists/domain/quantity";
-import { ITEM_NAME_MAX, ITEM_NOTE_MAX, ITEM_UNIT_MAX, type ListItem } from "@fogarr/module-lists/domain/types";
+import { ITEM_NAME_MAX, ITEM_NOTE_MAX, ITEM_UNIT_MAX, ITEM_URL_MAX, type ListItem, type ListSection } from "@fogarr/module-lists/domain/types";
+import { normalizeItemUrl } from "@fogarr/module-lists/domain/wish";
+import { formatMoney } from "@fogarr/core/lib/money";
+import { AttachmentImage, AttachmentUploader, ImageViewer } from "@/core/components";
 import { Button, Icon, SelectField, TextField } from "@/ui";
 import { cn } from "@/ui/cn";
+import { itemLink } from "./item-link";
+import { parsePrice, priceText } from "./price-text";
+import type { AisleVocabulary } from "./use-aisle-vocabulary";
 
 /** Cantidad con el separador decimal del idioma: «1,5 kg». */
 export function useQuantityLabel(): (item: Pick<ListItem, "quantity" | "unit">) => string | null {
@@ -21,6 +26,19 @@ export interface ItemRowPermissions {
   check: boolean;
   edit: boolean;
   remove: boolean;
+  /** Subir una foto (además de editar). */
+  photo: boolean;
+}
+
+/** Lo que comparten todas las filas de una lista. */
+export interface ItemRowContext {
+  householdId: string;
+  caps: ListTypeCapabilities;
+  aisles: AisleVocabulary;
+  sections: readonly ListSection[];
+  /** Moneda del hogar; vacía mientras se carga. */
+  currency: string;
+  assignees: ReadonlyArray<{ id: string; name: string }>;
 }
 
 export interface ItemChanges {
@@ -30,25 +48,29 @@ export interface ItemChanges {
   note: string | null;
   aisleKey: string | null;
   assignedToMemberId: string | null;
+  sectionId: string | null;
+  url: string | null;
+  estimatedPriceCents: number | null;
 }
 
 /**
  * Fila de un elemento (apartado 6.2): círculo de marcado de 44 px a la izquierda (toda la
  * casilla es el objetivo), nombre, cantidad, nota y a quién está asignado; los marcados
- * tachados y atenuados. Con permiso de edición, tocar el nombre abre la edición en línea.
+ * tachados y atenuados. Con permiso de edición, tocar el nombre abre la edición en línea. La foto
+ * (RF-LIS-28) se amplía al tocar su miniatura y el enlace de un deseo se abre en otra pestaña.
  */
 export function ItemRow({
   item,
-  caps,
+  context,
   permissions,
   memberName,
-  assignees,
   editing,
   onEdit,
   onToggle,
   onSave,
   onCancel,
   onDelete,
+  onPhoto,
   onMove,
   canMoveUp,
   canMoveDown,
@@ -56,16 +78,17 @@ export function ItemRow({
   error,
 }: {
   item: ListItem;
-  caps: ListTypeCapabilities;
+  context: ItemRowContext;
   permissions: ItemRowPermissions;
   memberName(memberId: string | null): string | null;
-  assignees: ReadonlyArray<{ id: string; name: string }>;
   editing: boolean;
   onEdit(): void;
   onToggle(): void;
   onSave(changes: ItemChanges): void;
   onCancel(): void;
   onDelete(): void;
+  /** Cambia la foto al momento, sin esperar a «Guardar»; `null` la quita. */
+  onPhoto(attachmentId: string | null): void | Promise<void>;
   onMove(direction: -1 | 1): void;
   canMoveUp: boolean;
   canMoveDown: boolean;
@@ -73,6 +96,13 @@ export function ItemRow({
   error: string | null;
 }) {
   const t = useTranslations();
+  const locale = useLocale();
+  const [viewing, setViewing] = useState(false);
+  // La foto que no se ha podido cargar (borrada entretanto) no deja un hueco roto.
+  const [brokenPhoto, setBrokenPhoto] = useState<string | null>(null);
+  const photoId = item.photoAttachmentId && item.photoAttachmentId !== brokenPhoto ? item.photoAttachmentId : null;
+  const link = context.caps.wish ? itemLink(item.url) : null;
+  const price = context.caps.wish && context.currency && typeof item.estimatedPriceCents === "number" ? formatMoney(item.estimatedPriceCents, context.currency, locale) : null;
   const quantityLabel = useQuantityLabel()(item);
   const assignee = memberName(item.assignedToMemberId);
   const checkedBy = item.isChecked ? memberName(item.checkedByMemberId) : null;
@@ -101,6 +131,7 @@ export function ItemRow({
           <span className="flex w-full items-baseline gap-2">
             <span className="min-w-0 truncate">{item.name}</span>
             {quantityLabel ? <span className="shrink-0 text-sm text-muted tabular-nums">{quantityLabel}</span> : null}
+            {price ? <span className="ml-auto shrink-0 pr-2 text-sm tabular-nums">{price}</span> : null}
           </span>
           {item.note || assignee || checkedBy ? (
             <span className="w-full truncate text-xs text-muted no-underline">
@@ -108,12 +139,31 @@ export function ItemRow({
             </span>
           ) : null}
         </button>
+        {photoId ? (
+          <button type="button" onClick={() => setViewing(true)} aria-label={t("lists.detail.openPhoto", { name: item.name })} className="shrink-0 rounded-card focus-visible:outline-2 focus-visible:outline-primary" data-testid="item-photo">
+            <AttachmentImage householdId={context.householdId} attachmentId={photoId} alt="" className="size-11" onError={() => setBrokenPhoto(photoId)} />
+          </button>
+        ) : null}
       </div>
+      {link ? (
+        <a
+          href={link.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={t("lists.detail.openLink", { name: item.name, host: link.host })}
+          className="ml-13 flex min-h-11 max-w-full items-center gap-1 self-start pr-2 text-sm text-primary hover:underline"
+        >
+          <Icon name="ExternalLink" size={16} className="shrink-0" />
+          <span className="min-w-0 truncate">{link.host}</span>
+        </a>
+      ) : null}
+      <ImageViewer householdId={context.householdId} image={viewing && photoId ? { id: photoId, name: t("lists.detail.photoOf", { name: item.name }) } : null} onClose={() => setViewing(false)} />
       {editing ? (
         <ItemEditor
           item={item}
-          caps={caps}
-          assignees={assignees}
+          context={context}
+          photoId={photoId}
+          canUpload={permissions.photo}
           saving={saving}
           error={error}
           canRemove={permissions.remove}
@@ -122,6 +172,7 @@ export function ItemRow({
           onSave={onSave}
           onCancel={onCancel}
           onDelete={onDelete}
+          onPhoto={onPhoto}
           onMove={onMove}
         />
       ) : null}
@@ -132,8 +183,9 @@ export function ItemRow({
 /** Edición en línea de un elemento (RF-LIS-09 CA1). Un refresco no la descarta (RF-LIS-16 CA5). */
 function ItemEditor({
   item,
-  caps,
-  assignees,
+  context,
+  photoId,
+  canUpload,
   saving,
   error,
   canRemove,
@@ -142,11 +194,13 @@ function ItemEditor({
   onSave,
   onCancel,
   onDelete,
+  onPhoto,
   onMove,
 }: {
   item: ListItem;
-  caps: ListTypeCapabilities;
-  assignees: ReadonlyArray<{ id: string; name: string }>;
+  context: ItemRowContext;
+  photoId: string | null;
+  canUpload: boolean;
   saving: boolean;
   error: string | null;
   canRemove: boolean;
@@ -155,22 +209,32 @@ function ItemEditor({
   onSave(changes: ItemChanges): void;
   onCancel(): void;
   onDelete(): void;
+  onPhoto(attachmentId: string | null): void | Promise<void>;
   onMove(direction: -1 | 1): void;
 }) {
   const t = useTranslations();
   const locale = useLocale();
+  const { caps, aisles, sections, assignees, currency } = context;
   const [name, setName] = useState(item.name);
   const [quantity, setQuantity] = useState(item.quantity === null ? "" : new Intl.NumberFormat(locale, { maximumFractionDigits: 3, useGrouping: false }).format(Number(item.quantity)));
   const [unit, setUnit] = useState(item.unit ?? "");
   const [note, setNote] = useState(item.note ?? "");
   const [aisleKey, setAisleKey] = useState(item.aisleKey ?? "");
   const [assignedTo, setAssignedTo] = useState(item.assignedToMemberId ?? "");
+  const [sectionId, setSectionId] = useState(item.sectionId ?? "");
+  const [url, setUrl] = useState(item.url ?? "");
+  const [price, setPrice] = useState(() => priceText(item.estimatedPriceCents, locale));
+  const link = normalizeItemUrl(url);
+  const cents = parsePrice(price);
   const quantityValue = quantity.trim() === "" ? null : parseQuantity(quantity);
   const quantityInvalid = quantity.trim() !== "" && quantityValue === null;
+  const invalid = !name.trim() || quantityInvalid || (caps.wish && (link.kind === "invalid" || cents.kind === "invalid"));
+  // Una sección que ya no está cuenta como ninguna, igual que en la vista.
+  const knownSection = sections.some((section) => section.id === sectionId) ? sectionId : "";
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    if (saving || !name.trim() || quantityInvalid) return;
+    if (saving || invalid) return;
     onSave({
       name: name.trim(),
       quantity: caps.quantity ? quantityValue : null,
@@ -178,6 +242,9 @@ function ItemEditor({
       note: note.trim() || null,
       aisleKey: caps.aisles ? aisleKey || null : null,
       assignedToMemberId: assignedTo || null,
+      sectionId: caps.sections ? knownSection || null : null,
+      url: caps.wish && link.kind === "set" ? link.url : null,
+      estimatedPriceCents: caps.wish && cents.kind === "set" ? cents.cents : null,
     });
   }
 
@@ -202,9 +269,62 @@ function ItemEditor({
         <SelectField
           label={t("lists.item.aisle")}
           value={aisleKey}
-          options={[{ value: "", label: t("lists.aisle.none") }, ...SYSTEM_AISLES.map((aisle) => ({ value: aisle.key, label: `${aisle.emoji} ${t(`lists.aisle.${aisle.key}`)}` }))]}
+          options={aisles.options(item.aisleKey)}
           onChange={(event) => setAisleKey(event.target.value)}
         />
+      ) : null}
+      {caps.sections && sections.length > 0 ? (
+        <SelectField
+          label={t("lists.item.section")}
+          value={knownSection}
+          options={[{ value: "", label: t("lists.section.none") }, ...sections.map((section) => ({ value: section.id, label: section.name }))]}
+          onChange={(event) => setSectionId(event.target.value)}
+        />
+      ) : null}
+      {caps.wish ? (
+        <>
+          <TextField
+            label={t("lists.item.url")}
+            inputMode="url"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={url}
+            maxLength={ITEM_URL_MAX}
+            hint={t("lists.item.urlHint")}
+            error={link.kind === "invalid" ? t("lists.item.urlInvalid") : undefined}
+            onChange={(event) => setUrl(event.target.value)}
+          />
+          <TextField
+            label={currency ? t("lists.item.priceIn", { currency }) : t("lists.item.price")}
+            inputMode="decimal"
+            autoComplete="off"
+            value={price}
+            error={cents.kind === "invalid" ? t("lists.item.priceInvalid") : undefined}
+            onChange={(event) => setPrice(event.target.value)}
+          />
+        </>
+      ) : null}
+      {photoId || canUpload ? (
+        <div className="flex flex-wrap items-center gap-2" data-testid="item-photo-editor">
+          <span className="w-full text-sm font-medium">{t("lists.item.photo")}</span>
+          {photoId ? <AttachmentImage householdId={context.householdId} attachmentId={photoId} alt={t("lists.detail.photoOf", { name: item.name })} className="size-20" /> : null}
+          {canUpload ? (
+            <AttachmentUploader
+              householdId={context.householdId}
+              accept="image"
+              capture
+              disabled={saving}
+              label={photoId ? t("lists.item.changePhoto") : t("lists.item.addPhoto")}
+              onUploaded={(attachment) => onPhoto(attachment.id)}
+            />
+          ) : null}
+          {photoId ? (
+            <Button variant="ghost" disabled={saving} onClick={() => void onPhoto(null)}>
+              {t("lists.item.removePhoto")}
+            </Button>
+          ) : null}
+        </div>
       ) : null}
       {assignees.length > 0 ? (
         <SelectField
@@ -220,7 +340,7 @@ function ItemEditor({
         </p>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" disabled={saving || !name.trim() || quantityInvalid}>
+        <Button type="submit" disabled={saving || invalid}>
           {t("lists.item.save")}
         </Button>
         <Button variant="secondary" onClick={onCancel}>

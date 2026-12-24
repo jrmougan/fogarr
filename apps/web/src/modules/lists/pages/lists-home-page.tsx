@@ -156,9 +156,16 @@ export function ListsHomePage({ household }: { household: HouseholdView }) {
         ))}
       </ul>
 
-      <Link to="/h/$householdId/lists/archived" params={{ householdId: household.id }} className="self-start text-sm text-primary hover:underline">
-        {t("lists.index.archivedLink")}
-      </Link>
+      <div className="flex flex-wrap gap-x-6">
+        <Link to="/h/$householdId/lists/archived" params={{ householdId: household.id }} className="flex min-h-11 items-center text-sm text-primary hover:underline">
+          {t("lists.index.archivedLink")}
+        </Link>
+        {can(household, "lists.aisle.manage") ? (
+          <Link to="/h/$householdId/lists/settings/aisles" params={{ householdId: household.id }} className="flex min-h-11 items-center text-sm text-primary hover:underline">
+            {t("lists.index.aislesLink")}
+          </Link>
+        ) : null}
+      </div>
     </div>
   );
 }

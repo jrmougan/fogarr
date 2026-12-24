@@ -7,8 +7,8 @@ import { registry } from "@/modules/registry";
 
 /**
  * Destinatarios de los cambios de Listas: los que veían la lista y los que la ven, y nadie más; al
- * cambiar quién la ve, también están anotados TODOS sus elementos; y un elemento llega, como
- * mínimo, a los mismos que su lista. Es `listAudience` escrito otra vez, en SQL, a propósito.
+ * cambiar quién la ve, también están anotados TODOS sus elementos y secciones; y un elemento o una
+ * sección llegan, como mínimo, a los mismos que su lista. Es `listAudience` escrito otra vez, en SQL, a propósito.
  */
 const LISTS_AUDIENCE_GUARD = `
   CREATE FUNCTION fogarr_test_list_audience(visibility TEXT, owner TEXT, creator TEXT) RETURNS text[] LANGUAGE sql AS $$
@@ -36,10 +36,13 @@ const LISTS_AUDIENCE_GUARD = `
       RAISE EXCEPTION 'sincronización: los destinatarios de la lista no son quienes la veían y la ven (anotados: %)', list.audience;
     END IF;
     IF previous IS DISTINCT FROM present THEN
-      FOR item IN SELECT "id" FROM "lists_item" WHERE "householdId" = NEW."householdId" AND "listId" = NEW."id" LOOP
-        SELECT * INTO recorded FROM fogarr_test_sync_audience_of(NEW."householdId", 'listItem', item."id");
+      FOR item IN
+        SELECT 'listItem' AS kind, "id" FROM "lists_item" WHERE "householdId" = NEW."householdId" AND "listId" = NEW."id"
+        UNION ALL SELECT 'listSection', "id" FROM "lists_section" WHERE "householdId" = NEW."householdId" AND "listId" = NEW."id"
+      LOOP
+        SELECT * INTO recorded FROM fogarr_test_sync_audience_of(NEW."householdId", item.kind, item."id");
         IF NOT recorded.recorded OR (recorded.audience IS NOT NULL AND (expected IS NULL OR NOT recorded.audience @> expected)) THEN
-          RAISE EXCEPTION 'sincronización: cambia quién ve la lista y no se ha anotado cada elemento para los de antes y los de ahora';
+          RAISE EXCEPTION 'sincronización: cambia quién ve la lista y no se ha anotado cada elemento y sección para los de antes y los de ahora';
         END IF;
       END LOOP;
     END IF;
@@ -50,14 +53,15 @@ const LISTS_AUDIENCE_GUARD = `
     list RECORD; recorded RECORD;
   BEGIN
     SELECT * INTO list FROM fogarr_test_sync_audience_of(NEW."householdId", 'list', NEW."listId");
-    SELECT * INTO recorded FROM fogarr_test_sync_audience_of(NEW."householdId", 'listItem', NEW."id");
+    SELECT * INTO recorded FROM fogarr_test_sync_audience_of(NEW."householdId", TG_ARGV[0], NEW."id");
     IF list.recorded AND recorded.recorded AND recorded.audience IS NOT NULL AND (list.audience IS NULL OR NOT recorded.audience @> list.audience) THEN
-      RAISE EXCEPTION 'sincronización: el elemento no se entrega a todos los que ven su lista';
+      RAISE EXCEPTION 'sincronización: el elemento o la sección no se entrega a todos los que ven su lista';
     END IF;
     RETURN NULL;
   END $$;
   CREATE CONSTRAINT TRIGGER "lists_list_audience_guard" AFTER INSERT OR UPDATE ON "lists_list" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fogarr_test_list_audience_guard();
-  CREATE CONSTRAINT TRIGGER "lists_item_audience_guard" AFTER INSERT OR UPDATE ON "lists_item" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fogarr_test_item_audience_guard();
+  CREATE CONSTRAINT TRIGGER "lists_item_audience_guard" AFTER INSERT OR UPDATE ON "lists_item" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fogarr_test_item_audience_guard('listItem');
+  CREATE CONSTRAINT TRIGGER "lists_section_audience_guard" AFTER INSERT OR UPDATE ON "lists_section" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fogarr_test_item_audience_guard('listSection');
 `;
 
 onFreshDatabase(async (url) => {

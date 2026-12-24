@@ -1,8 +1,9 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { useTranslations } from "use-intl";
-import { useMembers } from "@fogarr/core/client";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocale, useTranslations } from "use-intl";
+import { useHousehold, useMembers } from "@fogarr/core/client";
 import { MEMBER_ROLES, type MemberRole } from "@fogarr/core/kernel";
+import { formatMoney } from "@fogarr/core/lib/money";
 import {
   newItemId,
   useAddItem,
@@ -19,20 +20,22 @@ import {
   useUpdateList,
 } from "@fogarr/module-lists/client/use-lists";
 import { capabilitiesOf } from "@fogarr/module-lists/domain/list-types";
-import { findPendingDuplicate } from "@fogarr/module-lists/domain/normalize";
-import { filterMine, groupItems, moveWithinGroup, sortByOrder, type MineFilter } from "@fogarr/module-lists/domain/ordering";
-import { parseQuickAddFor } from "@fogarr/module-lists/domain/quick-add";
-import { ITEM_NAME_MAX, type List, type ListItem } from "@fogarr/module-lists/domain/types";
+import { filterMine, groupItems, groupItemsBySection, moveWithinGroup, sortByOrder, type MineFilter } from "@fogarr/module-lists/domain/ordering";
+import type { List, ListItem, ListSection } from "@fogarr/module-lists/domain/types";
 import { canAssignTo, canDeleteList, visibilityChange } from "@fogarr/module-lists/domain/visibility";
+import { estimatedTotalCents } from "@fogarr/module-lists/domain/wish";
 import { errorCode, errorStatus, errorText, failureText } from "@/core/api";
 import { ActivityTimeline } from "@/core/components";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, ConfirmDialog, Icon } from "@/ui";
 import { cn } from "@/ui/cn";
-import { ItemRow, type ItemChanges } from "../components/item-row";
+import { ItemRow, type ItemChanges, type ItemRowContext } from "../components/item-row";
 import { ListForm } from "../components/list-form";
 import { ProposalsStrip } from "../components/proposals-strip";
-import { canWriteHousehold } from "../components/read-only";
+import { QuickAdd } from "../components/quick-add";
+import { canShop, canWriteHousehold } from "../components/read-only";
+import { NewSection, SectionHeader } from "../components/sections";
+import { useAisleVocabulary } from "../components/use-aisle-vocabulary";
 
 /** Tiempo para «Deshacer» un borrado (RF-LIS-09 CA2). */
 const UNDO_MS = 5000;
@@ -45,8 +48,10 @@ const roleOf = (household: HouseholdView): MemberRole => MEMBER_ROLES.find((role
 export function ListDetailPage({ household, listId }: { household: HouseholdView; listId: string }) {
   const t = useTranslations();
   const snapshot = useListSnapshot(household.id, listId);
+  // Aquí y no en el detalle: tras borrarla, la lista da 404 y el detalle desaparece antes de poder navegar.
+  const removeList = useDeleteList();
 
-  if (snapshot.isPending) return <p className="text-sm text-muted">{t("common.loading")}</p>;
+  if (snapshot.isPending || (snapshot.isError && (removeList.isPending || removeList.isSuccess))) return <p className="text-sm text-muted">{t("common.loading")}</p>;
   if (snapshot.isError) {
     return (
       <div className="flex flex-col gap-3" data-testid="list-not-found">
@@ -59,16 +64,28 @@ export function ListDetailPage({ household, listId }: { household: HouseholdView
       </div>
     );
   }
-  return <ListDetail household={household} list={snapshot.data.list} items={snapshot.data.items} />;
+  return <ListDetail household={household} list={snapshot.data.list} items={snapshot.data.items} sections={snapshot.data.sections} removeList={removeList} />;
 }
 
-function ListDetail({ household, list, items }: { household: HouseholdView; list: List; items: ListItem[] }) {
+/** Un grupo de la vista: un pasillo, una sección o lo que no tiene ninguno. */
+interface Group {
+  key: string;
+  /** `null`: sin cabecera. */
+  heading: string | null;
+  section: ListSection | null;
+  items: ListItem[];
+}
+
+function ListDetail({ household, list, items, sections, removeList }: { household: HouseholdView; list: List; items: ListItem[]; sections: ListSection[]; removeList: ReturnType<typeof useDeleteList> }) {
   const t = useTranslations();
+  const locale = useLocale();
   const navigate = useNavigate();
   const me = household.member.id;
   const role = roleOf(household);
   const caps = capabilitiesOf(list.type);
   const members = useMembers(household.id);
+  const aisles = useAisleVocabulary(household.id);
+  const currency = useHousehold(household.id).data?.currency ?? "";
 
   const householdWritable = canWriteHousehold(household);
   const writable = householdWritable && list.archivedAt === null;
@@ -91,7 +108,6 @@ function ListDetail({ household, list, items }: { household: HouseholdView; list
   const updateList = useUpdateList();
   const archive = useArchiveList();
   const restore = useRestoreList();
-  const removeList = useDeleteList();
   const clearChecked = useClearChecked();
   const reset = useResetList();
 
@@ -102,6 +118,8 @@ function ListDetail({ household, list, items }: { household: HouseholdView; list
   const [confirm, setConfirm] = useState<"delete" | "clear" | "reset" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const [targetId, setTargetId] = useState<string | null>(null);
+  const quickAddInput = useRef<HTMLInputElement>(null);
 
   // Borrado con «Deshacer»: el elemento se oculta y la petición sale a los 5 s (o al salir).
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
@@ -160,9 +178,31 @@ function ListDetail({ household, list, items }: { household: HouseholdView; list
     me,
     showMineFilter ? filter : "all",
   );
-  const { groups, showHeaders } = groupItems(visible, { byAisle: caps.aisles });
+  const filtering = showMineFilter && filter !== "all";
+  const groups = caps.sections ? sectionGroups() : aisleGroups();
+
+  function aisleGroups(): Group[] {
+    const grouped = groupItems(visible, { byAisle: caps.aisles, aisles: aisles.aisles });
+    return grouped.groups.map((group) => ({ key: group.aisleKey ?? "none", heading: grouped.showHeaders ? aisles.name(group.aisleKey) : null, section: null, items: group.items }));
+  }
+
+  /** Las secciones vacías también se ven, para poder añadir en ellas; con «Lo mío» puesto, no. */
+  function sectionGroups(): Group[] {
+    return groupItemsBySection(visible, sections)
+      .filter((group) => !filtering || group.items.length > 0)
+      .map((group) => {
+        const section = sections.find((entry) => entry.id === group.sectionId) ?? null;
+        return { key: group.sectionId ?? "none", heading: section?.name ?? (sections.length > 0 ? t("lists.section.none") : null), section, items: group.items };
+      });
+  }
+
   const fullOrder = sortByOrder(items).map((item) => item.id);
   const checkedCount = items.filter((item) => item.isChecked).length;
+  const estimated = caps.wish ? estimatedTotalCents(items.filter((item) => !hidden.has(item.id))) : null;
+  // La sección en la que se está añadiendo; si entretanto se borra, se añade sin sección.
+  const target = sections.find((section) => section.id === targetId) ?? null;
+  const manageSections = caps.sections && writable && perm.editList;
+  const rowContext: ItemRowContext = { householdId: household.id, caps, aisles, sections, currency, assignees };
 
   function onToggle(item: ListItem): void {
     setFailure(null);
@@ -172,7 +212,7 @@ function ListDetail({ household, list, items }: { household: HouseholdView; list
   function onSave(item: ListItem, changes: ItemChanges): void {
     setFailure(null);
     // Solo se envía lo que cambió: la edición es campo a campo (RF-LIS-09 CA1).
-    const patch = Object.fromEntries(Object.entries(changes).filter(([key, value]) => item[key as keyof ItemChanges] !== value));
+    const patch = Object.fromEntries(Object.entries(changes).filter(([key, value]) => (item[key as keyof ItemChanges] ?? null) !== value));
     if (Object.keys(patch).length === 0) {
       setEditingItem(null);
       return;
@@ -187,6 +227,16 @@ function ListDetail({ household, list, items }: { household: HouseholdView; list
         },
       },
     );
+  }
+
+  /** La foto se guarda en cuanto se sube: el resto del formulario sigue como esté. */
+  async function onPhoto(item: ListItem, photoAttachmentId: string | null): Promise<void> {
+    setFailure(null);
+    try {
+      await updateItem.mutateAsync({ itemId: item.id, photoAttachmentId });
+    } catch (error) {
+      setFailure(errorText(error) ?? t("lists.detail.error"));
+    }
   }
 
   function onMove(group: readonly ListItem[], item: ListItem, direction: -1 | 1): void {
@@ -231,6 +281,11 @@ function ListDetail({ household, list, items }: { household: HouseholdView; list
                 </span>
               ) : null}
             </p>
+            {estimated !== null && currency ? (
+              <p className="text-sm font-medium tabular-nums" data-testid="estimated-total">
+                {t("lists.detail.estimated", { total: formatMoney(estimated, currency, locale) })}
+              </p>
+            ) : null}
           </div>
           {menuActions.length > 0 ? (
             <Button variant="secondary" aria-expanded={menuOpen} aria-controls="list-actions" onClick={() => setMenuOpen((open) => !open)} aria-label={t("lists.detail.menu")}>
@@ -253,6 +308,14 @@ function ListDetail({ household, list, items }: { household: HouseholdView; list
               </Button>
             ))}
           </fieldset>
+        ) : null}
+        {canShop(household, list) ? (
+          <Button asChild variant="secondary" className="mt-2 self-stretch sm:self-start">
+            <Link to="/h/$householdId/lists/$listId/shop" params={{ householdId: household.id, listId: list.id }}>
+              <Icon name="ShoppingCart" size={18} />
+              {t("lists.detail.shop")}
+            </Link>
+          </Button>
         ) : null}
       </div>
 
@@ -298,7 +361,27 @@ function ListDetail({ household, list, items }: { household: HouseholdView; list
         </Card>
       ) : null}
 
-      {perm.add ? <QuickAdd caps={caps} items={items} onAdd={(value) => addItem.mutate({ id: newItemId(), ...value }, { onError: (error) => setFailure(errorText(error) ?? t("lists.detail.error")) })} /> : null}
+      {perm.add ? (
+        <div className="flex flex-col gap-1">
+          {target ? (
+            <p className="flex items-center text-sm" data-testid="add-target">
+              <span className="min-w-0 truncate">{t("lists.section.adding", { name: target.name })}</span>
+              <button type="button" onClick={() => setTargetId(null)} aria-label={t("lists.section.stopAdding", { name: target.name })} className="flex size-11 shrink-0 items-center justify-center text-muted hover:text-text">
+                <Icon name="X" size={16} />
+              </button>
+            </p>
+          ) : null}
+          <QuickAdd
+            householdId={household.id}
+            listId={list.id}
+            caps={caps}
+            items={items}
+            canHide={perm.edit}
+            inputRef={quickAddInput}
+            onAdd={(value) => addItem.mutate({ id: newItemId(), ...value, sectionId: target?.id ?? null }, { onError: (error) => setFailure(errorText(error) ?? t("lists.detail.error")) })}
+          />
+        </div>
+      ) : null}
 
       {showMineFilter ? (
         <fieldset className="flex flex-wrap gap-2" aria-label={t("lists.detail.filterMine")}>
@@ -316,7 +399,7 @@ function ListDetail({ household, list, items }: { household: HouseholdView; list
         </fieldset>
       ) : null}
 
-      {failure ? (
+      {failure && editingItem === null ? (
         <p role="alert" className="text-sm text-danger">
           {failure}
         </p>
@@ -332,17 +415,36 @@ function ListDetail({ household, list, items }: { household: HouseholdView; list
 
       <div className="flex flex-col gap-3" data-testid="list-items">
         {groups.map((group) => (
-          <section key={group.aisleKey ?? "none"} aria-label={showHeaders ? t(group.aisleKey ? `lists.aisle.${group.aisleKey}` : "lists.aisle.none") : undefined}>
-            {showHeaders ? <h2 className="px-1 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">{t(group.aisleKey ? `lists.aisle.${group.aisleKey}` : "lists.aisle.none")}</h2> : null}
-            <ul className="rounded-card border border-border bg-surface px-1">
+          <section key={group.key} aria-label={group.heading ?? undefined}>
+            {group.section ? (
+              <SectionHeader
+                householdId={household.id}
+                listId={list.id}
+                section={group.section}
+                sections={sections}
+                itemCount={items.filter((item) => item.sectionId === group.section?.id).length}
+                canManage={manageSections}
+                onAddHere={
+                  perm.add
+                    ? () => {
+                        setTargetId(group.key);
+                        quickAddInput.current?.focus();
+                      }
+                    : undefined
+                }
+              />
+            ) : group.heading !== null ? (
+              <h2 className="px-1 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">{group.heading}</h2>
+            ) : null}
+            {group.items.length === 0 ? <p className="px-1 pb-1 text-sm text-muted">{t("lists.section.empty")}</p> : null}
+            <ul className={cn("rounded-card border border-border bg-surface px-1", group.items.length === 0 && "hidden")}>
               {group.items.map((item, index) => (
                 <ItemRow
                   key={item.id}
                   item={item}
-                  caps={caps}
-                  permissions={{ check: perm.check, edit: perm.edit, remove: perm.remove }}
+                  context={rowContext}
+                  permissions={{ check: perm.check, edit: perm.edit, remove: perm.remove, photo: perm.edit && can(household, "core.attachment.upload") }}
                   memberName={memberName}
-                  assignees={assignees}
                   editing={editingItem === item.id}
                   onEdit={() => {
                     setFailure(null);
@@ -352,16 +454,18 @@ function ListDetail({ household, list, items }: { household: HouseholdView; list
                   onSave={(changes) => onSave(item, changes)}
                   onCancel={() => setEditingItem(null)}
                   onDelete={() => scheduleDelete(item)}
+                  onPhoto={(attachmentId) => onPhoto(item, attachmentId)}
                   onMove={(direction) => onMove(group.items, item, direction)}
                   canMoveUp={index > 0}
                   canMoveDown={index < group.items.length - 1}
                   saving={updateItem.isPending}
-                  error={null}
+                  error={editingItem === item.id ? failure : null}
                 />
               ))}
             </ul>
           </section>
         ))}
+        {manageSections ? <NewSection householdId={household.id} listId={list.id} /> : null}
       </div>
 
       <ActivityTimeline household={household} entity={{ moduleId: "lists", entityType: "list", entityId: list.id }} />
@@ -454,76 +558,5 @@ function ListDetail({ household, list, items }: { household: HouseholdView; list
         <p>{t("lists.detail.resetBody", { count: checkedCount })}</p>
       </ConfirmDialog>
     </div>
-  );
-}
-
-/**
- * Captura rápida (RF-LIS-07): Intro añade, el campo se vacía y conserva el foco. Reconoce
- * cantidad y unidad según el tipo de lista (CA2) y avisa, sin bloquear, si ya hay un
- * pendiente con el mismo nombre (CA4).
- */
-function QuickAdd({ caps, items, onAdd }: { caps: ReturnType<typeof capabilitiesOf>; items: readonly ListItem[]; onAdd(value: { name: string; quantity: string | null; unit: string | null }): void }) {
-  const t = useTranslations();
-  const [text, setText] = useState("");
-  const [duplicate, setDuplicate] = useState<string | null>(null);
-  const input = useRef<HTMLInputElement>(null);
-
-  function add(force: boolean): void {
-    const parsed = parseQuickAddFor(caps, text);
-    if (!parsed.name) return;
-    const existing = findPendingDuplicate(items, parsed.name);
-    if (existing && !force) {
-      setDuplicate(existing.name);
-      return;
-    }
-    onAdd({ name: parsed.name.slice(0, ITEM_NAME_MAX), quantity: parsed.quantity, unit: parsed.unit });
-    setText("");
-    setDuplicate(null);
-    input.current?.focus();
-  }
-
-  function submit(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
-    add(duplicate !== null);
-  }
-
-  return (
-    <form onSubmit={submit} className="flex flex-col gap-1" data-testid="quick-add">
-      <label htmlFor="quick-add-input" className="sr-only">
-        {t("lists.detail.quickAdd")}
-      </label>
-      <div className="flex gap-2">
-        <input
-          id="quick-add-input"
-          ref={input}
-          value={text}
-          maxLength={ITEM_NAME_MAX + 20}
-          autoComplete="off"
-          enterKeyHint="enter"
-          placeholder={t("lists.detail.quickAddPlaceholder")}
-          aria-describedby="quick-add-hint"
-          onChange={(event) => {
-            setText(event.target.value);
-            setDuplicate(null);
-          }}
-          className="min-h-11 min-w-0 flex-1 rounded-card border border-border bg-background px-3 text-base text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        />
-        <Button type="submit" disabled={text.trim().length === 0} aria-label={t("lists.detail.add")}>
-          <Icon name="Plus" size={20} />
-        </Button>
-      </div>
-      {duplicate ? (
-        <output className="flex flex-wrap items-center gap-2 text-sm">
-          {t("lists.detail.duplicate", { name: duplicate })}
-          <button type="button" className="min-h-11 font-semibold text-primary underline" onClick={() => add(true)}>
-            {t("lists.detail.addAnyway")}
-          </button>
-        </output>
-      ) : (
-        <p id="quick-add-hint" className="text-xs text-muted">
-          {t("lists.detail.quickAddHint")}
-        </p>
-      )}
-    </form>
   );
 }

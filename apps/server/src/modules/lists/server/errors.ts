@@ -22,6 +22,7 @@ class ListsError extends DomainError {
 export const listNotFound = () => new ListsError(404, "LIST_NOT_FOUND", "Lista no encontrada");
 /** El elemento no existe o no pertenece a esa lista. */
 export const itemNotFound = () => new ListsError(404, "ITEM_NOT_FOUND", "Elemento no encontrado");
+export const sectionNotFound = () => new ListsError(404, "SECTION_NOT_FOUND", "Sección no encontrada");
 /** Escritura en una lista archivada (RF-LIS-03 CA2, RF-LIS-32). */
 export const listArchived = () => new ListsError(409, "LIST_ARCHIVED", "La lista está archivada");
 /** El `id` de cliente ya existe y no corresponde a la misma alta (apartado 5.2, regla 3). */

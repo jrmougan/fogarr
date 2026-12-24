@@ -41,6 +41,9 @@ const newItemSchema = itemCreateInputSchema.omit({ id: true }).extend({
   note: itemCreateInputSchema.shape.note.describe(`Nota, hasta ${ITEM_NOTE_MAX} caracteres (marca, tamaño…). null: sin nota.`),
   aisleKey: itemCreateInputSchema.shape.aisleKey.describe(`Pasillo, solo en listas SHOPPING: ${AISLE_KEYS}. Lo normal es omitirlo: el servidor lo asigna por el nombre. null: sin pasillo.`),
   assignedToMemberId: itemCreateInputSchema.shape.assignedToMemberId.describe("memberId de quien se encarga (core_get_household). null: nadie. En una lista privada, solo su propietario. Asignar exige poder editar elementos."),
+  sectionId: itemCreateInputSchema.shape.sectionId.describe("Id de una sección de la lista (`sections` de lists_get_list), solo en listas TODO, PACKING y GENERIC. null: sin sección."),
+  url: itemCreateInputSchema.shape.url.describe("Enlace del producto, http o https, solo en listas WISHLIST. null: sin enlace."),
+  estimatedPriceCents: itemCreateInputSchema.shape.estimatedPriceCents.describe("Precio estimado en CÉNTIMOS enteros (1250 = 12,50), solo en listas WISHLIST. Informativo: no crea ningún gasto. null: sin precio."),
 });
 
 const itemChangesSchema = newItemSchema.partial().extend({

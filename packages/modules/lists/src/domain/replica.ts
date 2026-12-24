@@ -1,10 +1,10 @@
-import type { ListProposal } from "@fogarr/core/kernel";
 import { cleanText } from "@fogarr/core/lib/text";
 import { z } from "zod";
-import { autoAssignAisle, normalizeAisle } from "./aisles";
+import { autoAssignAisle, isCustomAisle, isSystemAisle, normalizeAisle } from "./aisles";
 import { capabilitiesOf } from "./list-types";
 import { mergeOrder, sortByOrder } from "./ordering";
 import { parseQuantity } from "./quantity";
+import { normalizeItemUrl } from "./wish";
 import {
   itemCheckResultSchema,
   itemCreateInputSchema,
@@ -19,6 +19,7 @@ import {
   type ListSnapshot,
   type ListSummary,
   type SyncList,
+  type SyncSection,
 } from "./types";
 
 // Réplica local de Listas en la aplicación (docs/spec/03-listas.md, RF-LIS-17, RF-LIS-18 y
@@ -36,7 +37,7 @@ import {
 // ---------------------------------------------------------------------------------------
 // Filas replicadas
 
-export type ListsChange = { entityType: "list"; data: SyncList } | { entityType: "listItem"; data: ListItem } | { entityType: "listProposal"; data: ListProposal };
+export type ListsChange = { [T in ListsSyncEntityType]: { entityType: T; data: z.infer<(typeof LISTS_SYNC_SCHEMAS)[T]> } }[ListsSyncEntityType];
 
 /**
  * Una entidad de `GET …/sync`, validada. Los campos que esta versión no conoce se descartan y los
@@ -53,19 +54,24 @@ export function parseListsChange(entityType: string, data: unknown): ListsChange
 export interface ListsReplica {
   lists: readonly SyncList[];
   items: readonly ListItem[];
+  /** Sin ellas (una réplica anterior a RF-LIS-24), las listas no tienen secciones. */
+  sections?: readonly SyncSection[];
 }
 
 /** La réplica a partir de sus filas guardadas. */
 export function listsReplicaFrom(rows: Iterable<{ entityType: string; data: unknown }>): ListsReplica {
   const lists: SyncList[] = [];
   const items: ListItem[] = [];
+  const sections: SyncSection[] = [];
   for (const row of rows) {
     const change = parseListsChange(row.entityType, row.data);
     if (change?.entityType === "list") lists.push(change.data);
     else if (change?.entityType === "listItem") items.push(change.data);
-    // Las propuestas pendientes (RF-LIS-36) llegan con Listas, pero no cambian ninguna lista.
+    else if (change?.entityType === "listSection") sections.push(change.data);
+    // Las propuestas (RF-LIS-36), los pasillos y los artículos frecuentes llegan con Listas, pero no
+    // cambian ninguna lista: quien los pinta los lee de sus filas.
   }
-  return { lists, items };
+  return { lists, items, sections };
 }
 
 // ---------------------------------------------------------------------------------------
@@ -139,8 +145,16 @@ export interface ListsView {
   pendingItemIds: ReadonlySet<string>;
   /** Listas con algún cambio sin enviar en sus elementos, reordenarlos y borrarlos incluidos. */
   pendingListIds: ReadonlySet<string>;
+  /** Todas las secciones, sin ordenar. Cambiarlas exige conexión: no hay nada suyo en la cola. */
+  sections?: readonly SyncSection[];
 }
 
+/** Aquí no se sabe si un pasillo propio existe en el hogar: basta con que lo parezca. */
+const isAisleKey = (key: string) => isSystemAisle(key) || isCustomAisle(key);
+const urlOf = (value: string | null | undefined): string | null => {
+  const url = normalizeItemUrl(value);
+  return url.kind === "set" ? url.url : null;
+};
 const textOf = (value: string | null | undefined): string | null => value?.trim() || null;
 const quantityOf = (value: string | number | null | undefined): string | null => (value === null || value === undefined ? null : parseQuantity(value));
 
@@ -148,7 +162,7 @@ function createdItem(list: SyncList, siblings: Iterable<ListItem>, input: WriteI
   const name = cleanText(input.name);
   if (name === "") return null;
   // Sin `aisleKey` se autoasigna; con `null` o "", sin pasillo (RF-LIS-14 CA1).
-  const aisle = normalizeAisle(input.aisleKey);
+  const aisle = normalizeAisle(input.aisleKey, isAisleKey);
   let sortOrder = 0;
   for (const item of siblings) sortOrder = Math.max(sortOrder, item.sortOrder);
   return {
@@ -167,6 +181,10 @@ function createdItem(list: SyncList, siblings: Iterable<ListItem>, input: WriteI
     createdByMemberId: context.memberId,
     createdAt: context.now,
     updatedAt: context.now,
+    sectionId: input.sectionId ?? null,
+    url: urlOf(input.url),
+    estimatedPriceCents: input.estimatedPriceCents ?? null,
+    photoAttachmentId: null,
   };
 }
 
@@ -178,7 +196,11 @@ function updatedItem(list: SyncList, item: ListItem, input: WriteInput<"lists.it
   if (input.unit !== undefined) next.unit = textOf(input.unit);
   if (input.note !== undefined) next.note = textOf(input.note);
   if (input.assignedToMemberId !== undefined) next.assignedToMemberId = input.assignedToMemberId;
-  const aisle = normalizeAisle(input.aisleKey);
+  if (input.sectionId !== undefined) next.sectionId = input.sectionId;
+  if (input.url !== undefined) next.url = urlOf(input.url);
+  if (input.estimatedPriceCents !== undefined) next.estimatedPriceCents = input.estimatedPriceCents;
+  if (input.photoAttachmentId !== undefined) next.photoAttachmentId = input.photoAttachmentId;
+  const aisle = normalizeAisle(input.aisleKey, isAisleKey);
   if (capabilitiesOf(list.type).aisles) {
     if (aisle.kind === "set") next.aisleKey = aisle.key;
     // Renombrar no recalcula el pasillo, salvo que no tuviera (RF-LIS-14 CA4).
@@ -254,7 +276,7 @@ export function projectLists(replica: ListsReplica, writes: readonly ListsWrite[
     );
     if (!write.sent) pendingItemIds.add(itemId);
   }
-  return { memberId: context.memberId, lists, items, pendingItemIds, pendingListIds };
+  return { memberId: context.memberId, lists, items, pendingItemIds, pendingListIds, sections: replica.sections ?? [] };
 }
 
 /** Los recuentos que el servidor calcula en `countItems` (RF-LIS-05 CA1), sobre lo que se ve. */
@@ -286,7 +308,7 @@ export function listIndex(view: ListsView, filter: { archived?: boolean; type?: 
 export function listSnapshotOf(view: ListsView, listId: string): ListSnapshot | null {
   const list = view.lists.get(listId);
   if (!list) return null;
-  return { list: summaryOf(view, list), items: sortByOrder([...(view.items.get(listId)?.values() ?? [])]), sections: [], revision: list.revision };
+  return { list: summaryOf(view, list), items: sortByOrder([...(view.items.get(listId)?.values() ?? [])]), sections: sortByOrder((view.sections ?? []).filter((section) => section.listId === listId)).map(({ id, name, sortOrder }) => ({ id, name, sortOrder })), revision: list.revision };
 }
 
 // ---------------------------------------------------------------------------------------

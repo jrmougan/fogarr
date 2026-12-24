@@ -1,7 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCoreApi } from "@fogarr/core/client";
 import { createId } from "@fogarr/core/lib/ids";
-import type { ListItem, ListSnapshot } from "../domain/types";
+import type { AisleUpsertInput, ItemUpdateInput, ListItem, ListSnapshot } from "../domain/types";
 import { useListsApi } from "./api";
 
 // Hooks sin interfaz de Listas: los usan igual la página web y la pantalla de la aplicación.
@@ -43,10 +43,71 @@ export function useListSnapshot(householdId: string, listId: string) {
   return useQuery(api.lists.get.queryOptions({ input: { householdId, listId }, staleTime: 0, refetchInterval: LIST_POLL_MS, refetchOnWindowFocus: true }));
 }
 
-/** Vocabulario de pasillos (`contract.lists.aisles.list`): no cambia en la sesión. */
+/** Vocabulario de pasillos del hogar (`contract.lists.aisles.list`): cambia muy de tarde en tarde. */
 export function useAisles(householdId: string) {
   const api = useListsApi();
-  return useQuery(api.aisles.list.queryOptions({ input: { householdId }, staleTime: 60 * 60 * 1000 }));
+  return useQuery(api.aisles.list.queryOptions({ input: { householdId }, staleTime: 60 * 1000 }));
+}
+
+/** Cambia un pasillo o crea uno propio (`customAisleKey(newItemId())`), solo con `lists.aisle.manage`. */
+export function useUpsertAisle(householdId: string) {
+  const api = useListsApi();
+  const invalidate = useInvalidateLists();
+  return useMutation({ mutationFn: (input: AisleUpsertInput & { key: string }) => api.aisles.upsert.call({ householdId, ...input }), onSettled: invalidate });
+}
+
+export function useDeleteAisle(householdId: string) {
+  const api = useListsApi();
+  const invalidate = useInvalidateLists();
+  return useMutation({ mutationFn: (key: string) => api.aisles.delete.call({ householdId, key }), onSettled: invalidate });
+}
+
+export function useReorderAisles(householdId: string) {
+  const api = useListsApi();
+  const invalidate = useInvalidateLists();
+  return useMutation({ mutationFn: (order: string[]) => api.aisles.reorder.call({ householdId, order }), onSettled: invalidate });
+}
+
+/**
+ * Sugerencias para una lista (RF-LIS-20): las que casan con `query` o, vacía, «Frecuentes». Mientras
+ * llega la siguiente se conserva la anterior. `enabled: false` en los tipos que no sugieren.
+ */
+export function useSuggestions(householdId: string, listId: string, query: string, options: { enabled: boolean }) {
+  const api = useListsApi();
+  const q = query.trim().slice(0, 200);
+  return useQuery(api.suggestions.list.queryOptions({ input: { householdId, excludeListId: listId, ...(q ? { q } : {}) }, enabled: options.enabled, placeholderData: keepPreviousData }));
+}
+
+/** «No sugerir más», para todo el hogar. */
+export function useHideSuggestion(householdId: string) {
+  const api = useListsApi();
+  const invalidate = useInvalidateLists();
+  return useMutation({ mutationFn: (historyId: string) => api.suggestions.hide.call({ householdId, historyId }), onSettled: invalidate });
+}
+
+/** Añade una sección. El `id` es de cliente (`newItemId()`): repetir la petición no crea otra. */
+export function useCreateSection(householdId: string, listId: string) {
+  const api = useListsApi();
+  const invalidate = useInvalidateLists();
+  return useMutation({ mutationFn: (input: { id: string; name: string }) => api.sections.create.call({ householdId, listId, ...input }), onSettled: invalidate });
+}
+
+export function useUpdateSection(householdId: string, listId: string) {
+  const api = useListsApi();
+  const invalidate = useInvalidateLists();
+  return useMutation({ mutationFn: (input: { sectionId: string; name: string }) => api.sections.update.call({ householdId, listId, ...input }), onSettled: invalidate });
+}
+
+export function useDeleteSection(householdId: string, listId: string) {
+  const api = useListsApi();
+  const invalidate = useInvalidateLists();
+  return useMutation({ mutationFn: (sectionId: string) => api.sections.delete.call({ householdId, listId, sectionId }), onSettled: invalidate });
+}
+
+export function useReorderSections(householdId: string, listId: string) {
+  const api = useListsApi();
+  const invalidate = useInvalidateLists();
+  return useMutation({ mutationFn: (order: string[]) => api.sections.reorder.call({ householdId, listId, order }), onSettled: invalidate });
 }
 
 export function useCreateList() {
@@ -123,7 +184,10 @@ export function useSetItemChecked(householdId: string, listId: string, memberId:
   const api = useListsApi();
   const invalidate = useInvalidateLists();
   const snapshot = usePatchSnapshot(householdId, listId);
+  const queryClient = useQueryClient();
+  const mutationKey = ["lists", "setItemChecked", householdId, listId];
   return useMutation({
+    mutationKey,
     mutationFn: ({ itemId, checked }: { itemId: string; checked: boolean }) => {
       const input = { householdId, listId, itemId };
       return checked ? api.items.check.call(input) : api.items.uncheck.call(input);
@@ -135,7 +199,11 @@ export function useSetItemChecked(householdId: string, listId: string, memberId:
         ),
       ),
     onError: (_error, _variables, previous) => snapshot.restore(previous),
-    onSettled: invalidate,
+    // Solo la última de varias seguidas vuelve a leer: la lectura de la primera desmarcaría un momento
+    // las que siguen en camino. No se espera a que acabe, para que un fallo se diga enseguida.
+    onSettled: () => {
+      if (queryClient.isMutating({ mutationKey }) === 1) void invalidate();
+    },
   });
 }
 
@@ -148,8 +216,16 @@ export function useAddItem(householdId: string, listId: string, memberId: string
   const invalidate = useInvalidateLists();
   const snapshot = usePatchSnapshot(householdId, listId);
   return useMutation({
-    mutationFn: (input: { id: string; name: string; quantity: string | null; unit: string | null }) =>
-      api.items.create.call({ householdId, listId, id: input.id, name: input.name, ...(input.quantity ? { quantity: input.quantity } : {}), ...(input.unit ? { unit: input.unit } : {}) }),
+    mutationFn: (input: { id: string; name: string; quantity: string | null; unit: string | null; sectionId?: string | null }) =>
+      api.items.create.call({
+        householdId,
+        listId,
+        id: input.id,
+        name: input.name,
+        ...(input.quantity ? { quantity: input.quantity } : {}),
+        ...(input.unit ? { unit: input.unit } : {}),
+        ...(input.sectionId ? { sectionId: input.sectionId } : {}),
+      }),
     onMutate: (input) =>
       snapshot.patch((items) => [
         ...items,
@@ -169,6 +245,10 @@ export function useAddItem(householdId: string, listId: string, memberId: string
           createdByMemberId: memberId,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
+          sectionId: input.sectionId ?? null,
+          url: null,
+          estimatedPriceCents: null,
+          photoAttachmentId: null,
         },
       ]),
     onError: (_error, _variables, previous) => snapshot.restore(previous),
@@ -183,7 +263,7 @@ export function useUpdateItem(householdId: string, listId: string) {
   const api = useListsApi();
   const invalidate = useInvalidateLists();
   return useMutation({
-    mutationFn: (input: { itemId: string; name?: string; quantity?: string | null; unit?: string | null; note?: string | null; aisleKey?: string | null; assignedToMemberId?: string | null }) =>
+    mutationFn: (input: ItemUpdateInput & { itemId: string }) =>
       api.items.update.call({ householdId, listId, ...input }),
     onSettled: invalidate,
   });

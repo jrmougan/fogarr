@@ -20,12 +20,23 @@ export const LIST_DESCRIPTION_MAX = 200;
 export const ITEM_NAME_MAX = 120;
 export const ITEM_UNIT_MAX = 20;
 export const ITEM_NOTE_MAX = 500;
+export const SECTION_NAME_MAX = 60;
+/** Enlace de un deseo (RF-LIS-25). */
+export const ITEM_URL_MAX = 2000;
+/** Precio estimado máximo, en céntimos: 999 999,99. */
+export const ITEM_PRICE_MAX_CENTS = 99_999_999;
 
 /** Límites del apartado 10. */
 export const MAX_ACTIVE_LISTS = 200;
 export const MAX_ITEMS_PER_LIST = 500;
 /** Como mucho tantos identificadores en una reordenación. */
 export const MAX_ORDER_IDS = 1000;
+export const MAX_SECTIONS_PER_LIST = 50;
+/** Artículos que se recuerdan por hogar y tipo de lista (apartado 4.7). */
+export const MAX_HISTORY_PER_TYPE = 1000;
+/** Sugerencias al escribir y bloque «Frecuentes» (RF-LIS-20 CA1 y CA2). */
+export const SUGGESTIONS_LIMIT = 6;
+export const FREQUENT_LIMIT = 12;
 
 const idSchema = z.string().min(1).max(64);
 
@@ -88,11 +99,26 @@ export const listItemSchema = z.object({
   createdByMemberId: z.string().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
+  // Opcionales: un servidor anterior no los manda y lo guardado por la aplicación no los tiene.
+  /** @since 53 Sección de la lista (RF-LIS-24). */
+  sectionId: z.string().nullable().optional(),
+  /** @since 53 Enlace de un deseo, solo `http` o `https` (RF-LIS-25). Lo escribe una persona. */
+  url: z.string().nullable().optional(),
+  /** @since 53 Precio estimado de un deseo, en céntimos de la moneda del hogar. Informativo. */
+  estimatedPriceCents: z.number().int().nullable().optional(),
+  /** @since 53 Foto (RF-LIS-28): se sirve como cualquier adjunto, solo a quien ve la lista. */
+  photoAttachmentId: z.string().nullable().optional(),
 });
 export type ListItem = z.infer<typeof listItemSchema>;
 
-/** Sección definida por el usuario (v1, RF-LIS-24): hoy la instantánea la trae siempre vacía. */
+/** Sección con nombre de una lista (RF-LIS-24). */
 export const listSectionSchema = z.object({ id: z.string(), name: z.string(), sortOrder: z.number().int() });
+export type ListSection = z.infer<typeof listSectionSchema>;
+
+export const sectionResultSchema = z.object({ section: listSectionSchema, revision: z.number().int() });
+export type SectionResult = z.infer<typeof sectionResultSchema>;
+export const sectionDeletedSchema = z.object({ deleted: z.boolean(), revision: z.number().int() });
+export const sectionsReorderedSchema = z.object({ reordered: z.number().int(), revision: z.number().int() });
 
 /** Instantánea de una lista (`lists.get`): todo lo que pinta el detalle, con su `revision`. */
 export const listSnapshotSchema = z.object({
@@ -106,14 +132,30 @@ export type ListSnapshot = z.infer<typeof listSnapshotSchema>;
 /** Pasillo del vocabulario efectivo del hogar (`aisles.list`). La etiqueta de los de sistema se traduce con `lists.aisle.<key>`. */
 export const aisleSchema = z.object({
   key: z.string(),
-  /** Solo en los pasillos propios del hogar (v1); `null` en los de sistema. */
+  /** Solo en los pasillos propios del hogar; `null` en los de sistema. */
   label: z.string().nullable(),
   emoji: z.string().nullable(),
   sortOrder: z.number().int(),
   isSystem: z.boolean(),
   isHidden: z.boolean(),
+  /** @since 53 Las que ha puesto el hogar; las de sistema no salen. */
+  keywords: z.array(z.string()).optional(),
 });
 export type Aisle = z.infer<typeof aisleSchema>;
+export const aisleDeletedSchema = z.object({ deleted: z.boolean() });
+export const aislesReorderedSchema = z.object({ reordered: z.number().int() });
+
+/** Artículo sugerido (RF-LIS-20). No dice de qué lista viene ni quién lo añadió. */
+export const suggestionSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  /** El que eligió una persona; `null` si ninguno. Al añadirla no se reenvía: el servidor pone el habitual. */
+  aisleKey: z.string().nullable(),
+  unit: z.string().nullable(),
+  lastQuantity: z.string().nullable(),
+});
+export type Suggestion = z.infer<typeof suggestionSchema>;
+export const suggestionHiddenSchema = z.object({ hidden: z.boolean() });
 
 export const itemResultSchema = z.object({ item: listItemSchema, revision: z.number().int() });
 export type ItemResult = z.infer<typeof itemResultSchema>;
@@ -182,12 +224,48 @@ export const itemCreateInputSchema = z.object({
   note: z.string().max(10_000).nullable().optional(),
   aisleKey: z.string().max(200).nullable().optional(),
   assignedToMemberId: idSchema.nullable().optional(),
+  /** @since 53 Sección de esta lista (tareas, equipaje y genérica). */
+  sectionId: idSchema.nullable().optional(),
+  /** @since 53 Solo en listas de deseos. */
+  url: z.string().max(10_000).nullable().optional(),
+  /** @since 53 Solo en listas de deseos: céntimos enteros. */
+  estimatedPriceCents: z.number().int().nullable().optional(),
 });
 export type ItemCreateInput = z.infer<typeof itemCreateInputSchema>;
 
 /** Edición de un elemento (RF-LIS-09 CA1): solo cambia lo que viene; `null` borra el campo. */
-export const itemUpdateInputSchema = itemCreateInputSchema.omit({ id: true }).partial();
+export const itemUpdateInputSchema = itemCreateInputSchema
+  .omit({ id: true })
+  .partial()
+  .extend({
+    /** @since 53 Una imagen ya subida (`core.attachments.upload`); `null` la quita (RF-LIS-28). */
+    photoAttachmentId: idSchema.nullable().optional(),
+  });
 export type ItemUpdateInput = z.infer<typeof itemUpdateInputSchema>;
+
+/** Alta de una sección: con el `id` del cliente, repetirla no crea otra. */
+export const sectionCreateInputSchema = z.object({ id: idSchema.optional(), name: z.string().max(1000) });
+export type SectionCreateInput = z.infer<typeof sectionCreateInputSchema>;
+export const sectionUpdateInputSchema = z.object({ name: z.string().max(1000) });
+
+/** Alta o edición de un pasillo (RF-LIS-27): solo cambia lo que viene. `label`, solo en los propios. */
+export const aisleUpsertInputSchema = z.object({
+  label: z.string().max(1000).optional(),
+  emoji: z.string().max(64).nullable().optional(),
+  isHidden: z.boolean().optional(),
+  keywords: z.array(z.string().max(1000)).max(1000).optional(),
+});
+export type AisleUpsertInput = z.infer<typeof aisleUpsertInputSchema>;
+
+/** Sugerencias (RF-LIS-20): con `q`, las que casan; sin ella, las más usadas. */
+export const suggestionListInputSchema = z.object({
+  type: z.enum(["SHOPPING", "PACKING"]).optional(),
+  q: z.string().max(200).optional(),
+  /** Lista abierta: no se sugiere lo que ya tiene pendiente. 404 si el miembro no la ve. */
+  excludeListId: idSchema.optional(),
+  limit: z.coerce.number().int().min(1).max(50).optional(),
+});
+export type SuggestionListInput = z.infer<typeof suggestionListInputSchema>;
 
 // ---------------------------------------------------------------------------------------
 // Eventos (apartado 9.1)
@@ -210,9 +288,48 @@ export const itemAssignedEventSchema = z.object({ listId: z.string(), itemId: z.
 export const syncListSchema = listSchema.omit({ itemCount: true, checkedCount: true, myPendingCount: true, pendingAssigneeIds: true });
 export type SyncList = z.infer<typeof syncListSchema>;
 
+/** Una sección en la réplica (RF-LIS-24): la ven quienes ven su lista. */
+export const syncSectionSchema = listSectionSchema.extend({ listId: z.string(), createdAt: z.string(), updatedAt: z.string() });
+export type SyncSection = z.infer<typeof syncSectionSchema>;
+
+/** Lo que el hogar ha cambiado de un pasillo, o uno propio (RF-LIS-27). El resto está en el código. */
+export const syncAisleSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  label: z.string().nullable(),
+  emoji: z.string().nullable(),
+  sortOrder: z.number().int(),
+  isHidden: z.boolean(),
+  keywords: z.array(z.string()),
+});
+export type SyncAisle = z.infer<typeof syncAisleSchema>;
+
+/** Un artículo recordado (RF-LIS-20 CA6), también los que ya no se sugieren: su pasillo se conserva. */
+export const syncItemHistorySchema = z.object({
+  id: z.string(),
+  type: openEnum(LIST_TYPES),
+  normalizedName: z.string(),
+  displayName: z.string(),
+  aisleKey: z.string().nullable(),
+  isAisleManual: z.boolean(),
+  unit: z.string().nullable(),
+  lastQuantity: z.string().nullable(),
+  useCount: z.number().int(),
+  lastUsedAt: z.string(),
+  isHidden: z.boolean(),
+});
+export type SyncItemHistory = z.infer<typeof syncItemHistorySchema>;
+
 /**
  * Esquema de `data` de cada tipo que replica Listas. `listProposal` es una propuesta PENDIENTE de
  * otro módulo (RF-LIS-36): la tabla es del núcleo, pero viaja con Listas.
  */
-export const LISTS_SYNC_SCHEMAS = { list: syncListSchema, listItem: listItemSchema, listProposal: listProposalSchema } as const;
+export const LISTS_SYNC_SCHEMAS = {
+  list: syncListSchema,
+  listItem: listItemSchema,
+  listProposal: listProposalSchema,
+  listSection: syncSectionSchema,
+  listAisle: syncAisleSchema,
+  itemHistory: syncItemHistorySchema,
+} as const;
 export type ListsSyncEntityType = keyof typeof LISTS_SYNC_SCHEMAS;

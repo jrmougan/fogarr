@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ListDetailPage } from "@/modules/lists/pages/list-detail-page";
 
 // Fichero fino: la pantalla vive en `src/modules/lists/pages`.
-export const Route = createFileRoute("/_app/h/$householdId/lists/$listId")({
+export const Route = createFileRoute("/_app/h/$householdId/lists/$listId/")({
   component: ListDetailRoute,
 });
 

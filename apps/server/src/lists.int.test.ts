@@ -451,6 +451,11 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: listas, elementos, pri
           ["POST", `/lists/${listId}/items/${itemId}/check`, {}],
           ["POST", `/lists/${listId}/items/${itemId}/uncheck`, {}],
           ["PUT", `/lists/${listId}/items/order`, { order: [itemId] }],
+          ["POST", `/lists/${listId}/sections`, { name: "Colada" }],
+          ["PUT", `/lists/${listId}/sections/order`, { order: [itemId] }],
+          ["PATCH", `/lists/${listId}/sections/${itemId}`, { name: "Colada" }],
+          ["DELETE", `/lists/${listId}/sections/${itemId}`, {}],
+          ["GET", `/suggestions?excludeListId=${listId}`, undefined],
         ] as const;
       const before = JSON.stringify(await snapshotOf(carlos, secret.id));
       for (const user of [ana, dani, eva]) {

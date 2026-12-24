@@ -612,12 +612,22 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   anota actividad (`emit(..., { audit: false })`, opción del núcleo), y lo anotado antes de que
   pasara a privada se oculta al leer (`providers.visibility`). Faltan: tiempo real
   (la web sondea cada 10 s y al recuperar el foco; la aplicación, la lista abierta cada 15 s),
-  la réplica en la aplicación (el servidor ya la sirve: «Sincronización»), la asignación en dos toques desde la fila y todo lo
-  v1. La lista «Compra» la pone `lifecycle.onEnable`, que corre en la transacción que activa el
+  la réplica en la aplicación (el servidor ya la sirve: «Sincronización»), la asignación en dos toques desde la fila, y
+  plantillas, recurrencia, fechas, lista restringida y avisos de asignación (v1). La lista «Compra» la pone `lifecycle.onEnable`, que corre en la transacción que activa el
   módulo o crea el hogar (`insertOwnedHousehold` de `@/core/households`, también en `/setup` y el
   registro; el importador de killbill no lo ejecuta). Al reactivar el módulo aplica además las bajas
   de miembros ocurridas mientras estaba desactivado, que el bus no entrega (RF-LIS-06 CA5). Las palabras clave de
   pasillos son las de killbill, copiadas tal cual (`docs/decisiones/0013-importador-killbill.md`).
+- **Listas, comprar mejor** (API revisión 53, migración `lists/0004`;
+  `docs/cambios/2026-12-24-listas-comprar-mejor.md`): modo compra, artículos frecuentes, secciones, campos de
+  deseo, pasillos del hogar y foto, en servidor y web. El historial (`history.service.ts`) lo ve todo el hogar: solo
+  aprende de listas `HOUSEHOLD`, después de confirmar, y TODO cambio que deje de enseñar una lista a todo el hogar
+  llama a `forgetList` en su transacción. Orden de bloqueo: lista → `lists.history`. El pasillo de lo que se escribe
+  sale de `aisleRules` (elegido a mano → palabras del hogar → de sistema), nunca de `autoAssignAisle` a secas. Quien borre
+  elementos llama a `releasePhotos`. Una entidad que no ve todo el hogar lleva `memberScoped` en su `EntityDef`: sus
+  adjuntos se deciden una a una con su resolutor (`seenEntities`) y no admite documentos. Una sección o un pasillo ya borrados no
+  rechazan una escritura: queda sin ellos. Faltan: la aplicación (los *hooks* existen) y sembrar el historial desde
+  killbill. Decisiones por confirmar en la propuesta.
 - Las decisiones conservadoras de `0009` (apartado 3) están confirmadas; la sexta la
   sustituyó `0012`.
 - Órdenes de la CLI pendientes: `user create`, `user set-admin`, `household` (de `user`

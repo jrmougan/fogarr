@@ -1005,6 +1005,19 @@ export interface ExpensesTag {
   updatedAt: Generated<Timestamp>;
 }
 
+export interface ListsAisle {
+  createdAt: Generated<Timestamp>;
+  emoji: string | null;
+  householdId: string;
+  id: string;
+  isHidden: Generated<boolean>;
+  key: string;
+  keywords: Generated<string[]>;
+  label: string | null;
+  sortOrder: Generated<number>;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface ListsItem {
   aisleKey: string | null;
   assignedToMemberId: string | null;
@@ -1020,11 +1033,31 @@ export interface ListsItem {
   listId: string;
   name: string;
   note: string | null;
+  photoAttachmentId: string | null;
   quantity: Numeric | null;
+  sectionId: string | null;
   sortOrder: Generated<number>;
   unit: string | null;
   updatedAt: Generated<Timestamp>;
   url: string | null;
+}
+
+export interface ListsItemHistory {
+  aisleKey: string | null;
+  createdAt: Generated<Timestamp>;
+  displayName: string;
+  householdId: string;
+  id: string;
+  isAisleManual: Generated<boolean>;
+  isHidden: Generated<boolean>;
+  lastQuantity: Numeric | null;
+  lastUsedAt: Timestamp;
+  normalizedName: string;
+  sourceListIds: Generated<string[]>;
+  type: ListsListType;
+  unit: string | null;
+  updatedAt: Generated<Timestamp>;
+  useCount: Generated<number>;
 }
 
 export interface ListsList {
@@ -1044,6 +1077,16 @@ export interface ListsList {
   type: Generated<ListsListType>;
   updatedAt: Generated<Timestamp>;
   visibility: Generated<ListsListVisibility>;
+}
+
+export interface ListsSection {
+  createdAt: Generated<Timestamp>;
+  householdId: string;
+  id: string;
+  listId: string;
+  name: string;
+  sortOrder: Generated<number>;
+  updatedAt: Generated<Timestamp>;
 }
 
 export interface MaintenanceAsset {
@@ -1926,8 +1969,11 @@ export interface DB {
   expenses_split: ExpensesSplit;
   expenses_split_charge: ExpensesSplitCharge;
   expenses_tag: ExpensesTag;
+  lists_aisle: ListsAisle;
   lists_item: ListsItem;
+  lists_item_history: ListsItemHistory;
   lists_list: ListsList;
+  lists_section: ListsSection;
   maintenance_asset: MaintenanceAsset;
   maintenance_contract: MaintenanceContract;
   maintenance_contract_bill: MaintenanceContractBill;

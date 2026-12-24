@@ -2,7 +2,7 @@ import { listAudience, type ListVisibilityFacts } from "@fogarr/module-lists/dom
 import { unionAudience, type SyncOp, type SyncRecord } from "@/core/sync";
 
 // Cambios de Listas para la sincronización (RF-NUC-161, RF-LIS-17): qué se anota y a quién se
-// entrega. Toda escritura de `lists_list` o `lists_item` termina con UNA llamada a
+// entrega. Toda escritura de una tabla replicada termina con UNA llamada a
 // `recordChanges` de `@/core/sync`, después de todas sus escrituras. Como cada escritura de un
 // elemento sube la revisión de su lista, se anotan la lista Y el elemento.
 //
@@ -15,8 +15,17 @@ export function listChange(list: ListVisibilityFacts & { id: string }, op: SyncO
   return { ref: { moduleId: "lists", entityType: "list", entityId: list.id }, op, audience: audienceOf(list, before) };
 }
 
-/** Un cambio por elemento. `list` es la lista en la que quedan. */
-export function itemChanges(itemIds: readonly string[], op: SyncOp, list: ListVisibilityFacts, before: ListVisibilityFacts = list): SyncRecord[] {
+function childChanges(entityType: "listItem" | "listSection", ids: readonly string[], op: SyncOp, list: ListVisibilityFacts, before: ListVisibilityFacts): SyncRecord[] {
   const audience = audienceOf(list, before);
-  return itemIds.map((entityId) => ({ ref: { moduleId: "lists", entityType: "listItem", entityId }, op, audience }));
+  return ids.map((entityId) => ({ ref: { moduleId: "lists", entityType, entityId }, op, audience }));
 }
+
+/** Un cambio por elemento. `list` es la lista en la que quedan. */
+export const itemChanges = (itemIds: readonly string[], op: SyncOp, list: ListVisibilityFacts, before: ListVisibilityFacts = list): SyncRecord[] => childChanges("listItem", itemIds, op, list, before);
+
+/** Un cambio por sección: las ven quienes ven su lista (RF-LIS-24). */
+export const sectionChanges = (sectionIds: readonly string[], op: SyncOp, list: ListVisibilityFacts, before: ListVisibilityFacts = list): SyncRecord[] => childChanges("listSection", sectionIds, op, list, before);
+
+/** Lo que es del hogar entero: sus pasillos (RF-LIS-27) y los artículos frecuentes (RF-LIS-20). */
+export const householdChanges = (entityType: "listAisle" | "itemHistory", ids: readonly string[], op: SyncOp): SyncRecord[] =>
+  ids.map((entityId) => ({ ref: { moduleId: "lists", entityType, entityId }, op, audience: null }));

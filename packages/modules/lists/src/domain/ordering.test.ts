@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareByOrder, filterMine, groupItems, mergeOrder, moveWithinGroup, sortByOrder } from "./ordering";
+import { compareByOrder, filterMine, groupItems, groupItemsBySection, mergeOrder, moveWithinGroup, sortByOrder } from "./ordering";
 
 const at = (minute: number) => `2026-12-10T10:${String(minute).padStart(2, "0")}:00.000Z`;
 
@@ -78,5 +78,45 @@ describe("RF-LIS-15 CA3: filtro «Lo mío»", () => {
     expect(filterMine(items, "me", "all").map((item) => item.id)).toEqual(["1", "2", "3"]);
     expect(filterMine(items, "me", "mine").map((item) => item.id)).toEqual(["1", "2"]);
     expect(filterMine(items, "me", "onlyMine").map((item) => item.id)).toEqual(["1"]);
+  });
+});
+
+describe("RF-LIS-27: agrupación con el vocabulario del hogar", () => {
+  const item = (id: string, aisleKey: string | null, sortOrder: number, isChecked = false) => ({ id, aisleKey, sortOrder, isChecked, createdAt: at(0) });
+  const aisles = [{ key: "bakery", isHidden: false }, { key: "c_granel", isHidden: false }, { key: "frozen", isHidden: true }, { key: "produce", isHidden: false }];
+  const shape = ({ groups }: { groups: Array<{ aisleKey: string | null; items: Array<{ id: string }> }> }) => groups.map((group) => [group.aisleKey, group.items.map((each) => each.id)]);
+
+  it("RF-LIS-27 CA1 y CA2: los grupos van en el orden del hogar; lo de un pasillo oculto, borrado o desconocido va a «Sin pasillo» sin perder su valor", () => {
+    const items = [item("pera", "produce", 1), item("nueces", "c_granel", 2), item("hielo", "frozen", 3), item("pan", "bakery", 4), item("borrado", "c_borrado", 5), item("suelto", null, 0), item("mazorca", "produce", 0, true)];
+    const grouped = groupItems(items, { byAisle: true, aisles });
+    expect(grouped.showHeaders).toBe(true);
+    expect(shape(grouped)).toEqual([["bakery", ["pan"]], ["c_granel", ["nueces"]], ["produce", ["pera", "mazorca"]], [null, ["suelto", "hielo", "borrado"]]]);
+    expect(grouped.groups.at(-1)?.items.map((each) => each.aisleKey)).toEqual([null, "frozen", "c_borrado"]);
+  });
+
+  it("RF-LIS-27 CA2 y CA3: con todo en pasillos ocultos no hay cabeceras; sin vocabulario, el de sistema", () => {
+    const hidden = groupItems([item("hielo", "frozen", 1)], { byAisle: true, aisles });
+    expect([hidden.showHeaders, shape(hidden)]).toEqual([false, [[null, ["hielo"]]]]);
+    expect(shape(groupItems([item("pan", "bakery", 1), item("pera", "produce", 2), item("nueces", "c_granel", 3)], { byAisle: true }))).toEqual([["produce", ["pera"]], ["bakery", ["pan"]], [null, ["nueces"]]]);
+  });
+});
+
+describe("RF-LIS-24: agrupación por sección", () => {
+  const item = (id: string, sectionId: string | null | undefined, sortOrder: number, isChecked = false) => ({ id, sectionId, sortOrder, isChecked, createdAt: at(0) });
+
+  it("RF-LIS-24 CA1: primero lo que no tiene sección, o la tiene desconocida; después las secciones en su orden, también las vacías; dentro, los marcados al final", () => {
+    const items = [item("jabón", "aseo", 1, true), item("cepillo", "aseo", 2), item("suelto", null, 4), item("antiguo", undefined, 3), item("huérfano", "borrada", 1), item("camisa", "ropa", 1)];
+    expect(groupItemsBySection(items, [{ id: "ropa" }, { id: "vacía" }, { id: "aseo" }]).map((group) => [group.sectionId, group.items.map((each) => each.id)])).toEqual([
+      [null, ["huérfano", "antiguo", "suelto"]],
+      ["ropa", ["camisa"]],
+      ["vacía", []],
+      ["aseo", ["cepillo", "jabón"]],
+    ]);
+  });
+
+  it("RF-LIS-24 CA1: sin nada suelto no hay grupo «Sin sección»; sin secciones, uno solo", () => {
+    expect(groupItemsBySection([item("camisa", "ropa", 1)], [{ id: "ropa" }]).map((group) => group.sectionId)).toEqual(["ropa"]);
+    expect(groupItemsBySection([item("camisa", "ropa", 1)], []).map((group) => group.sectionId)).toEqual([null]);
+    expect(groupItemsBySection([], [])).toEqual([]);
   });
 });
