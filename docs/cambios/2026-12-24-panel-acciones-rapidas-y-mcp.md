@@ -1,6 +1,6 @@
 # Panel a gusto de cada miembro, botón «+», ajustes de módulo y plantillas de MCP
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #112)
 
 ## Por qué
 
