@@ -101,6 +101,8 @@ export function BudgetsPage({ household, month, onMonth }: { household: Househol
   // También quien salió del hogar: pudo gastar este mes.
   const members = useMembers(household.id, { includeInactive: true });
   const memberName = (memberId: string) => members.data?.items.find((member) => member.id === memberId)?.displayName ?? t("expenses.detail.unknownMember");
+  // Se espera a los nombres para pintar todo a la vez: si llegaran después, la lista saltaría.
+  const waitsMembers = household.type !== "PERSONAL" && members.isPending;
   const set = useSetBudget();
   const remove = useRemoveBudget();
   const [editing, setEditing] = useState<string | null>(null);
@@ -162,7 +164,7 @@ export function BudgetsPage({ household, month, onMonth }: { household: Househol
           ) : null}
         </div>
       ) : null}
-      {budgets.isPending ? <p className="text-sm text-muted">{t("common.loading")}</p> : null}
+      {budgets.isPending || waitsMembers ? <p className="text-sm text-muted">{t("common.loading")}</p> : null}
       {budgets.isError ? (
         <Card>
           <p role="alert" className="text-sm text-danger">
@@ -173,7 +175,7 @@ export function BudgetsPage({ household, month, onMonth }: { household: Househol
           </Button>
         </Card>
       ) : null}
-      {data ? (
+      {data && !waitsMembers ? (
         <>
           {manages && data.month < data.currentMonth ? <p className="text-sm text-muted">{t("expenses.budgets.pastMonth")}</p> : null}
           <Card>
@@ -207,8 +209,8 @@ export function BudgetsPage({ household, month, onMonth }: { household: Househol
                         {status ? t(`expenses.budgets.status.${status}`) : t("expenses.budgets.unknownStatus")}
                       </span>
                     </div>
-                    {/* En el hogar personal todo es de su dueño (RF-GAS-03). Hasta tener los nombres no se pinta. */}
-                    {household.type !== "PERSONAL" && !members.isPending ? <BudgetMembers item={item} category={name} name={memberName} amount={(cents) => money(cents, currency)} /> : null}
+                    {/* En el hogar personal todo es de su dueño (RF-GAS-03). */}
+                    {household.type !== "PERSONAL" ? <BudgetMembers item={item} category={name} name={memberName} amount={(cents) => money(cents, currency)} /> : null}
                     {editing === item.budget.categoryId ? (
                       <BudgetForm
                         label={t("expenses.budgets.amount", { currency })}

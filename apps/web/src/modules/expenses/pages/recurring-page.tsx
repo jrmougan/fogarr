@@ -35,6 +35,7 @@ export function RecurringPage({ household }: { household: HouseholdView }) {
   const resume = useResumeRecurringSeries();
   const [ending, setEnding] = useState<RecurringSeries | null>(null);
   const [pausing, setPausing] = useState<RecurringSeries | null>(null);
+  const [today] = useState(() => todayIn(household.timezone, new Date()));
   /** Lo último que se ha hecho, para un lector de pantalla. */
   const [announcement, setAnnouncement] = useState("");
   const manages = household.status === "ACTIVE" && can(household, "expenses.recurring.manage");
@@ -204,7 +205,7 @@ export function RecurringPage({ household }: { household: HouseholdView }) {
         }}
       >
         <p>{t("expenses.recurring.pauseBody")}</p>
-        {pausing && pausing.nextRunDate < todayIn(household.timezone, new Date()) ? <p>{t("expenses.recurring.pauseOverdue", { date: date(pausing.nextRunDate) })}</p> : null}
+        {pausing && pausing.nextRunDate < today ? <p>{t("expenses.recurring.pauseOverdue", { date: date(pausing.nextRunDate) })}</p> : null}
         {pause.isError ? (
           <p role="alert" className="text-danger">
             {failureText(pause.error, t)}
