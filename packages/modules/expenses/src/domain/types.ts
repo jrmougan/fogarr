@@ -92,7 +92,7 @@ export const settlementSchema = z.object({
   updatedAt: z.string(),
   can: settlementCapabilitiesSchema,
   /**
-   * @since 50 `CLOSING`: nadie lo ha declarado; lo propuso fogarr al pasar el hogar a «Saldando cuentas»
+   * @since 51 `CLOSING`: nadie lo ha declarado; lo propuso fogarr al pasar el hogar a «Saldando cuentas»
    * (RF-GAS-42). `DECLARED`, o sin valor: lo registró una persona.
    */
   origin: openEnum(EXPENSE_SETTLEMENT_ORIGINS).optional(),
@@ -299,7 +299,7 @@ export const expenseSplitSchema = z.object({
    */
   inputValue: z.number().int().nullable(),
   /**
-   * @since 50 Quién responde de esta parte en los saldos, si no es el propio miembro (RF-GAS-19): los
+   * @since 51 Quién responde de esta parte en los saldos, si no es el propio miembro (RF-GAS-19): los
    * tutores que tenía al registrarse el gasto y lo que se cargó a cada uno. Solo si los tenía.
    */
   chargedTo: z.array(z.object({ memberId: z.string(), amountCents: z.number().int().min(0) })).optional(),
@@ -569,10 +569,10 @@ export const memberBalanceSchema = z.object({
   pendingInCents: z.number().int(),
   /** Saldo corregido con los pagos pendientes: sobre él se calcula el plan. */
   projectedCents: z.number().int(),
-  /** @since 50 Tutores actuales de un miembro sin cuenta (RF-GAS-19), en orden canónico. Solo si tiene. */
+  /** @since 51 Tutores actuales de un miembro sin cuenta (RF-GAS-19), en orden canónico. Solo si tiene. */
   guardianMemberIds: z.array(z.string()).optional(),
   /**
-   * @since 50 Por quién responde este miembro como tutor, ya incluido en `balanceCents`. Solo si hay algo.
+   * @since 51 Por quién responde este miembro como tutor, ya incluido en `balanceCents`. Solo si hay algo.
    * `amountCents`: partes que se le han cargado en TODOS los gastos (no es lo que queda por pagar).
    * `carriedCents`: lo que ese miembro ya debía y asumió este tutor. También es un total, no lo pendiente.
    */
@@ -761,7 +761,7 @@ export const memberProfileSchema = z.object({
   includeInDefaultSplit: z.boolean(),
   /** Peso por defecto en un reparto por pesos. */
   defaultShares: z.number().int(),
-  /** @since 50 Tutores que responden de su parte en los gastos nuevos (RF-GAS-19); vacío si no tiene. */
+  /** @since 51 Tutores que responden de su parte en los gastos nuevos (RF-GAS-19); vacío si no tiene. */
   guardianMemberIds: z.array(z.string()).optional(),
 });
 export type MemberProfile = z.infer<typeof memberProfileSchema>;
