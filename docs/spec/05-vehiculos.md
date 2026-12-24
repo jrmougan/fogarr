@@ -760,6 +760,7 @@ export const vehiclesDescriptor: ModuleDescriptor = {
   events: [/* los del apartado 9.1, con su esquema zod y `audit` */],
   dashboard: [{ id: "vehicles.upcoming", order: 40, size: "wide", permission: "vehicles.vehicle.read" }],
   settings: { schema: vehiclesSettingsSchema, defaults: vehiclesSettingsDefaults, href: "/vehicles/settings", permission: "vehicles.settings.manage" },   // apartado 4.3
+  quickActions: [{ id: "vehicles.newRefuel", labelKey: "vehicles.quickAction.newRefuel", icon: "Fuel", href: "/vehicles/refuel", order: 40, permission: "vehicles.log.create" }],
   offline: { level: "queue" },
 };
 ```

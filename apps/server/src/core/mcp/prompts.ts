@@ -69,8 +69,8 @@ export function createPromptCatalog(deps: McpDeps, guarded: GuardedRun, modules:
   return {
     names: entries.map(({ prompt }) => prompt.name),
     async list(actor) {
-      const { scoped, accessible } = await moduleFilter(deps, actor);
-      return entries.filter((entry) => accessible(entry.moduleId)).map(({ listed }) => (scoped ? listed.scoped : listed.open));
+      const { scoped, usable } = await moduleFilter(deps, actor);
+      return entries.filter((entry) => usable(entry.moduleId, entry.prompt.permission)).map(({ listed }) => (scoped ? listed.scoped : listed.open));
     },
     async get(name, args, call) {
       const entry = byName.get(name);

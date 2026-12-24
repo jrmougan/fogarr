@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeDescriptor } from "../testing";
 import { validateDescriptor, type QuickActionDef } from "./module";
-import { arrangeWidgets, barModules, mergeArrangement, quickActionsFor } from "./personalization";
+import { arrangeWidgets, barModules, mergeArrangement, mergeBar, quickActionsFor } from "./personalization";
 
 const items = (...ids: string[]) => ids.map((id) => ({ id }));
 const ids = (list: ReadonlyArray<{ id: string }>) => list.map((item) => item.id);
@@ -86,5 +86,21 @@ describe("RF-NUC-66: acciones rápidas de un miembro", () => {
       }),
     );
     expect(problems).toHaveLength(5);
+  });
+});
+
+describe("RF-NUC-65: guardar la barra", () => {
+  it("RF-NUC-65 (c): al cambiarla con un módulo elegido desactivado, este conserva su hueco y vuelve a él", () => {
+    const saved = ["vehicles", "lists", "pets"];
+    const available = ["expenses", "lists", "pets"];
+    const next = mergeBar(saved, ["pets", "lists", "expenses"], available);
+    expect(next).toEqual(["vehicles", "pets", "lists", "expenses"]);
+    expect(barModules(available, next)).toEqual(["pets", "lists", "expenses"]);
+    expect(barModules([...available, "vehicles"], next)).toEqual(["vehicles", "pets", "lists"]);
+  });
+
+  it("RF-NUC-65 (c): lo que se ve y se ha quitado de la barra no vuelve, y el del medio sigue en medio", () => {
+    expect(mergeBar(["lists", "vehicles", "pets"], ["expenses", "pets"], ["expenses", "lists", "pets"])).toEqual(["expenses", "vehicles", "pets"]);
+    expect(mergeBar(null, ["lists"], ["lists"])).toEqual(["lists"]);
   });
 });

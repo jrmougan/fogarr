@@ -12,6 +12,9 @@ import type { ModuleId } from "./entity-ref";
 /** Módulos que un miembro elige para su barra inferior, entre «Inicio» y «Más» (RF-NUC-62). */
 export const MAX_BAR_MODULES = 3;
 
+/** Los que admite lo guardado: los de la barra y los elegidos que hoy no se ven, que conservan su sitio. */
+export const MAX_SAVED_BAR_MODULES = 20;
+
 export interface DashboardArrangement {
   /** Ids de widget en el orden elegido. */
   order: readonly string[];
@@ -60,6 +63,18 @@ export function mergeArrangement(saved: DashboardArrangement | null, next: Dashb
 export function barModules<T extends string>(available: readonly T[], chosen: readonly string[] | null): T[] {
   const picked = [...new Set(chosen ?? [])].flatMap((id) => available.filter((module) => module === id));
   return [...picked, ...available.filter((id) => !picked.includes(id))].slice(0, MAX_BAR_MODULES);
+}
+
+/**
+ * Lo que hay que guardar cuando la barra pasa a ser `next`: cada módulo elegido que ahora no se ve
+ * (`available` no lo trae) sigue en el mismo hueco, para cuando vuelva.
+ */
+export function mergeBar(saved: readonly string[] | null, next: readonly string[], available: readonly string[]): string[] {
+  const result = [...next];
+  [...new Set(saved ?? [])].forEach((id, index) => {
+    if (!available.includes(id) && !result.includes(id)) result.splice(index, 0, id);
+  });
+  return result.slice(0, MAX_SAVED_BAR_MODULES);
 }
 
 export interface QuickActionView {

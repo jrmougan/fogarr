@@ -10,7 +10,7 @@ Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-co
 
 Panel y barra inferior de cada miembro, y prioridad de las tareas (`docs/cambios/2026-12-24-panel-acciones-rapidas-y-mcp.md`; RF-NUC-65 y RF-MAN-27).
 
-- Nuevo `core.members.setPreferences` (`PUT …/members/{memberId}/preferences`): `dashboard` (`{ order, hidden }`) y `bar` (hasta 3 módulos); lo omitido no cambia y `null` vuelve a lo original. Solo las propias: 403 con las de otro miembro.
+- Nuevo `core.members.setPreferences` (`PUT …/members/{memberId}/preferences`): `dashboard` (`{ order, hidden }`) y `bar` (módulos en orden: se enseñan los tres primeros que se puedan ver; hasta 20, para que uno desactivado conserve su hueco); lo omitido no cambia y `null` vuelve a lo original. Solo las propias: 403 con las de otro miembro.
 - `core.households.get` y las rutas que devuelven el hogar ganan `preferences`.
 - `maintenance.tasks.list` admite `priority`.
 

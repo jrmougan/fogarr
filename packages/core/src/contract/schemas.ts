@@ -17,7 +17,7 @@ import {
 import { CREATABLE_HOUSEHOLD_TYPES } from "../kernel/household-policy";
 import { INVITE_MAX_USES, INVITE_ROLES, INVITE_STATUSES, REGISTRATION_POLICIES } from "../kernel/invite-policy";
 import { ASSIGNABLE_ROLES, MANAGED_MEMBER_ROLES } from "../kernel/member-policy";
-import { MAX_BAR_MODULES } from "../kernel/personalization";
+import { MAX_SAVED_BAR_MODULES } from "../kernel/personalization";
 import {
   isReminderDate,
   isReminderInstant,
@@ -97,7 +97,7 @@ const dashboardArrangementSchema = z.object({ order: z.array(widgetIdSchema).max
 export const memberPreferencesSchema = z.object({
   /** Orden de los widgets y cuáles están ocultos. */
   dashboard: z.object({ order: z.array(z.string()), hidden: z.array(z.string()) }).nullable(),
-  /** Módulos de la barra inferior, en orden. */
+  /** Módulos elegidos para la barra inferior, en orden. Se enseñan los tres primeros que se puedan ver. */
   bar: z.array(z.string()).nullable(),
 });
 export type MemberPreferences = z.infer<typeof memberPreferencesSchema>;
@@ -105,7 +105,7 @@ export type MemberPreferences = z.infer<typeof memberPreferencesSchema>;
 /** `members.setPreferences`: lo que no se envía no cambia; `null` vuelve a lo original. */
 export const memberPreferencesInputSchema = z.object({
   dashboard: dashboardArrangementSchema.nullable().optional(),
-  bar: z.array(z.string().max(40).regex(/^[a-z][a-z0-9]*$/)).min(1).max(MAX_BAR_MODULES).nullable().optional(),
+  bar: z.array(z.string().max(40).regex(/^[a-z][a-z0-9]*$/)).min(1).max(MAX_SAVED_BAR_MODULES).nullable().optional(),
 });
 export type MemberPreferencesInput = z.infer<typeof memberPreferencesInputSchema>;
 

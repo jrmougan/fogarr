@@ -174,7 +174,7 @@ describe("barra inferior", () => {
     await userEvent.selectOptions(slot(1), "lists");
     expect(slots()).toEqual(["lists", "expenses"]);
     await save();
-    expect(sent).toEqual([{ bar: ["lists", "expenses", "vehicles"] }]);
+    expect(sent).toEqual([{ bar: ["vehicles", "lists", "expenses"] }]);
   });
 
   it("RF-NUC-65 (web, barra): sin ningún módulo no hay huecos que elegir", async () => {

@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 import { useSetMemberPreferences } from "@fogarr/core/client";
 import type { MemberPreferencesInput } from "@fogarr/core/contract";
-import { arrangeWidgets, barModules, MAX_BAR_MODULES, mergeArrangement, type DashboardArrangement } from "@fogarr/core/kernel";
+import { arrangeWidgets, barModules, mergeArrangement, mergeBar, type DashboardArrangement } from "@fogarr/core/kernel";
 import { failureText } from "@/core/api";
 import { dashboardWidgets, moduleNavigation, visibleNavigation, type CoreWidget, type HouseholdView, type WebRegistry } from "@/core/household";
 import { Button, Card, ConfirmDialog, Icon, SelectField, Switch } from "@/ui";
@@ -124,11 +124,9 @@ export function CustomizePage({
     const before = arrangementOf(arrangeWidgets(available, savedDashboard));
     const dashboardChanged = !sameList(next.order, before.order) || !sameList(next.hidden, before.hidden);
     const barChanged = !sameList(bar, barModules(modules, savedBar));
-    // Con huecos libres, lo elegido que ahora no se ve conserva el suyo.
-    const unseen = (savedBar ?? []).filter((id) => !modules.some((module) => module === id));
     return {
       ...(dashboardChanged ? { dashboard: mergeArrangement(savedDashboard, next) } : {}),
-      ...(barChanged ? { bar: [...bar, ...unseen].slice(0, MAX_BAR_MODULES) } : {}),
+      ...(barChanged ? { bar: mergeBar(savedBar, bar, modules) } : {}),
     };
   }
 

@@ -195,7 +195,10 @@
       "list": "Lista",
       "open": "Abrir «{name}»",
       "added": "«{name}», añadido a «{list}»",
-      "failed": "No se ha añadido «{name}». {reason}",
+      "failed": "No se ha añadido «{name}» a «{list}». {reason}",
+      "retry": "Reintentar «{name}»",
+      "dismiss": "Quitar el aviso de «{name}»",
+      "dismissShort": "Quitar",
       "noLists": "Todavía no hay ninguna lista",
       "createList": "Crear una lista",
       "readOnly": "El hogar está archivado: no se puede añadir nada"

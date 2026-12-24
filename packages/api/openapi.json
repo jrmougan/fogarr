@@ -30836,7 +30836,7 @@
                       {
                         "type": "array",
                         "minItems": 1,
-                        "maxItems": 3,
+                        "maxItems": 20,
                         "items": {
                           "type": "string",
                           "maxLength": 40,

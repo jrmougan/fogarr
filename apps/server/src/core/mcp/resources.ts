@@ -89,8 +89,8 @@ export function createResourceCatalog(deps: McpDeps, guarded: GuardedRun, module
       ];
     },
     async templates(actor) {
-      const { accessible } = await moduleFilter(deps, actor);
-      return entries.filter(({ moduleId }) => accessible(moduleId)).map(({ resource, suffix }) => ({ ...listed(resource), uriTemplate: `${HOUSEHOLDS_URI}/{householdId}/${suffix}` }));
+      const { usable } = await moduleFilter(deps, actor);
+      return entries.filter(({ moduleId, resource }) => usable(moduleId, resource.permission)).map(({ resource, suffix }) => ({ ...listed(resource), uriTemplate: `${HOUSEHOLDS_URI}/{householdId}/${suffix}` }));
     },
     async read(uri, call) {
       const [, householdId, suffix = ""] = MODULE_URI.exec(uri) ?? [];

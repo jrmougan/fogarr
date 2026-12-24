@@ -882,7 +882,7 @@ Las rutas cuelgan de `/api/v1/households/{householdId}/maintenance`. El nombre d
 | `warranties.create` | `POST /assets/{assetId}/warranties` | `maintenance.asset.update` | `createWarrantySchema` | Garantía |
 | `warranties.get` | `GET /warranties/{warrantyId}` | `maintenance.asset.read` | — | Garantía con su `assetId` (la usa la ruta de redirección del apartado 8.1) |
 | `warranties.update` · `warranties.remove` | `PATCH` · `DELETE /warranties/{warrantyId}` | `maintenance.asset.update` | `updateWarrantySchema` | Garantía / borrado |
-| `tasks.list` | `GET /tasks` | `maintenance.task.read` | `propertyId?`, `assetId?`, `roomId?`, `assigneeMemberId?` (`me` = el filtro «Mías» de RF-MAN-26 (b)), `status?`, `dueBefore?`, `cursor`, `limit` | Tareas |
+| `tasks.list` | `GET /tasks` | `maintenance.task.read` | `propertyId?`, `assetId?`, `roomId?`, `assigneeMemberId?` (`me` = el filtro «Mías» de RF-MAN-26 (b)), `status?`, `priority?`, `dueBefore?`, `cursor`, `limit` | Tareas |
 | `tasks.create` | `POST /tasks` | `maintenance.task.create` | `createTaskSchema` (admite `templateKey`, `supplies` y, por turnos, la lista ordenada `rotationMemberIds`) | Tarea |
 | `tasks.get` | `GET /tasks/{taskId}` | `maintenance.task.read` | — | Tarea con asignados, turno actual y siguiente, y últimas intervenciones |
 | `tasks.update` | `PATCH /tasks/{taskId}` | `maintenance.task.update` | `updateTaskSchema` | Tarea |
@@ -994,6 +994,7 @@ export const maintenanceDescriptor: ModuleDescriptor = {
     { id: "maintenance.openIssues", order: 51, size: "small", permission: "maintenance.issue.read" },
   ],
   settings: { schema: maintenanceSettingsSchema, defaults: MAINTENANCE_DEFAULT_SETTINGS, href: "/maintenance/settings", permission: "maintenance.property.update" },
+  quickActions: [{ id: "maintenance.newTask", labelKey: "maintenance.quickAction.newTask", icon: "Wrench", href: "/maintenance/tasks/new", order: 50, permission: "maintenance.task.create" }],
   offline: { level: "queue" },
 };
 ```

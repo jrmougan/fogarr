@@ -72,7 +72,7 @@ const item = (listId: string, { id, name, quantity = null, unit = null }: Partia
 });
 
 const reads: string[] = [];
-async function show({ lists = LISTS, home = household, refuse = false }: { lists?: typeof LISTS; home?: HouseholdView; refuse?: boolean } = {}) {
+async function show({ lists = LISTS, home = household, refuse = () => false }: { lists?: typeof LISTS; home?: HouseholdView; refuse?: () => boolean } = {}) {
   const writes: Array<[string, Record<string, unknown>]> = [];
   reads.length = 0;
   await renderWithApp(<AddToListPage household={home} />, {
@@ -81,7 +81,7 @@ async function show({ lists = LISTS, home = household, refuse = false }: { lists
       if (request.method === "POST") {
         const body = (await request.json()) as Record<string, unknown>;
         writes.push([path, body]);
-        if (refuse) return Response.json({ defined: true, code: "ITEM_LIMIT_REACHED", status: 409, message: "La lista ya tiene el máximo de elementos" }, { status: 409 });
+        if (refuse()) return Response.json({ defined: true, code: "ITEM_LIMIT_REACHED", status: 409, message: "La lista ya tiene el máximo de elementos" }, { status: 409 });
         return Response.json({ item: item("l2", body as Partial<Item>), revision: 2 }, { status: 201 });
       }
       reads.push(path);
@@ -136,13 +136,30 @@ describe("RF-NUC-66 (Listas): añadir a la lista desde el botón «+»", () => {
     await waitFor(() => expect(writes).toHaveLength(1));
   });
 
-  it("RF-NUC-66: si el servidor lo rechaza dice qué y por qué, y lo tecleado vuelve al campo", async () => {
-    await show({ refuse: true });
+  it("RF-NUC-66: si el servidor lo rechaza dice qué, dónde y por qué; seguir escribiendo no lo borra, y se puede reintentar o quitar", async () => {
+    let refuse = true;
+    const writes = await show({ refuse: () => refuse });
     const field = await input();
-    await userEvent.type(field, "2 leche{Enter}");
-    expect((await screen.findByRole("alert")).textContent).toContain("No se ha añadido «leche». La lista ya tiene el máximo de elementos");
-    expect(field.value).toBe("2 leche");
+    await userEvent.type(field, "2 leche{Enter}tomates");
+    const failed = async () => (await screen.findByRole("alert")).textContent;
+    expect(await failed()).toContain("No se ha añadido «leche» a «Compra». La lista ya tiene el máximo de elementos");
+    await userEvent.type(field, " cherry");
+    expect(await failed()).toContain("«leche»");
+    expect(field.value).toBe("tomates cherry");
     expect(added()).toEqual([]);
+
+    refuse = false;
+    await userEvent.click(screen.getByRole("button", { name: "Reintentar «leche»" }));
+    await waitFor(() => expect(added()).toEqual(["«leche», añadido a «Compra»"]));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(document.activeElement).toBe(field);
+    expect(writes).toHaveLength(2);
+    expect(writes[1]).toEqual(writes[0]);
+
+    refuse = true;
+    await userEvent.type(field, "{Enter}");
+    await userEvent.click(await screen.findByRole("button", { name: "Quitar el aviso de «tomates cherry»" }));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("RF-NUC-66: sin listas lo dice y enlaza a crear una, a quien puede", async () => {

@@ -142,12 +142,17 @@ export function createGuardedRun(deps: McpDeps): GuardedRun {
 /**
  * Qué módulos se ofrecen a esta clave en las listas: todos si vale para varios hogares; si está
  * limitada a uno, los activos y accesibles en él. Lanza si la persona ya no es miembro de ese hogar.
+ * `usable` mira además el permiso en ese hogar.
  */
-export async function moduleFilter(deps: McpDeps, actor: Actor): Promise<{ scoped: boolean; accessible(moduleId: ModuleId | "core"): boolean }> {
+export async function moduleFilter(deps: McpDeps, actor: Actor): Promise<{ scoped: boolean; accessible(moduleId: ModuleId | "core"): boolean; usable(moduleId: ModuleId, permission: string): boolean }> {
   const scope = actor.apiKey?.householdId ?? null;
-  if (scope === null) return { scoped: false, accessible: () => true };
+  if (scope === null) return { scoped: false, accessible: () => true, usable: () => true };
   const { ctx } = await deps.loadHouseholdContext(actor, scope, deps.now());
-  return { scoped: true, accessible: (moduleId) => moduleId === "core" || ctx.canAccessModule(moduleId) };
+  return {
+    scoped: true,
+    accessible: (moduleId) => moduleId === "core" || ctx.canAccessModule(moduleId),
+    usable: (moduleId, permission) => ctx.canAccessModule(moduleId) && ctx.can(permission),
+  };
 }
 
 /** Código JSON-RPC que la especificación de MCP reserva a un recurso que no existe. */

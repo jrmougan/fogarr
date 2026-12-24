@@ -141,7 +141,7 @@ describe.skipIf(!integrationDatabaseAvailable())("preferencias del miembro (Post
       { dashboard: { order: [`pets.${"a".repeat(100)}`], hidden: [] } },
       { dashboard: { order: Array.from({ length: 201 }, (_, index) => `pets.w${index}`), hidden: [] } },
       { dashboard: { order: ["pets.today"] } },
-      { bar: ["expenses", "lists", "pets", "vehicles"] },
+      { bar: Array.from({ length: 21 }, (_, index) => `modulo${index}`) },
       { bar: ["../expenses"] },
       { bar: [] },
       { bar: "expenses" },

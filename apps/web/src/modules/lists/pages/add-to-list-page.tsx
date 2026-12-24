@@ -21,11 +21,58 @@ interface Added {
   text: string;
 }
 
+interface NewItem {
+  id: string;
+  name: string;
+  quantity: string | null;
+  unit: string | null;
+}
+
+/** Lo que no se ha podido añadir: sigue a la vista, con su lista, hasta reintentarlo o quitarlo. */
+interface Failure {
+  item: NewItem;
+  list: ListSummary;
+  reason: string;
+}
+
+function FailedItem({ household, failure, onAdded, onFailed, onDismiss }: { household: HouseholdView; failure: Failure; onAdded(item: NewItem, list: ListSummary): void; onFailed(failure: Failure): void; onDismiss(id: string): void }) {
+  const t = useTranslations();
+  const { item, list, reason } = failure;
+  const add = useAddItem(household.id, list.id, household.member.id);
+
+  async function retry(): Promise<void> {
+    if (add.isPending) return;
+    try {
+      // Con el mismo id: si la primera vez llegó a guardarse, no se duplica.
+      await add.mutateAsync(item);
+      onAdded(item, list);
+    } catch (error) {
+      onFailed({ item, list, reason: failureText(error, t) });
+    }
+  }
+
+  return (
+    <li className="flex flex-col gap-1">
+      <p role="alert" className="text-sm break-words text-danger">
+        {t("lists.add.failed", { name: item.name, list: list.name, reason })}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" aria-disabled={add.isPending} aria-label={t("lists.add.retry", { name: item.name })} onClick={() => void retry()}>
+          {t("common.retry")}
+        </Button>
+        <Button variant="ghost" aria-label={t("lists.add.dismiss", { name: item.name })} onClick={() => onDismiss(item.id)}>
+          {t("lists.add.dismissShort")}
+        </Button>
+      </div>
+    </li>
+  );
+}
+
 /**
  * El campo, para UNA lista: la página lo vuelve a montar al elegir otra. Lo tecleado y lo que pasa
  * con cada alta lo guarda ella, que sigue ahí cuando llega la respuesta.
  */
-function AddForm({ household, list, text, onText, onAdded, onFailed }: { household: HouseholdView; list: ListSummary; text: string; onText(text: string): void; onAdded(added: Added): void; onFailed(message: string, typed: string): void }) {
+function AddForm({ household, list, text, onText, onAdded, onFailed }: { household: HouseholdView; list: ListSummary; text: string; onText(text: string): void; onAdded(item: NewItem, list: ListSummary): void; onFailed(failure: Failure): void }) {
   const t = useTranslations();
   const add = useAddItem(household.id, list.id, household.member.id);
   const snapshot = useListSnapshot(household.id, list.id);
@@ -40,16 +87,16 @@ function AddForm({ household, list, text, onText, onAdded, onFailed }: { househo
       setDuplicate(existing.name);
       return;
     }
-    const item = { id: newItemId(), name: parsed.name.slice(0, ITEM_NAME_MAX), quantity: parsed.quantity, unit: parsed.unit };
+    const item: NewItem = { id: newItemId(), name: parsed.name.slice(0, ITEM_NAME_MAX), quantity: parsed.quantity, unit: parsed.unit };
     // El campo queda libre ya: se pueden encadenar varios sin esperar a cada respuesta.
     onText("");
     setDuplicate(null);
     input.current?.focus();
     try {
       await add.mutateAsync(item);
-      onAdded({ id: item.id, text: t("lists.add.added", { name: item.name, list: list.name }) });
+      onAdded(item, list);
     } catch (error) {
-      onFailed(t("lists.add.failed", { name: item.name, reason: failureText(error, t) }), text);
+      onFailed({ item, list, reason: failureText(error, t) });
     }
   }
 
@@ -104,7 +151,7 @@ export function AddToListPage({ household }: { household: HouseholdView }) {
   const [chosen, setChosen] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [added, setAdded] = useState<Added[]>([]);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failures, setFailures] = useState<Failure[]>([]);
   const page = useRef<HTMLDivElement>(null);
   const items = (lists.data?.items ?? []).filter((list) => list.archivedAt === null);
   const list = items.find((item) => item.id === chosen) ?? items.find((item) => item.type === "SHOPPING") ?? items[0];
@@ -114,6 +161,15 @@ export function AddToListPage({ household }: { household: HouseholdView }) {
   useEffect(() => {
     if (ready) page.current?.querySelector("input")?.focus();
   }, [ready]);
+
+  const dropFailure = (id: string) => setFailures((current) => current.filter((failure) => failure.item.id !== id));
+  function noteAdded(item: NewItem, target: ListSummary): void {
+    dropFailure(item.id);
+    setAdded((current) => [{ id: item.id, text: t("lists.add.added", { name: item.name, list: target.name }) }, ...current].slice(0, SHOWN_ADDED));
+  }
+  const noteFailed = (failure: Failure) => setFailures((current) => [...current.filter(({ item }) => item.id !== failure.item.id), failure]);
+  // El botón pulsado desaparece con su aviso: el foco vuelve al campo, no al principio de la página.
+  const focusField = () => page.current?.querySelector("input")?.focus();
 
   return (
     <div ref={page} className="flex max-w-xl flex-col gap-4" data-testid="add-to-list-page">
@@ -156,21 +212,29 @@ export function AddToListPage({ household }: { household: HouseholdView }) {
             household={household}
             list={list}
             text={text}
-            onText={(next) => {
-              setText(next);
-              setFailure(null);
-            }}
-            onAdded={(entry) => setAdded((current) => [entry, ...current].slice(0, SHOWN_ADDED))}
-            onFailed={(message, typed) => {
-              setFailure(message);
-              // Lo que no se ha podido añadir vuelve al campo, salvo que ya se esté escribiendo otra cosa.
-              setText((current) => (current === "" ? typed : current));
-            }}
+            onText={setText}
+            onAdded={noteAdded}
+            onFailed={noteFailed}
           />
-          {failure ? (
-            <p role="alert" className="text-sm text-danger">
-              {failure}
-            </p>
+          {failures.length > 0 ? (
+            <ul className="flex flex-col gap-3" data-testid="add-to-list-failed">
+              {failures.map((failure) => (
+                <FailedItem
+                  key={failure.item.id}
+                  household={household}
+                  failure={failure}
+                  onAdded={(item, target) => {
+                    noteAdded(item, target);
+                    focusField();
+                  }}
+                  onFailed={noteFailed}
+                  onDismiss={(id) => {
+                    dropFailure(id);
+                    focusField();
+                  }}
+                />
+              ))}
+            </ul>
           ) : null}
         </>
       ) : null}

@@ -171,9 +171,10 @@ test("RF-NUC-66 (a) y (c), RF-NUC-59 (web): cambia con los módulos y con el est
     await expect(page.getByTestId("nav-quick-sidebar")).toHaveCount(0);
     await expect(page.getByTestId((await hasBottomBar(page)) ? "nav-more" : "nav-sidebar")).toBeVisible();
     // Ni entrando por la URL se ofrece el alta. Sin permiso en un hogar archivado, la ruta no existe.
-    await page.goto(`${home}/lists/add`);
-    await expect(page.getByTestId("add-to-list-read-only").or(page.getByTestId("not-found"))).toBeVisible();
-    await expect(page.getByTestId("add-to-list-form")).toHaveCount(0);
+    for (const path of ["/lists/add", "/vehicles/refuel"]) {
+      await page.goto(`${home}${path}`);
+      await expect(page.getByTestId("not-found"), path).toBeVisible();
+    }
   });
 });
 

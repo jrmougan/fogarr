@@ -20,7 +20,9 @@ export function RefuelStartPage({ household, onOnly }: { household: HouseholdVie
   const vehicles = useVehicles(household.id);
   const writable = mayDo(household, "vehicles.log.create");
   const offered = refuelVehicles(vehicles.data?.items ?? []);
-  const only = writable && offered.length === 1 ? offered[0]?.id : undefined;
+  const single = offered.length === 1;
+  // Con la lista de la caché releyéndose puede haber otro recién dado de alta: no se salta hasta saberlo.
+  const only = writable && single && !vehicles.isFetching ? offered[0]?.id : undefined;
   useEffect(() => {
     if (only) onOnly(only);
     // `onOnly` navega: solo cuenta que haya un único vehículo.
@@ -64,7 +66,7 @@ export function RefuelStartPage({ household, onOnly }: { household: HouseholdVie
               );
             }
             // Con uno solo se está saliendo ya hacia su alta.
-            if (only) return <p className="text-sm text-muted">{t("common.loading")}</p>;
+            if (single) return <p className="text-sm text-muted">{t("common.loading")}</p>;
             return (
               <>
                 <p className="text-sm text-muted">{t("vehicles.refuels.choose")}</p>
