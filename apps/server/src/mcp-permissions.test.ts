@@ -33,6 +33,8 @@ const EQUIVALENT: Record<string, string> = {
   expenses_list_categories: "expenses.categories.list",
   expenses_list_tags: "expenses.tags.list",
   expenses_list_recurring: "expenses.recurring.list",
+  // `resume` exige lo mismo.
+  expenses_set_recurring_status: "expenses.recurring.pause",
   lists_list_lists: "lists.lists.list",
   lists_get_list: "lists.lists.get",
   lists_create_list: "lists.lists.create",

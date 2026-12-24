@@ -12,6 +12,7 @@ Gastos, comodidad (`docs/cambios/2026-12-24-gastos-comodidad.md`; RF-GAS-50 y 52
 
 - Nuevos `expenses.recurring.update` (`PUT …/expenses/recurring/{seriesId}`; 409 `SERIES_CONFLICT` y `SERIES_ENDED`, 422 `INVALID_END_DATE`), `.pause` y `.resume` (`POST …/pause` y `…/resume`; 409 `SERIES_ENDED` y `SERIES_PAST_END`).
 - Cada presupuesto de `expenses.budgets.list` gana `members`: la parte de cada miembro en lo gastado.
+- Cada serie gana `firstDate`: la fecha de su primer gasto. `startDate` es el ancla y cambia con cada cuánto se repite.
 
 ## Revisión 51 (sin publicar)
 
