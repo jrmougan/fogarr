@@ -2,6 +2,8 @@ import sharp from "sharp";
 import { expect } from "vitest";
 import type { Page } from "@fogarr/core/contract";
 import type { Aisle, ItemResult, List, ListItem, ListSection, ListSnapshot, Suggestion, SuggestionListInput } from "@fogarr/module-lists/domain/types";
+import { tenantDb } from "@/core/db";
+import { subscribersOf } from "@/core/events";
 import { loadHouseholdContext } from "@/core/households";
 import type { HouseholdContext } from "@/core/kernel";
 import { integrationDb } from "@/core/testing/integration";
@@ -23,8 +25,8 @@ export interface Home {
   shopping: string;
 }
 
-export async function startListsServer(prefix: string) {
-  const h = await startHouseholdServer(prefix);
+export async function startListsServer(prefix: string, extraEnv: Record<string, string> = {}) {
+  const h = await startHouseholdServer(prefix, extraEnv);
   const [ana, dani, carlos, mario, eva] = [await h.person("Ana"), await h.person("Dani"), await h.person("Carlos"), await h.person("Mario"), await h.person("Eva")];
 
   async function home(name = "Casa"): Promise<Home> {
@@ -61,7 +63,24 @@ export async function startListsServer(prefix: string) {
   const check = (at: Home, user: Person, item: Pick<ListItem, "id" | "listId">) => ok(user.send("POST", L(at, `/lists/${item.listId}/items/${item.id}/check`)));
   const addSection = async (at: Home, user: Person, listId: string, body: Record<string, unknown>): Promise<ListSection> => (await ok<{ section: ListSection }>(user.send("POST", L(at, `/lists/${listId}/sections`), body))).section;
   const snapshot = (at: Home, user: Person, listId: string) => ok<ListSnapshot>(user.send("GET", L(at, `/lists/${listId}`)));
-  const share = (at: Home, user: Person, listId: string, visibility: "HOUSEHOLD" | "PRIVATE") => ok(user.send("PATCH", L(at, `/lists/${listId}`), { visibility }));
+  const share = (at: Home, user: Person, listId: string, visibility: "HOUSEHOLD" | "PRIVATE") => ok(user.send("PATCH", L(at, `/lists/${listId}`), { visibility, sharedWithMemberIds: [] }));
+
+  /** Con quién se comparte: `RESTRICTED` con esos miembros. */
+  const restrict = (at: Home, user: Person, listId: string, sharedWithMemberIds: string[]) => ok<List>(user.send("PATCH", L(at, `/lists/${listId}`), { visibility: "RESTRICTED", sharedWithMemberIds }));
+  const setMembers = (at: Home, user: Person, listId: string, memberIds: string[]) => user.send("PUT", L(at, `/lists/${listId}/members`), { memberIds });
+
+  /** Entrega a Listas los eventos que esperan en ese hogar, como haría la cola, que aquí está parada. */
+  async function deliver(at: Pick<Home, "id">, options: { times?: number } = {}): Promise<number> {
+    const rows = await integrationDb().deleteFrom("core_event_outbox").where("householdId", "=", at.id).where("consumer", "=", "lists").returningAll().execute();
+    for (const row of rows.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())) {
+      const subscriber = subscribersOf(registry.manifests).find((candidate) => candidate.event === row.event && candidate.consumer === "lists");
+      const handler = await subscriber?.handler();
+      for (let time = 0; time < (options.times ?? 1); time += 1) {
+        await handler?.({ id: row.id, event: row.event, householdId: at.id, payload: row.payload, actor: { kind: row.actorKind as "user", memberId: row.actorMemberId }, occurredAt: row.occurredAt, db: tenantDb(integrationDb(), at.id), now: new Date() });
+      }
+    }
+    return rows.length;
+  }
 
   const suggestionsReply = (at: Home, user: Person, query: SuggestionListInput = {}) =>
     user.send("GET", L(at, `/suggestions?${new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)])).toString()}`));
@@ -87,7 +106,7 @@ export async function startListsServer(prefix: string) {
   const pdf = Buffer.from("%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
 
   return {
-    ...h, ana, dani, carlos, mario, eva, home, contextOf, L, ok, newList, addItem, editItem, check, addSection, snapshot, share,
+    ...h, ana, dani, carlos, mario, eva, home, contextOf, L, ok, newList, addItem, editItem, check, addSection, snapshot, share, restrict, setMembers, deliver,
     suggestionsReply, suggestions, suggested, aisles, history, raw, upload, image, pdf,
   };
 }

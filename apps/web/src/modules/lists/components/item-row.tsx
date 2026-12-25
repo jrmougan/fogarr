@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useLocale, useTranslations } from "use-intl";
+import type { PlainDate } from "@fogarr/core/lib/dates";
 import type { ListTypeCapabilities } from "@fogarr/module-lists/domain/list-types";
 import { parseQuantity } from "@fogarr/module-lists/domain/quantity";
 import { ITEM_NAME_MAX, ITEM_NOTE_MAX, ITEM_UNIT_MAX, ITEM_URL_MAX, type ListItem, type ListSection } from "@fogarr/module-lists/domain/types";
@@ -8,6 +9,7 @@ import { formatMoney } from "@fogarr/core/lib/money";
 import { AttachmentImage, AttachmentUploader, ImageViewer } from "@/core/components";
 import { Button, Icon, SelectField, TextField } from "@/ui";
 import { cn } from "@/ui/cn";
+import { useDueText } from "./due-text";
 import { itemLink } from "./item-link";
 import { parsePrice, priceText } from "./price-text";
 import type { AisleVocabulary } from "./use-aisle-vocabulary";
@@ -39,6 +41,8 @@ export interface ItemRowContext {
   /** Moneda del hogar; vacía mientras se carga. */
   currency: string;
   assignees: ReadonlyArray<{ id: string; name: string }>;
+  /** «Hoy» en la zona del hogar. */
+  today: PlainDate;
 }
 
 export interface ItemChanges {
@@ -51,13 +55,16 @@ export interface ItemChanges {
   sectionId: string | null;
   url: string | null;
   estimatedPriceCents: number | null;
+  dueDate: string | null;
 }
 
 /**
  * Fila de un elemento (apartado 6.2): círculo de marcado de 44 px a la izquierda (toda la
  * casilla es el objetivo), nombre, cantidad, nota y a quién está asignado; los marcados
  * tachados y atenuados. Con permiso de edición, tocar el nombre abre la edición en línea. La foto
- * (RF-LIS-28) se amplía al tocar su miniatura y el enlace de un deseo se abre en otra pestaña.
+ * (RF-LIS-28) se amplía al tocar su miniatura y el enlace de un deseo se abre en otra pestaña. Una tarea
+ * con fecha la enseña, y si está vencida lo dice (RF-LIS-23 CA4). `highlighted`: se ha llegado a ella desde
+ * un aviso; se desplaza a la vista y se señala.
  */
 export function ItemRow({
   item,
@@ -76,6 +83,7 @@ export function ItemRow({
   canMoveDown,
   saving,
   error,
+  highlighted = false,
 }: {
   item: ListItem;
   context: ItemRowContext;
@@ -94,9 +102,15 @@ export function ItemRow({
   canMoveDown: boolean;
   saving: boolean;
   error: string | null;
+  highlighted?: boolean;
 }) {
   const t = useTranslations();
   const locale = useLocale();
+  const metaId = useId();
+  const row = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (highlighted) row.current?.scrollIntoView?.({ block: "center" });
+  }, [highlighted]);
   const [viewing, setViewing] = useState(false);
   // La foto que no se ha podido cargar (borrada entretanto) no deja un hueco roto.
   const [brokenPhoto, setBrokenPhoto] = useState<string | null>(null);
@@ -104,11 +118,17 @@ export function ItemRow({
   const link = context.caps.wish ? itemLink(item.url) : null;
   const price = context.caps.wish && context.currency && typeof item.estimatedPriceCents === "number" ? formatMoney(item.estimatedPriceCents, context.currency, locale) : null;
   const quantityLabel = useQuantityLabel()(item);
+  const due = useDueText(context.today)(context.caps.dueDate ? item : { dueDate: null, isChecked: item.isChecked });
   const assignee = memberName(item.assignedToMemberId);
   const checkedBy = item.isChecked ? memberName(item.checkedByMemberId) : null;
 
   return (
-    <li className="flex flex-col gap-2 border-b border-border py-1 last:border-b-0" data-testid="list-item" data-item={item.name} data-checked={item.isChecked ? "true" : "false"}>
+    <li
+      ref={row}
+      aria-current={highlighted ? "true" : undefined}
+      className={cn("flex flex-col gap-2 border-b border-border py-1 last:border-b-0", highlighted && "rounded-card outline-2 -outline-offset-2 outline-primary")}
+      data-testid="list-item" data-item={item.name} data-checked={item.isChecked ? "true" : "false"}
+    >
       <div className="flex items-center gap-2">
         <button
           type="button"
@@ -126,6 +146,7 @@ export function ItemRow({
           disabled={!permissions.edit}
           onClick={onEdit}
           aria-label={permissions.edit ? t("lists.detail.edit", { name: item.name }) : undefined}
+          aria-describedby={permissions.edit && (due || highlighted) ? metaId : undefined}
           className={cn("flex min-h-11 min-w-0 flex-1 flex-col items-start justify-center text-left disabled:cursor-default", item.isChecked && "text-muted line-through")}
         >
           <span className="flex w-full items-baseline gap-2">
@@ -133,6 +154,22 @@ export function ItemRow({
             {quantityLabel ? <span className="shrink-0 text-sm text-muted tabular-nums">{quantityLabel}</span> : null}
             {price ? <span className="ml-auto shrink-0 pr-2 text-sm tabular-nums">{price}</span> : null}
           </span>
+          {due || highlighted ? (
+            <span id={metaId} className="flex flex-wrap items-center gap-x-3 text-sm">
+              {highlighted ? (
+                <span className="flex items-center gap-1 font-semibold text-primary">
+                  <Icon name="ChevronRight" size={14} />
+                  {t("lists.detail.highlighted")}
+                </span>
+              ) : null}
+              {due ? (
+                <span className={cn("flex items-center gap-1", due.isOverdue ? "font-semibold text-danger" : "text-muted")} data-testid="item-due" data-overdue={due.isOverdue ? "true" : "false"}>
+                  <Icon name={due.isOverdue ? "TriangleAlert" : "Calendar"} size={14} />
+                  {due.text}
+                </span>
+              ) : null}
+            </span>
+          ) : null}
           {item.note || assignee || checkedBy ? (
             <span className="w-full truncate text-xs text-muted no-underline">
               {[item.note, assignee ? t("lists.detail.assignedTo", { name: assignee }) : null, checkedBy ? t("lists.detail.checkedBy", { name: checkedBy }) : null].filter(Boolean).join(" · ")}
@@ -222,6 +259,7 @@ function ItemEditor({
   const [aisleKey, setAisleKey] = useState(item.aisleKey ?? "");
   const [assignedTo, setAssignedTo] = useState(item.assignedToMemberId ?? "");
   const [sectionId, setSectionId] = useState(item.sectionId ?? "");
+  const [dueDate, setDueDate] = useState(item.dueDate ?? "");
   const [url, setUrl] = useState(item.url ?? "");
   const [price, setPrice] = useState(() => priceText(item.estimatedPriceCents, locale));
   const link = normalizeItemUrl(url);
@@ -245,6 +283,7 @@ function ItemEditor({
       sectionId: caps.sections ? knownSection || null : null,
       url: caps.wish && link.kind === "set" ? link.url : null,
       estimatedPriceCents: caps.wish && cents.kind === "set" ? cents.cents : null,
+      dueDate: caps.dueDate ? dueDate || null : null,
     });
   }
 
@@ -265,6 +304,18 @@ function ItemEditor({
         </div>
       ) : null}
       <TextField label={t("lists.item.note")} value={note} maxLength={ITEM_NOTE_MAX} onChange={(event) => setNote(event.target.value)} />
+      {caps.dueDate ? (
+        <div className="flex flex-col items-start gap-1">
+          <div className="w-full">
+            <TextField label={t("lists.item.dueDate")} type="date" max="9999-12-31" value={dueDate} hint={t("lists.item.dueHint")} onChange={(event) => setDueDate(event.target.value)} />
+          </div>
+          {dueDate ? (
+            <Button variant="ghost" onClick={() => setDueDate("")}>
+              {t("lists.item.clearDue")}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       {caps.aisles ? (
         <SelectField
           label={t("lists.item.aisle")}

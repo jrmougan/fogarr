@@ -271,8 +271,11 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
     const lists = {
       listSections: await db.selectFrom("lists_section").selectAll().where("householdId", "=", householdId).orderBy("id").execute(),
       listAisles: await db.selectFrom("lists_aisle").selectAll().where("householdId", "=", householdId).orderBy("id").execute(),
+      listTemplates: await db.selectFrom("lists_template").selectAll().where("householdId", "=", householdId).orderBy("id").execute(),
+      listTemplateItems: await db.selectFrom("lists_template_item").selectAll().where("householdId", "=", householdId).orderBy("id").execute(),
+      listRecurrences: await db.selectFrom("lists_recurrence").selectAll().where("householdId", "=", householdId).orderBy("id").execute(),
       listHistory: await db.selectFrom("lists_item_history").selectAll().where("householdId", "=", householdId).orderBy("id").execute(),
-      lists: await db.selectFrom("lists_list").select(["id", "name", "type", "visibility", "ownerMemberId", "sortOrder", "revision", "archivedAt", "updatedAt"]).where("householdId", "=", householdId).orderBy("id").execute(),
+      lists: await db.selectFrom("lists_list").select(["id", "name", "type", "visibility", "ownerMemberId", "sharedWithMemberIds", "sortOrder", "revision", "archivedAt", "updatedAt"]).where("householdId", "=", householdId).orderBy("id").execute(),
       items: await db
         .selectFrom("lists_item")
         .select(["id", "listId", "name", "quantity", "unit", "note", "aisleKey", "isChecked", "assignedToMemberId", "sortOrder", "updatedAt"])
@@ -317,8 +320,8 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
   const notificationA = createId();
   /** Un gasto, una categoría personalizada (con otra de destino), una etiqueta y un pago pendiente REALES de Casa A: las rutas de Gastos se recorren con ellos. */
   const expensesA = { expense: "", category: "", otherCategory: "", tag: "", settlement: "", scan: createId(), series: "" };
-  /** Datos reales de Listas en Casa A: una lista con dos elementos (uno marcado). */
-  const listsA = { list: "", item: "", other: "", section: "" };
+  /** Datos reales de Listas en Casa A: una lista con dos elementos (uno marcado) que se repite, y una plantilla. */
+  const listsA = { list: "", item: "", other: "", section: "", template: "", history: "" };
   /** Una exportación REAL y lista de Casa A, pedida por Ana (RF-NUC-134). */
   let exportA = "";
   /** Un vehículo de Casa A con un coste sin enlazar (ningún módulo los registra aún por la API). */
@@ -466,6 +469,12 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
     const section = await ana.send("POST", H(casaA, `/lists/lists/${String(packing.json?.["id"])}/sections`), { name: "Ropa de Casa A" });
     expect(section.status, section.text).toBe(201);
     listsA.section = String((section.json?.["section"] as { id?: string } | undefined)?.id);
+    const template = await ana.send("POST", H(casaA, "/lists/templates"), { name: "Básicos de Casa A", items: [{ name: "Arroz de Casa A" }] });
+    expect(template.status, template.text).toBe(201);
+    listsA.template = String(template.json?.["id"]);
+    const repeats = await ana.send("PUT", H(casaA, `/lists/lists/${listsA.list}/recurrence`), { mode: "APPEND_TEMPLATE", templateId: listsA.template, unit: "WEEK", every: 1, anchorDate: "2099-01-01" });
+    expect(repeats.status, repeats.text).toBe(200);
+    listsA.history = (await integrationDb().selectFrom("lists_item_history").select("id").where("householdId", "=", casaA).orderBy("id").executeTakeFirstOrThrow()).id;
 
     // Un recordatorio de Casa A: las rutas de recordatorios se recorren con él.
     const reminder = await ana.send("POST", H(casaA, "/reminders"), {
@@ -544,6 +553,8 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         .replace("{listId}", listsA.list)
         .replace("{itemId}", listsA.item)
         .replace("{sectionId}", listsA.section)
+        .replace("{templateId}", listsA.template)
+        .replace("{historyId}", listsA.history)
         .replace("{key}", "bakery")
         .replace("{exportId}", exportA)
         .replace("{contactId}", contactA)
@@ -694,7 +705,19 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       get "lists.sections.reorder"() {
         return { order: [listsA.section] };
       },
+      get "lists.lists.setMembers"() {
+        return { memberIds: [members.carlos] };
+      },
+      get "lists.lists.applyTemplate"() {
+        return { templateId: listsA.template };
+      },
+      "lists.recurrence.set": { mode: "RESET", unit: "DAY", every: 1, anchorDate: "2026-01-01" },
+      "lists.recurrence.remove": {},
+      "lists.templates.create": { name: "Intrusa", items: [{ name: "Intruso" }] },
+      "lists.templates.update": { name: "Intrusa", items: [] },
+      "lists.templates.delete": {},
       "lists.suggestions.hide": {},
+      "lists.suggestions.restore": {},
       "lists.aisles.upsert": { emoji: "🍞", isHidden: true },
       "lists.aisles.reorder": { order: ["bakery"] },
       "lists.aisles.delete": {},

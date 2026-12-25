@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { listProposalSchema } from "@fogarr/core/kernel";
+import { isPlainDate } from "@fogarr/core/lib/dates";
 import { openEnum } from "@fogarr/core/lib/open-enum";
 
 // Esquemas de entrada y salida del módulo «Listas» (docs/spec/03-listas.md, apartados 4 y
@@ -32,6 +33,7 @@ export const MAX_ITEMS_PER_LIST = 500;
 /** Como mucho tantos identificadores en una reordenación. */
 export const MAX_ORDER_IDS = 1000;
 export const MAX_SECTIONS_PER_LIST = 50;
+export const MAX_TEMPLATES = 50;
 /** Artículos que se recuerdan por hogar y tipo de lista (apartado 4.7). */
 export const MAX_HISTORY_PER_TYPE = 1000;
 /** Sugerencias al escribir y bloque «Frecuentes» (RF-LIS-20 CA1 y CA2). */
@@ -39,6 +41,14 @@ export const SUGGESTIONS_LIMIT = 6;
 export const FREQUENT_LIMIT = 12;
 
 const idSchema = z.string().min(1).max(64);
+const plainDateSchema = z.string().refine(isPlainDate, "Fecha no válida (AAAA-MM-DD)");
+
+/** Listas recurrentes (RF-LIS-22). */
+export const RECURRENCE_MODES = ["RESET", "APPEND_TEMPLATE"] as const;
+export type RecurrenceMode = (typeof RECURRENCE_MODES)[number];
+export const RECURRENCE_UNITS = ["DAY", "WEEK", "MONTH"] as const;
+export type RecurrenceUnit = (typeof RECURRENCE_UNITS)[number];
+export const RECURRENCE_EVERY_MAX = 52;
 
 // ---------------------------------------------------------------------------------------
 // Salidas
@@ -75,6 +85,8 @@ export const listSummarySchema = z.object({
   createdAt: z.string(),
   /** @since 17 */
   updatedAt: z.string(),
+  /** @since 56 Con quién se comparte una `RESTRICTED`, además de quien la creó (RF-LIS-26). */
+  sharedWithMemberIds: z.array(z.string()).default([]),
 });
 export type ListSummary = z.infer<typeof listSummarySchema>;
 
@@ -108,6 +120,8 @@ export const listItemSchema = z.object({
   estimatedPriceCents: z.number().int().nullable().optional(),
   /** @since 53 Foto (RF-LIS-28): se sirve como cualquier adjunto, solo a quien ve la lista. */
   photoAttachmentId: z.string().nullable().optional(),
+  /** @since 56 Día en que toca, solo en listas de tareas (RF-LIS-23). */
+  dueDate: z.string().nullable().optional(),
 });
 export type ListItem = z.infer<typeof listItemSchema>;
 
@@ -156,6 +170,56 @@ export const suggestionSchema = z.object({
 });
 export type Suggestion = z.infer<typeof suggestionSchema>;
 export const suggestionHiddenSchema = z.object({ hidden: z.boolean() });
+/** Artículo que el hogar ha dejado de sugerir (RF-LIS-20 CA5). */
+export const hiddenSuggestionSchema = z.object({ id: z.string(), name: z.string(), type: openEnum(LIST_TYPES) });
+export type HiddenSuggestion = z.infer<typeof hiddenSuggestionSchema>;
+export const suggestionRestoredSchema = z.object({ restored: z.boolean() });
+
+/** Plantilla (RF-LIS-21). La ve cualquiera con acceso a Listas. */
+export const templateSummarySchema = z.object({
+  id: z.string(),
+  type: openEnum(LIST_TYPES),
+  name: z.string(),
+  description: z.string().nullable(),
+  icon: z.string().nullable(),
+  itemCount: z.number().int(),
+  createdByMemberId: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type TemplateSummary = z.infer<typeof templateSummarySchema>;
+export const templateItemSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  quantity: z.string().nullable(),
+  unit: z.string().nullable(),
+  note: z.string().nullable(),
+  aisleKey: z.string().nullable(),
+  sectionName: z.string().nullable(),
+});
+export type TemplateItem = z.infer<typeof templateItemSchema>;
+export const templateSchema = templateSummarySchema.extend({ items: z.array(templateItemSchema) });
+export type Template = z.infer<typeof templateSchema>;
+export const templateDeletedSchema = z.object({ deleted: z.boolean() });
+export const templateAppliedSchema = z.object({ added: z.number().int(), skipped: z.number().int(), revision: z.number().int() });
+export type TemplateApplied = z.infer<typeof templateAppliedSchema>;
+
+/** Regla de una lista recurrente (RF-LIS-22). */
+export const recurrenceSchema = z.object({
+  mode: openEnum(RECURRENCE_MODES),
+  /** `null` en `RESET` y si su plantilla se ha borrado: entonces está en pausa hasta elegir otra (CA5). */
+  templateId: z.string().nullable(),
+  unit: openEnum(RECURRENCE_UNITS),
+  every: z.number().int(),
+  anchorDate: z.string(),
+  /** Día en que toca, a las 06:00 del hogar. */
+  nextRunDate: z.string(),
+  lastRunAt: z.string().nullable(),
+  isPaused: z.boolean(),
+});
+export type Recurrence = z.infer<typeof recurrenceSchema>;
+export const recurrenceResultSchema = z.object({ recurrence: recurrenceSchema.nullable() });
+export type RecurrenceResult = z.infer<typeof recurrenceResultSchema>;
 
 export const itemResultSchema = z.object({ item: listItemSchema, revision: z.number().int() });
 export type ItemResult = z.infer<typeof itemResultSchema>;
@@ -182,8 +246,9 @@ export const listListInputSchema = z.object({
 });
 export type ListListInput = z.infer<typeof listListInputSchema>;
 
-/** Visibilidades que se pueden pedir hoy (`RESTRICTED` es v1, RF-LIS-26). */
-const visibilityInputSchema = z.enum(["HOUSEHOLD", "PRIVATE"]);
+const visibilityInputSchema = z.enum(["HOUSEHOLD", "RESTRICTED", "PRIVATE"]);
+/** Con quién se comparte, sin contar a quien la creó. Solo con `visibility: "RESTRICTED"`. */
+const sharedWithSchema = z.array(idSchema).max(100);
 
 export const listCreateInputSchema = z.object({
   name: z.string().max(1000),
@@ -192,6 +257,12 @@ export const listCreateInputSchema = z.object({
   icon: z.string().max(64).nullable().optional(),
   color: z.string().max(32).nullable().optional(),
   visibility: visibilityInputSchema.optional(),
+  /** @since 56 */
+  sharedWithMemberIds: sharedWithSchema.optional(),
+  /** @since 56 Un cuid2 del cliente: repetir la petición no crea otra lista. */
+  id: idSchema.optional(),
+  /** @since 56 Nace con los elementos de esta plantilla, y de su tipo (RF-LIS-21 CA2). */
+  templateId: idSchema.optional(),
 });
 export type ListCreateInput = z.infer<typeof listCreateInputSchema>;
 
@@ -202,9 +273,15 @@ export const listUpdateInputSchema = z.object({
   icon: z.string().max(64).nullable().optional(),
   color: z.string().max(32).nullable().optional(),
   visibility: visibilityInputSchema.optional(),
+  /** @since 56 */
+  sharedWithMemberIds: sharedWithSchema.optional(),
   type: z.string().max(32).optional(),
 });
 export type ListUpdateInput = z.infer<typeof listUpdateInputSchema>;
+
+/** Con quién se comparte una `RESTRICTED`: la lista entera, no lo que cambia (RF-LIS-26 CA2). */
+export const listMembersInputSchema = z.object({ memberIds: sharedWithSchema });
+export type ListMembersInput = z.infer<typeof listMembersInputSchema>;
 
 export const orderInputSchema = z.object({ order: z.array(idSchema).max(MAX_ORDER_IDS) });
 export type OrderInput = z.infer<typeof orderInputSchema>;
@@ -230,6 +307,8 @@ export const itemCreateInputSchema = z.object({
   url: z.string().max(10_000).nullable().optional(),
   /** @since 53 Solo en listas de deseos: céntimos enteros. */
   estimatedPriceCents: z.number().int().nullable().optional(),
+  /** @since 56 Solo en listas de tareas. */
+  dueDate: plainDateSchema.nullable().optional(),
 });
 export type ItemCreateInput = z.infer<typeof itemCreateInputSchema>;
 
@@ -267,6 +346,53 @@ export const suggestionListInputSchema = z.object({
 });
 export type SuggestionListInput = z.infer<typeof suggestionListInputSchema>;
 
+/** Elemento de una plantilla: sin marcas, asignaciones ni fechas (RF-LIS-21 CA1). */
+export const templateItemInputSchema = z.object({
+  name: z.string().max(1000),
+  quantity: quantityInputSchema.optional(),
+  unit: z.string().max(200).nullable().optional(),
+  note: z.string().max(10_000).nullable().optional(),
+  aisleKey: z.string().max(200).nullable().optional(),
+  sectionName: z.string().max(1000).nullable().optional(),
+});
+export type TemplateItemInput = z.infer<typeof templateItemInputSchema>;
+
+/** Alta de una plantilla: escrita a mano (`type` e `items`) o a partir de una lista (`fromListId`). */
+export const templateCreateInputSchema = z.object({
+  /** Un cuid2 del cliente: repetir la petición no crea otra. */
+  id: idSchema.optional(),
+  name: z.string().max(1000),
+  description: z.string().max(10_000).nullable().optional(),
+  icon: z.string().max(64).nullable().optional(),
+  type: z.enum(LIST_TYPES).optional(),
+  items: z.array(templateItemInputSchema).max(MAX_ITEMS_PER_LIST).optional(),
+  fromListId: idSchema.optional(),
+  /** Quien guarda una lista que no ve todo el hogar sabe que la plantilla sí se verá (CA5). */
+  shareWithHousehold: z.boolean().optional(),
+});
+export type TemplateCreateInput = z.infer<typeof templateCreateInputSchema>;
+
+/** Edición: solo cambia lo que viene; `items` sustituye a todos. */
+export const templateUpdateInputSchema = z.object({
+  name: z.string().max(1000).optional(),
+  description: z.string().max(10_000).nullable().optional(),
+  icon: z.string().max(64).nullable().optional(),
+  items: z.array(templateItemInputSchema).max(MAX_ITEMS_PER_LIST).optional(),
+});
+export type TemplateUpdateInput = z.infer<typeof templateUpdateInputSchema>;
+export const templateApplyInputSchema = z.object({ templateId: idSchema });
+
+export const recurrenceInputSchema = z.object({
+  mode: z.enum(RECURRENCE_MODES),
+  /** Obligatoria en `APPEND_TEMPLATE`, y del tipo de la lista. */
+  templateId: idSchema.nullable().optional(),
+  unit: z.enum(RECURRENCE_UNITS),
+  every: z.number().int().min(1).max(RECURRENCE_EVERY_MAX),
+  anchorDate: plainDateSchema,
+  isPaused: z.boolean().optional(),
+});
+export type RecurrenceInput = z.infer<typeof recurrenceInputSchema>;
+
 // ---------------------------------------------------------------------------------------
 // Eventos (apartado 9.1)
 
@@ -276,6 +402,8 @@ export const listRefEventSchema = z.object({ listId: z.string() });
 export const listDeletedEventSchema = z.object({ listId: z.string(), name: z.string(), itemCount: z.number().int() });
 export const listCheckedClearedEventSchema = z.object({ listId: z.string(), cleared: z.number().int() });
 export const listResetEventSchema = z.object({ listId: z.string(), reset: z.number().int(), source: z.enum(["manual", "recurrence"]) });
+export const recurrenceExecutedEventSchema = z.object({ listId: z.string(), mode: z.enum(RECURRENCE_MODES), affected: z.number().int() });
+export const templateRefEventSchema = z.object({ templateId: z.string() });
 export const itemRefEventSchema = z.object({ listId: z.string(), itemId: z.string() });
 export const itemCheckedEventSchema = z.object({ listId: z.string(), itemId: z.string(), memberId: z.string() });
 export const itemAssignedEventSchema = z.object({ listId: z.string(), itemId: z.string(), assignedToMemberId: z.string().nullable() });

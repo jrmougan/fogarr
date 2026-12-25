@@ -12,6 +12,8 @@ import {
   listRefEventSchema,
   listResetEventSchema,
   listUpdatedEventSchema,
+  recurrenceExecutedEventSchema,
+  templateRefEventSchema,
 } from "./domain/types";
 
 export const listsDescriptor: ModuleDescriptor = {
@@ -40,15 +42,14 @@ export const listsDescriptor: ModuleDescriptor = {
     { key: "lists.aisle.manage", labelKey: "lists.perm.aisleManage", minRole: "ADMIN" },
   ],
   entities: [
-    { type: "list", labelKey: "lists.entity.list", icon: "ListChecks", attachable: false, memberScoped: true, remindable: true, costable: false, href: (id) => `/lists/${id}` },
-    // TODO(lists): la web no tiene aún la ruta `/lists/items/{id}`; el resolutor sí existe.
-    { type: "listItem", labelKey: "lists.entity.listItem", icon: "Check", attachable: true, memberScoped: true, remindable: false, costable: false, href: (id) => `/lists/items/${id}` },
+    { type: "list", labelKey: "lists.entity.list", icon: "ListChecks", attachable: false, memberScoped: true, remindable: false, costable: false, href: (id) => `/lists/${id}` },
+    { type: "listItem", labelKey: "lists.entity.listItem", icon: "Check", attachable: true, memberScoped: true, remindable: true, costable: false, href: (id) => `/lists/items/${id}` },
   ],
   // Eventos MVP de docs/spec/03-listas.md, apartado 9.1. Auditados (actividad del hogar) solo
   // los de la lista; el servidor los emite con `audit: false` cuando la lista es privada, así
   // que de una privada no queda rastro en la actividad. Los de elementos no se auditan: una
   // compra son decenas de marcados. `lists.list.completed` y `lists.item.*` no tienen aún
-  // suscriptores (notificaciones y recurrencia son v1).
+  // suscriptores.
   events: [
     { name: "lists.list.created", schema: listCreatedEventSchema, audit: true },
     { name: "lists.list.updated", schema: listUpdatedEventSchema, audit: true },
@@ -58,6 +59,9 @@ export const listsDescriptor: ModuleDescriptor = {
     { name: "lists.list.checkedCleared", schema: listCheckedClearedEventSchema, audit: true },
     { name: "lists.list.reset", schema: listResetEventSchema, audit: false },
     { name: "lists.list.completed", schema: listRefEventSchema, audit: false },
+    { name: "lists.recurrence.executed", schema: recurrenceExecutedEventSchema, audit: true },
+    { name: "lists.template.created", schema: templateRefEventSchema, audit: false },
+    { name: "lists.template.deleted", schema: templateRefEventSchema, audit: false },
     { name: "lists.item.created", schema: itemRefEventSchema, audit: false },
     { name: "lists.item.deleted", schema: itemRefEventSchema, audit: false },
     { name: "lists.item.checked", schema: itemCheckedEventSchema, audit: false },

@@ -457,8 +457,9 @@ describe.skipIf(!integrationDatabaseAvailable())("notificaciones dentro de la ap
 
   it("RF-NUC-36 (notificaciones), RF-NUC-58 (notificaciones): quien no tiene acceso a un módulo ni recibe ni ve sus avisos; un módulo desactivado no avisa y sus avisos dejan de verse", async () => {
     const ctx = await contextOf(ana, casaA);
+    const listId = (await integrationDb().selectFrom("lists_list").select("id").where("householdId", "=", casaA).executeTakeFirstOrThrow()).id;
     const lists = (input: Partial<NotifyInput> & Pick<NotifyInput, "recipients">) =>
-      notice({ type: "lists.list.shared", ref: { moduleId: "lists", entityType: "list", entityId: "lista_1" }, params: { name: "x" }, ...input });
+      notice({ type: "lists.list.shared", ref: { moduleId: "lists", entityType: "list", entityId: listId }, params: { name: "x" }, ...input });
     await integrationDb().insertInto("core_member_module_access").values({ householdId: casaA, memberId: carlosMember, moduleId: "lists", access: "NONE" }).execute();
 
     // Carlos (sin acceso) no lo recibe; Dora sí, con la ruta de la entidad del módulo.
@@ -466,7 +467,7 @@ describe.skipIf(!integrationDatabaseAvailable())("notificaciones dentro de la ap
     const stored = (await rowsOf(casaA)).filter((row) => row.dedupeKey === "listas:1");
     expect(stored.map((row) => row.recipientMemberId)).toEqual([doraMember]);
     const mine = (await inbox(dora, casaA)).items.find((item) => item.type === "lists.list.shared");
-    expect(mine).toMatchObject({ module: "lists", path: `/h/${casaA}/lists/lista_1`, ref: { moduleId: "lists", entityType: "list", entityId: "lista_1" } });
+    expect(mine).toMatchObject({ module: "lists", path: `/h/${casaA}/lists/${listId}`, ref: { moduleId: "lists", entityType: "list", entityId: listId } });
     const doraUnread = await unread(dora, casaA);
     expect((await dora.get("/api/v1/households")).json?.["items"]).toContainEqual(expect.objectContaining({ id: casaA, hasUnreadNotifications: true }));
 

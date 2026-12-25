@@ -33,6 +33,7 @@ export function snapshot(items: ListItem[], overrides: { type?: string; listId?:
       icon: null,
       color: null,
       visibility: "HOUSEHOLD",
+      sharedWithMemberIds: [],
       sortOrder: 1,
       archivedAt: null,
       itemCount: items.length,

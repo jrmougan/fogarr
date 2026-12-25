@@ -11,8 +11,8 @@ import { registry } from "@/modules/registry";
  * sección llegan, como mínimo, a los mismos que su lista. Es `listAudience` escrito otra vez, en SQL, a propósito.
  */
 const LISTS_AUDIENCE_GUARD = `
-  CREATE FUNCTION fogarr_test_list_audience(visibility TEXT, owner TEXT, creator TEXT) RETURNS text[] LANGUAGE sql AS $$
-    SELECT CASE visibility WHEN 'HOUSEHOLD' THEN NULL WHEN 'PRIVATE' THEN ARRAY[coalesce(owner, '-')] WHEN 'RESTRICTED' THEN ARRAY[coalesce(creator, '-')] ELSE ARRAY['-'] END
+  CREATE FUNCTION fogarr_test_list_audience(visibility TEXT, owner TEXT, creator TEXT, shared TEXT[]) RETURNS text[] LANGUAGE sql AS $$
+    SELECT CASE visibility WHEN 'HOUSEHOLD' THEN NULL WHEN 'PRIVATE' THEN ARRAY[coalesce(owner, '-')] WHEN 'RESTRICTED' THEN CASE WHEN creator IS NULL AND cardinality(shared) = 0 THEN ARRAY['-'] ELSE array_remove(creator || shared, NULL) END ELSE ARRAY['-'] END
   $$;
   CREATE FUNCTION fogarr_test_sync_audience_of(household TEXT, entity_type TEXT, entity TEXT, OUT recorded BOOLEAN, OUT audience TEXT[]) LANGUAGE plpgsql AS $$
   BEGIN
@@ -28,8 +28,8 @@ const LISTS_AUDIENCE_GUARD = `
   BEGIN
     SELECT * INTO list FROM fogarr_test_sync_audience_of(NEW."householdId", 'list', NEW."id");
     IF NOT list.recorded THEN RETURN NULL; END IF; -- Sin anotar: lo dice el otro guardián, o es un reinicio.
-    present := fogarr_test_list_audience(NEW."visibility"::text, NEW."ownerMemberId", NEW."createdByMemberId");
-    IF TG_OP = 'UPDATE' THEN previous := fogarr_test_list_audience(OLD."visibility"::text, OLD."ownerMemberId", OLD."createdByMemberId");
+    present := fogarr_test_list_audience(NEW."visibility"::text, NEW."ownerMemberId", NEW."createdByMemberId", NEW."sharedWithMemberIds");
+    IF TG_OP = 'UPDATE' THEN previous := fogarr_test_list_audience(OLD."visibility"::text, OLD."ownerMemberId", OLD."createdByMemberId", OLD."sharedWithMemberIds");
     ELSE previous := present; END IF;
     expected := CASE WHEN previous IS NULL OR present IS NULL THEN NULL ELSE previous || present END;
     IF (list.audience IS NULL) <> (expected IS NULL) OR (expected IS NOT NULL AND NOT (list.audience @> expected AND list.audience <@ expected)) THEN

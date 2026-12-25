@@ -3,6 +3,7 @@ import type { PlainDate } from "@fogarr/core/lib/dates";
 import { todayIn } from "@fogarr/core/lib/dates";
 import { assigneeFor, type RotationMode } from "@fogarr/core/lib/rotation";
 import type { TenantDb } from "@/core/db";
+import { isSeenBy } from "@/core/entity-visibility";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import {
@@ -72,7 +73,7 @@ async function toRotations(db: TenantDb, records: readonly RotationRecord[], now
   const rotations: Rotation[] = [];
   for (const record of records) {
     if (record.ref === null) continue;
-    const eligible = await eligibilityOf(db, record.memberIds, record.ref.moduleId);
+    const eligible = await eligibilityOf(db, record.memberIds, record.ref);
     rotations.push({
       id: record.id,
       ref: record.ref,
@@ -146,12 +147,19 @@ export async function getRotationsFrom(source: Pick<ReminderSource, "db" | "now"
   return toRotations(source.db, records, source.now);
 }
 
+/** Fuera los de una entidad que este miembro no ve (`@/core/entity-visibility`). */
+async function seenAmong<T extends { ref: EntityRef | null }>(ctx: HouseholdContext, records: readonly T[]): Promise<T[]> {
+  const seen: T[] = [];
+  for (const record of records) if (await isSeenBy(ctx.db, record.ref, ctx.member.id)) seen.push(record);
+  return seen;
+}
+
 /** Los turnos de varias entidades, de una vez. Las de un módulo que el miembro no ve no salen. */
 export async function getRotationsFor(ctx: HouseholdContext, refs: readonly EntityRef[]): Promise<Rotation[]> {
   requirePermission(ctx, "core.calendar.read");
   const visible = refs.filter((ref) => ref.moduleId !== "core" && ctx.canAccessModule(ref.moduleId));
   const records = await loadRotations(ctx.db, { refs: visible });
-  return toRotations(ctx.db, records, ctx.now, ctx.household.timezone);
+  return toRotations(ctx.db, await seenAmong(ctx, records), ctx.now, ctx.household.timezone);
 }
 
 /** El turno de una entidad, o `null`. */
@@ -164,5 +172,5 @@ export async function listRotationsByCurrentMember(ctx: HouseholdContext, member
   requirePermission(ctx, "core.calendar.read");
   if (!ctx.canAccessModule(options.moduleId)) return [];
   const records = await loadRotations(ctx.db, { moduleId: options.moduleId });
-  return (await toRotations(ctx.db, records, ctx.now, ctx.household.timezone)).filter((rotation) => rotation.todayMemberId === memberId);
+  return (await toRotations(ctx.db, await seenAmong(ctx, records), ctx.now, ctx.household.timezone)).filter((rotation) => rotation.todayMemberId === memberId);
 }

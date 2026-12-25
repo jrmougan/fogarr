@@ -32,6 +32,7 @@ import { followingAssignee, type RotationEligibility } from "@fogarr/core/lib/ro
 import { instantFromDb, keysetPage, type TenantDb } from "@/core/db";
 import type { HouseholdContext } from "@/core/kernel";
 import { readableDocumentIds, readableDocumentsAmong, unreadableEntities } from "@/core/document-access";
+import { isSeenBy, loadVisibilityRules, whereRefVisible, type VisibilityRule } from "@/core/entity-visibility";
 import { notifyFrom, pathOf } from "@/core/notifications";
 import { requirePermission } from "@/core/permissions";
 import { completionFormOf, completionPathOf } from "./completion-form";
@@ -75,8 +76,8 @@ export interface ReminderTextOptions {
 
 const hiddenModulesOf = (ctx: HouseholdContext) => MODULE_IDS.filter((moduleId) => !ctx.canAccessModule(moduleId));
 
-/** ÚNICO filtro de visibilidad de las lecturas. */
-export function visible(ctx: HouseholdContext, db: TenantDb = ctx.db) {
+/** ÚNICO filtro de visibilidad de las lecturas. `rules`: `loadVisibilityRules()`. */
+export function visible(ctx: HouseholdContext, rules: readonly VisibilityRule[], db: TenantDb = ctx.db) {
   let query = baseQuery(db).where("status", "<>", "CANCELLED");
   const hidden = hiddenModulesOf(ctx);
   if (hidden.length > 0) query = query.where((eb) => eb.or([eb("refModule", "is", null), eb("refModule", "not in", hidden)]));
@@ -84,6 +85,8 @@ export function visible(ctx: HouseholdContext, db: TenantDb = ctx.db) {
   for (const { moduleId, entityType } of unreadableEntities(ctx)) {
     query = query.where((eb) => eb.or([eb("refModule", "is", null), eb("refModule", "<>", moduleId), eb("refType", "<>", entityType)]));
   }
+  // El de una entidad que no ve todo el hogar (una lista privada), solo para quien la ve.
+  query = query.where((eb) => whereRefVisible(eb, rules, ctx.member.id));
   // El de un documento, solo para quien puede leerlo (RF-NUC-75 d).
   return query.where((eb) =>
     eb.or([eb("refModule", "is", null), eb("refModule", "<>", "core"), eb("refType", "<>", "document"), eb("refId", "in", readableDocumentIds(db, ctx))]),
@@ -92,6 +95,7 @@ export function visible(ctx: HouseholdContext, db: TenantDb = ctx.db) {
 
 const isDocumentReminder = (record: ReminderRecord) => record.ref?.moduleId === "core" && record.ref.entityType === "document";
 
+/** Lo que se decide sin consultar; quien actúa sobre uno usa `assertVisible`. */
 const isVisible = (ctx: HouseholdContext, record: ReminderRecord) =>
   record.status !== "CANCELLED" &&
   (record.ref === null ||
@@ -123,7 +127,7 @@ async function prepare(ctx: HouseholdContext, db: TenantDb, records: readonly Re
   const ids = [...new Set(records.map((record) => record.rotationId).filter((id): id is string => id !== null))];
   const rotations = new Map<string, { rotation: RotationRecord; eligible: RotationEligibility }>();
   for (const rotation of await loadRotations(db, { ids })) {
-    rotations.set(rotation.id, { rotation, eligible: await eligibilityOf(db, rotation.memberIds, rotation.ref?.moduleId ?? null) });
+    rotations.set(rotation.id, { rotation, eligible: await eligibilityOf(db, rotation.memberIds, rotation.ref) });
   }
   return { rotations, readOnlyModules: records.some(isModuleRoutine) ? await readOnlyModulesOf(ctx, db) : new Set() };
 }
@@ -208,7 +212,7 @@ export async function listReminders(ctx: HouseholdContext, input: ReminderListIn
   const { timezone } = ctx.household;
   const status = input.status ?? "PENDING";
 
-  let query = visible(ctx).where("status", "in", status === "CLOSED" ? ["DONE", "SKIPPED"] : [status]);
+  let query = visible(ctx, await loadVisibilityRules()).where("status", "in", status === "CLOSED" ? ["DONE", "SKIPPED"] : [status]);
   // «Próximamente»: solo lo que sale en el calendario (RF-NUC-169 d).
   if (input.inCalendar === true) query = query.where("showInCalendar", "=", true);
   const { from, to, refModule, refType, refId, assignee } = input;
@@ -268,7 +272,7 @@ export async function listReminders(ctx: HouseholdContext, input: ReminderListIn
 /** `contract.core.reminders.get`. Como en la lista, con el hogar archivado no hay ninguno. */
 export async function getReminder(ctx: HouseholdContext, reminderId: string, options: ReminderTextOptions): Promise<Reminder> {
   requirePermission(ctx, "core.calendar.read");
-  const row = ctx.household.status === "ARCHIVED" ? undefined : await visible(ctx).where("id", "=", reminderId).executeTakeFirst();
+  const row = ctx.household.status === "ARCHIVED" ? undefined : await visible(ctx, await loadVisibilityRules()).where("id", "=", reminderId).executeTakeFirst();
   const [record] = row ? await withAssignees(ctx.db, [row]) : [];
   if (!record) throw notFound();
   return presentOne(ctx, record, options);
@@ -277,12 +281,19 @@ export async function getReminder(ctx: HouseholdContext, reminderId: string, opt
 const notFound = () => new NotFoundError("Recordatorio no encontrado");
 const notPending = () => new PolicyError("REMINDER_NOT_PENDING", "El recordatorio ya no está pendiente");
 
+/** La misma regla que `visible`, sobre una fila ya leída: si el miembro no lo ve, 404. */
+async function assertVisible(ctx: HouseholdContext, db: TenantDb, record: ReminderRecord | null): Promise<ReminderRecord> {
+  if (!record || !isVisible(ctx, record)) throw notFound();
+  // El de un documento, solo quien puede leerlo (RF-NUC-75 d).
+  if (record.ref && isDocumentReminder(record) && (await readableDocumentsAmong(db, ctx, [record.ref.entityId])).size === 0) throw notFound();
+  if (!(await isSeenBy(db, record.ref, ctx.member.id))) throw notFound();
+  return record;
+}
+
 /** Bloquea uno que el miembro ve; si no existe, es de otro hogar o está cancelado, 404. */
 async function lockVisible(ctx: HouseholdContext, tx: TenantDb, reminderId: string): Promise<ReminderRecord> {
   const record = await lockReminder(tx, { id: reminderId });
-  if (!record || !isVisible(ctx, record)) throw notFound();
-  if (record.ref && isDocumentReminder(record) && (await readableDocumentsAmong(tx, ctx, [record.ref.entityId])).size === 0) throw notFound();
-  return record;
+  return assertVisible(ctx, tx, record);
 }
 
 /** Bloquea uno manual que el miembro puede cambiar con `permission`. */
@@ -504,11 +515,9 @@ async function assertCanMark(ctx: HouseholdContext, db: TenantDb, record: Remind
 const checkFor =
   (ctx: HouseholdContext, fromCore: boolean) =>
   async (tx: TenantDb, record: ReminderRecord | null): Promise<ReminderRecord> => {
-    if (!record || !isVisible(ctx, record)) throw notFound();
-    // El de un documento, solo quien puede leerlo (RF-NUC-75 d).
-    if (record.ref && isDocumentReminder(record) && (await readableDocumentsAmong(tx, ctx, [record.ref.entityId])).size === 0) throw notFound();
-    if (fromCore) await assertCanMark(ctx, tx, record);
-    return record;
+    const seen = await assertVisible(ctx, tx, record);
+    if (fromCore) await assertCanMark(ctx, tx, seen);
+    return seen;
   };
 
 /** RF-NUC-175: se queda como estaba y el error dice qué hacer, también a un cliente que no conozca el código. */

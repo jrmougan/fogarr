@@ -360,7 +360,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `defineMcpTool`); el núcleo añade `householdId` e `idempotencyKey`, valida (claves desconocidas,
   error), comprueba hogar, módulo (`MODULE_DISABLED`) y permiso, aplica la idempotencia con la ruta
   `mcp.<herramienta>` y añade `…Formatted` a cada `…Cents`. Las altas exigen `idempotencyKey`.
-  Existen 12 del núcleo (`core_search`; 3 de recordatorios: `core/mcp/reminder-tools.ts`; 3 de imputar gastos, `core/mcp/cost-tools.ts`; `core_find_contact`, de `@/core/contacts`; y `core_list_calendar`, `core/mcp/calendar-tools.ts`), 16 de Gastos, 9 de Listas, 12 de Mantenimiento, 15 de Vehículos y 11 de Mascotas; las de los demás módulos nacen con ellos.
+  Existen 12 del núcleo (`core_search`; 3 de recordatorios: `core/mcp/reminder-tools.ts`; 3 de imputar gastos, `core/mcp/cost-tools.ts`; `core_find_contact`, de `@/core/contacts`; y `core_list_calendar`, `core/mcp/calendar-tools.ts`), 16 de Gastos, 11 de Listas, 12 de Mantenimiento, 15 de Vehículos y 11 de Mascotas; las de los demás módulos nacen con ellos.
   `bootstrap().mcpToolNames` las enumera y cada `mcp*.int.test.ts` falla si queda alguna sin
   ejecutar. Recursos y plantillas (RF-NUC-146): `providers.mcpResources` y `mcpPrompts`, con la misma cadena que las
   herramientas y sin escribir nada; `mcp-prompts.int.test.ts` falla si queda alguno sin ejecutar, y una plantilla solo
@@ -401,7 +401,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   invitación (RF-NUC-48), los de los recordatorios (`core.reminder.due`), los de la cuenta (`core.account.…`) y, a quien
   pidió una exportación, que está lista o ha fallado (RF-NUC-134). De los módulos, Gastos (liquidaciones y «Ticket listo para
   revisar» / «No se ha podido leer el ticket», éstos también por push, y «Gasto recurrente sin
-  crear»). Correo y preferencias: apartado siguiente. Faltan: horas de
+  crear») y Listas (asignación, lista compartida contigo y lista que se repite y está llena). Correo y preferencias: apartado siguiente. Faltan: horas de
   silencio, la hoja desplegable de la campana (hoy es un enlace a la página) y los demás
   avisos del núcleo (dependen de hogares efímeros). Sus cuatro
   decisiones están confirmadas en la propuesta.
@@ -582,7 +582,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   cola no arranca, el servidor sigue atendiendo HTTP y lo reintenta cada 30 s. Trabajos:
   `core.attachments.purge` (04:30), `core.maintenance.cleanup` (cada hora, minuto 17), `core.household.purgeFiles` (al borrar un hogar y cada hora), `core.household.removeDue` (cada hora, minuto 7),
   `core.events.dispatch`, `core.export.run` y `core.worker.heartbeat` (cada minuto), `core.backup.manual` (al pedirla en `/admin/backups`), `core.reminders.scan` (cada 5 minutos), `core.costs.sync` (04:15), `core.activity.prune` (05:10) y `core.backup.run` (`FOGARR_BACKUP_CRON`). Los de los módulos se declaran en
-  `manifest.jobs` (de Gastos, `expenses.recurring.materialize`, cada hora en el minuto 5, `expenses.receiptScans.purge`, 04:20, y `expenses.budgets.sweep`, 09:00). Los
+  `manifest.jobs` (de Gastos, `expenses.recurring.materialize`, cada hora en el minuto 5, `expenses.receiptScans.purge`, 04:20, y `expenses.budgets.sweep`, 09:00; de Listas, `lists.history.prune`, 04:45, y `lists.recurrence.run`, cada 15 minutos). Los
   datos de un trabajo no llevan secretos ni se registran. Un trabajo de hogar recorre los
   hogares con `forEachHousehold(moduleId, { now }, fn)`: solo los `ACTIVE` con el módulo
   activado, y `fn` recibe un `HouseholdJobScope` (hogar, `db` acotada, actor `system`, `now`)
@@ -613,8 +613,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   anota actividad (`emit(..., { audit: false })`, opción del núcleo), y lo anotado antes de que
   pasara a privada se oculta al leer (`providers.visibility`). Faltan: tiempo real
   (la web sondea cada 10 s y al recuperar el foco; la aplicación, la lista abierta cada 15 s),
-  la réplica en la aplicación (el servidor ya la sirve: «Sincronización»), la asignación en dos toques desde la fila, y
-  plantillas, recurrencia, fechas, lista restringida y avisos de asignación (v1). La lista «Compra» la pone `lifecycle.onEnable`, que corre en la transacción que activa el
+  la réplica en la aplicación (el servidor ya la sirve: «Sincronización»), y
+  la asignación en dos toques desde la fila (RF-LIS-15 CA4) y purgar las privadas archivadas de quien se fue. Lo de después del MVP, en los dos apartados siguientes. La lista «Compra» la pone `lifecycle.onEnable`, que corre en la transacción que activa el
   módulo o crea el hogar (`insertOwnedHousehold` de `@/core/households`, también en `/setup` y el
   registro; el importador de killbill no lo ejecuta). Al reactivar el módulo aplica además las bajas
   de miembros ocurridas mientras estaba desactivado, que el bus no entrega (RF-LIS-06 CA5). Las palabras clave de
@@ -628,13 +628,26 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   elementos llama a `releasePhotos`. Una entidad que no ve todo el hogar lleva `memberScoped` en su `EntityDef`: sus
   adjuntos se deciden una a una con su resolutor (`seenEntities`) y no admite documentos. Una sección o un pasillo ya borrados no
   rechazan una escritura: queda sin ellos. Faltan: la aplicación (los *hooks* existen) y sembrar el historial desde
-  killbill. Decisiones por confirmar en la propuesta.
+  killbill. Sus decisiones están confirmadas (2026-12-24) en la propuesta.
+- **Listas, organizar** (API revisión 56, migración `lists/0005`; `docs/cambios/2026-12-24-listas-organizar.md`): plantillas,
+  listas que se repiten, tareas con fecha, listas compartidas con algunos (`RESTRICTED`, en
+  `lists_list.sharedWithMemberIds`) y aviso de asignación, en servidor y web. TODO cambio de quién ve una lista anota
+  lista, elementos y secciones con el antes y el después. Quien escriba elementos termina con `syncItemReminders`
+  (antes de `recordChanges`): el recordatorio de una tarea sigue a su fila. `lists.recurrence.run` (cada 15 minutos,
+  desde las 06:00 del hogar, `ACTIVE` y `SETTLING`) reclama con una actualización condicional de `nextRunDate`. Una
+  plantilla la ve todo el hogar: guardar así una lista que no lo es exige `shareWithHousehold`. Faltan: la aplicación
+  (los *hooks* existen) y la fecha de una lista entera. Una restringida la abre al hogar quien la creó o, si ya no está, cualquiera que la vea (`visibilityChange`). Una
+  repetición que no cabe avisa a una sola persona (`notifyRecurrenceFull`). Sus decisiones están confirmadas (2026-12-25) en la propuesta.
+- **Quién ve cada entidad** (`@/core/entity-visibility`): `providers.visibility` de un módulo decide, además de la actividad, los
+  recordatorios, la agenda, los avisos (bandeja, push, correo, comprobados otra vez al entregar) y los turnos de lo que cuelga de una entidad `memberScoped`;
+  sin regla, no lo ve nadie. Quien lea `core_reminder` o `core_notification` para enseñar algo filtra con `whereRefVisible` o
+  `membersWhoSee`.
 - Las decisiones conservadoras de `0009` (apartado 3) están confirmadas; la sexta la
   sustituyó `0012`.
 - Órdenes de la CLI pendientes: `user create`, `user set-admin`, `household` (de `user`
   existen `reset-password` y `disable-2fa`).
 - Las migraciones de los módulos son mínimas (de una a tres tablas por módulo; Gastos
-  tiene veintitrés); el resto de tablas de cada especificación está pendiente.
+  tiene veintitrés y Listas, ocho, todas las de su especificación); el resto de tablas de cada especificación está pendiente.
 - **Gastos** (`expenses`, API revisión 16, `setReceipt` 19, lectura en segundo plano 20, liquidaciones idempotentes 21 y aviso tras liquidar 22; `docs/cambios/2026-12-09-gastos-base.md`,
   `2026-12-10-gastos-liquidaciones.md`, `2026-12-10-liquidaciones-idempotentes.md`, `2026-12-10-gastos-editar-tras-liquidar.md`, `2026-12-10-gastos-ticket-ocr.md`,
   `2026-12-10-gastos-presupuestos-y-recurrentes.md` y `2026-12-10-gastos-csv-y-analitica.md`):
@@ -950,9 +963,9 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `<AttachmentGallery>`, las pantallas de los módulos que no son Listas ni Gastos (son «Abrir en la web»),
   el idioma elegido por el usuario y los enlaces a la tienda y a la guía de actualización. Las
   decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
-  (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y qué enseña el widget
-  de Listas.
-- Trazabilidad: `pnpm spec:check` da 390 de 453, con Listas para comprar mejor (RF-LIS-19, 20, 24, 25, 27 y 28), el correo y las preferencias de avisos (RF-NUC-49, 92 y 94), la cuenta y el ciclo de vida del hogar (RF-NUC-14, 17, 26, 28, 33, 141 y 172), con «Primeros pasos» y el código de instalación, «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (62 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (132 del núcleo, con la actividad y la búsqueda, cuyos 59 requisitos MVP
+  (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y si el widget de Listas de la aplicación
+  se iguala al de la web.
+- Trazabilidad: `pnpm spec:check` da 395 de 453, con Listas para comprar mejor y organizar (RF-LIS-19 a 30), el correo y las preferencias de avisos (RF-NUC-49, 92 y 94), la cuenta y el ciclo de vida del hogar (RF-NUC-14, 17, 26, 28, 33, 141 y 172), con «Primeros pasos» y el código de instalación, «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (62 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (132 del núcleo, con la actividad y la búsqueda, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»).
@@ -987,7 +1000,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   confirmadas el 2026-12-24): de quien borró su cuenta solo se guarda el id. La visibilidad de una lista que ya existe NO se escribe nunca.
   De una serie recurrente, igual (`docs/cambios/2026-12-24-importador-respeta-series.md`): el importe va con
   sus partes y la regla con sus fechas (`import-killbill/series.ts`). Sus gastos los crea SOLO killbill hasta `--finalize`
-  (`docs/cambios/2026-12-24-importador-solo-killbill-crea.md`, con decisiones por confirmar; API revisión 55, `expenses/0016`): llevan `awaitsImport`, que todo lo que
+  (`docs/cambios/2026-12-24-importador-solo-killbill-crea.md`, decisiones confirmadas el 2026-12-25; API revisión 55, `expenses/0016`): llevan `awaitsImport`, que todo lo que
   cree gastos de series o prometa fechas respeta. `--finalize` importa por última vez, las activa y sella.
   Versiones de killbill admitidas: `KNOWN_KILLBILL_MIGRATIONS`, y el SQL de cada una en `fixtures/killbill-migrations.sql`.
   Faltan: los avatares con imagen,

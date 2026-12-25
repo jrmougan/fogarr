@@ -40,7 +40,7 @@ export interface ListPermissions {
   changeVisibility: boolean;
 }
 
-export function listPermissions(household: HouseholdFacts, list: Pick<ListSummary, "type" | "archivedAt" | "visibility" | "ownerMemberId" | "createdByMemberId">): ListPermissions {
+export function listPermissions(household: HouseholdFacts, list: Pick<ListSummary, "type" | "archivedAt" | "visibility" | "ownerMemberId" | "createdByMemberId" | "sharedWithMemberIds">): ListPermissions {
   const can = (permission: string) => household.permissions.includes(permission);
   const householdWritable = canWriteHousehold(household);
   // Un tipo que esta aplicación no conoce se trata como `GENERIC` y de solo lectura (apartado 5.2).
@@ -106,7 +106,7 @@ export function showMineFilter(householdType: string, items: readonly ListItem[]
 /** A quién se puede asignar en esta lista: miembros activos (no invitados) y, en una privada, solo su propietario. */
 export function assignableMembers<T extends { id: string; status: string; role: string }>(
   members: readonly T[],
-  list: Pick<ListSummary, "visibility" | "ownerMemberId" | "createdByMemberId">,
+  list: Pick<ListSummary, "visibility" | "ownerMemberId" | "createdByMemberId" | "sharedWithMemberIds">,
 ): T[] {
   return members.filter((member) => member.status === "ACTIVE" && member.role !== "GUEST" && canAssignTo(list, member.id));
 }

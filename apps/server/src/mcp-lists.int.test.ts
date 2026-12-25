@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createId } from "@fogarr/core/lib/ids";
-import type { List, ListItem, ListSnapshot } from "@fogarr/module-lists/domain/types";
+import type { List, ListItem, ListSnapshot, TemplateSummary } from "@fogarr/module-lists/domain/types";
 import { loadEnv } from "@/core/config";
 import { deterministicId } from "@/core/mcp/define";
 import { integrationDatabaseAvailable, integrationDb, seedReplicated, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
@@ -21,7 +21,13 @@ type Args = Record<string, unknown>;
  * Argumentos válidos de CADA herramienta (sin `householdId`), en un orden en el que todas
  * funcionan seguidas. Una herramienta nueva sin entrada aquí hace fallar las baterías.
  */
-const VALID_ARGS: Record<string, (ids: { listId: string; itemId: string }) => Args> = {
+interface Ids {
+  listId: string;
+  itemId: string;
+  /** Solo hace falta para que aplicarla funcione: que la lista no se vea se decide antes. */
+  templateId?: string;
+}
+const VALID_ARGS: Record<string, (ids: Ids) => Args> = {
   lists_list_lists: () => ({}),
   lists_get_list: ({ listId }) => ({ listId }),
   lists_create_list: () => ({ name: "Nueva", idempotencyKey: createId() }),
@@ -31,10 +37,12 @@ const VALID_ARGS: Record<string, (ids: { listId: string; itemId: string }) => Ar
   lists_check_item: ({ listId, itemId }) => ({ listId, itemId, checked: true }),
   lists_delete_item: ({ listId, itemId }) => ({ listId, itemId }),
   lists_clear_checked: ({ listId }) => ({ listId }),
+  lists_list_templates: () => ({}),
+  lists_apply_template: ({ listId, templateId = "no-existe" }) => ({ listId, templateId, idempotencyKey: createId() }),
 };
-const READS = ["lists_list_lists", "lists_get_list"];
+const READS = ["lists_list_lists", "lists_get_list", "lists_list_templates"];
 /** Las que escriben dentro de una lista que ya existe. */
-const LIST_WRITES = ["lists_add_item", "lists_add_items", "lists_update_item", "lists_check_item", "lists_delete_item", "lists_clear_checked"];
+const LIST_WRITES = ["lists_add_item", "lists_add_items", "lists_update_item", "lists_check_item", "lists_delete_item", "lists_clear_checked", "lists_apply_template"];
 
 describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de Listas (PostgreSQL)", () => {
   let database: FreshDatabase;
@@ -58,7 +66,7 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
   });
 
   const toolNames = () => deps.mcpToolNames.filter((name) => name.startsWith("lists_"));
-  const argsOf = (name: string, ids: { listId: string; itemId: string }): Args => {
+  const argsOf = (name: string, ids: Ids): Args => {
     const build = VALID_ARGS[name];
     if (!build) throw new Error(`Falta ${name} en VALID_ARGS: añade sus argumentos válidos`);
     return build(ids);
@@ -81,17 +89,26 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
   const dump = async () => ({
     lists: await integrationDb().selectFrom("lists_list").selectAll().orderBy("id").execute(),
     items: await integrationDb().selectFrom("lists_item").selectAll().orderBy("id").execute(),
+    templates: await integrationDb().selectFrom("lists_template").selectAll().orderBy("id").execute(),
     activity: await integrationDb().selectFrom("core_activity").selectAll().orderBy("id").execute(),
     keys: await integrationDb().selectFrom("core_idempotency_key").selectAll().orderBy("householdId").orderBy("key").orderBy("route").execute(),
   });
 
-  /** Un hogar con Ana (OWNER), una lista del hogar y un elemento sin marcar. */
+  /** Una plantilla del hogar: ninguna herramienta las crea. */
+  const template = async (householdId: string, name: string, items: string[], type: "SHOPPING" | "TODO" = "SHOPPING") => {
+    const id = createId();
+    await integrationDb().insertInto("lists_template").values({ id, householdId, type, name }).execute();
+    await integrationDb().insertInto("lists_template_item").values(items.map((item, index) => ({ id: createId(), householdId, templateId: id, name: item, sortOrder: index + 1 }))).execute();
+    return id;
+  };
+
+  /** Un hogar con Ana (OWNER), una lista del hogar, un elemento sin marcar y una plantilla. */
   const seeded = async (listArgs: Args = {}) => {
     const ana = await mcp.household();
     const client = await as(ana);
     const list = await client.newList(listArgs);
     const item = await client.addItem(list.id, { name: "Tomates" });
-    return { ana, client, listId: list.id, itemId: item.id };
+    return { ana, client, listId: list.id, itemId: item.id, templateId: await template(ana.householdId, "Básicos", ["Aceite"]) };
   };
   const joinAs = async (householdId: string, person: McpPerson, role: "MEMBER" | "LIMITED" = "MEMBER") => {
     await integrationDb().insertInto("core_member").values({ id: createId(), householdId, userId: person.userId, displayName: "Ana", role }).execute();
@@ -193,6 +210,44 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
     expect(await client.items(wishes.id)).toHaveLength(2);
   });
 
+  it("RF-LIS-31, RF-LIS-21: ver las plantillas, aplicar una a una lista y crear otra con ella; aplicarla otra vez no duplica", async () => {
+    const { ana, client, listId, templateId } = await seeded();
+    const other = await seeded();
+    const basics = await template(ana.householdId, "Compra semanal", ["Pan", "tomates", "Arroz"]);
+    const chores = await template(ana.householdId, "Limpieza", ["Fregar"], "TODO");
+    const { items } = await client.ok<{ items: TemplateSummary[] }>("lists_list_templates");
+    expect(items.map((item) => [item.id, item.name, item.type, item.itemCount])).toEqual([
+      [templateId, "Básicos", "SHOPPING", 1],
+      [basics, "Compra semanal", "SHOPPING", 3],
+      [chores, "Limpieza", "TODO", 1],
+    ]);
+
+    // «Tomates» ya estaba pendiente.
+    expect(await client.ok("lists_apply_template", { listId, templateId: basics, idempotencyKey: createId() })).toMatchObject({ added: 2, skipped: 1 });
+    expect(await client.ok("lists_apply_template", { listId, templateId: basics, idempotencyKey: createId() })).toMatchObject({ added: 0, skipped: 3 });
+    expect((await client.items(listId)).map((item) => item.name)).toEqual(["Tomates", "Pan", "Arroz"]);
+
+    const born = await client.newList({ name: "La de la semana", templateId: chores });
+    expect(born).toMatchObject({ type: "TODO", itemCount: 1 });
+    expect((await client.items(born.id)).map((item) => item.name)).toEqual(["Fregar"]);
+
+    const before = await dump();
+    const apply = async (id: string) => (await client.call("lists_apply_template", { listId, templateId: id, idempotencyKey: createId() })).code;
+    expect([await apply(chores), await apply(other.templateId), await apply("no-existe")]).toEqual(["TEMPLATE_TYPE_MISMATCH", "TEMPLATE_NOT_FOUND", "TEMPLATE_NOT_FOUND"]);
+    expect(await dump()).toEqual(before);
+  });
+
+  it("RF-LIS-31, RF-LIS-23: la fecha de una tarea se pone, se cambia y se quita; en otro tipo de lista no existe", async () => {
+    const { client, listId } = await seeded();
+    const chores = await client.newList({ name: "Tareas", type: "TODO" });
+    const task = await client.addItem(chores.id, { name: "Llamar al seguro", dueDate: "2099-03-01" });
+    expect((await client.items(chores.id))[0]?.dueDate).toBe("2099-03-01");
+    await client.ok("lists_update_item", { listId: chores.id, itemId: task.id, dueDate: null });
+    expect((await client.items(chores.id))[0]?.dueDate).toBeNull();
+    const add = async (id: string, dueDate: string) => (await client.call("lists_add_item", { listId: id, name: "Trampa", dueDate, idempotencyKey: createId() })).code;
+    expect([await add(listId, "2099-03-01"), await add(chores.id, "1/3/2099")]).toEqual(["FIELD_NOT_ALLOWED_FOR_TYPE", "VALIDATION_ERROR"]);
+  });
+
   it("RF-LIS-31: tools/list: lectura, destructivas y clave obligatoria donde repetir duplicaría", async () => {
     const ana = await mcp.household();
     const client = await mcp.connect(ana.key);
@@ -201,7 +256,7 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
     const names = (filter: (tool: (typeof tools)[number]) => unknown) => tools.filter(filter).map((tool) => tool.name).sort();
     expect(names((tool) => tool.annotations?.readOnlyHint)).toEqual([...READS].sort());
     expect(names((tool) => tool.annotations?.destructiveHint)).toEqual(["lists_clear_checked", "lists_delete_item"]);
-    expect(names((tool) => tool.inputSchema.required?.includes("idempotencyKey"))).toEqual(["lists_add_item", "lists_add_items", "lists_create_list"]);
+    expect(names((tool) => tool.inputSchema.required?.includes("idempotencyKey"))).toEqual(["lists_add_item", "lists_add_items", "lists_apply_template", "lists_create_list"]);
     // Cada parámetro se explica a quien lo usa.
     for (const tool of tools) {
       for (const [field, schema] of Object.entries(tool.inputSchema.properties ?? {})) expect((schema as { description?: string }).description, `${tool.name}.${field}`).toBeTruthy();
@@ -212,7 +267,7 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
   // Quién puede y dónde
 
   it("RF-LIS-31, RF-NUC-144: TODAS: un hogar ajeno o fuera del límite de la clave es el mismo NOT_FOUND que uno inexistente; con el módulo desactivado, MODULE_DISABLED; y ninguna escribe", async () => {
-    const { ana, client, listId, itemId } = await seeded();
+    const { ana, client, listId, itemId, templateId } = await seeded();
     const stranger = await mcp.household();
     const elsewhere = await mcp.household();
     await joinAs(elsewhere.householdId, ana);
@@ -222,7 +277,7 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
     const disabledClient = await as(ana);
     const before = await dump();
     const each = async (check: (name: string, args: Args) => Promise<void>) => {
-      for (const name of toolNames()) await check(name, argsOf(name, { listId, itemId }));
+      for (const name of toolNames()) await check(name, argsOf(name, { listId, itemId, templateId }));
     };
 
     const missing = new Map<string, unknown>();
@@ -242,52 +297,52 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
     // Control: con esos mismos argumentos y el módulo activo, todas funcionan.
     await mcp.setModule(ana.householdId, "lists", true);
     expect([...toolNames()].sort()).toEqual(Object.keys(VALID_ARGS).sort());
-    for (const name of Object.keys(VALID_ARGS)) await client.ok(name, argsOf(name, { listId, itemId }));
+    for (const name of Object.keys(VALID_ARGS)) await client.ok(name, argsOf(name, { listId, itemId, templateId }));
   });
 
   it("RF-LIS-31, RF-NUC-144: LIMITED lee, añade y marca, pero ni crea listas, ni edita, ni borra, ni asigna (tampoco en bloque)", async () => {
-    const { ana, listId, itemId } = await seeded();
+    const { ana, listId, itemId, templateId } = await seeded();
     const luis = await mcp.join(ana.householdId, "LIMITED", "Luis");
     const client = await as(luis);
     const before = await dump();
     for (const name of ["lists_create_list", "lists_update_item", "lists_delete_item", "lists_clear_checked"]) {
-      expect((await client.call(name, argsOf(name, { listId, itemId }))).code, name).toBe("FORBIDDEN");
+      expect((await client.call(name, argsOf(name, { listId, itemId, templateId }))).code, name).toBe("FORBIDDEN");
     }
     expect((await client.call("lists_add_item", { listId, name: "Leche", assignedToMemberId: luis.memberId, idempotencyKey: createId() })).code).toBe("FORBIDDEN");
     const bulk = await client.call("lists_add_items", { listId, items: [{ name: "Pan" }, { name: "Leche", assignedToMemberId: luis.memberId }], idempotencyKey: createId() });
     expect(bulk.data.error).toMatchObject({ code: "FORBIDDEN", data: { index: 1 } });
     expect(await dump()).toEqual(before);
-    for (const name of [...READS, "lists_add_item", "lists_add_items", "lists_check_item"]) await client.ok(name, argsOf(name, { listId, itemId }));
+    for (const name of [...READS, "lists_add_item", "lists_add_items", "lists_check_item", "lists_apply_template"]) await client.ok(name, argsOf(name, { listId, itemId, templateId }));
   });
 
   it("RF-LIS-31, RF-NUC-144: TODAS: un miembro sin acceso al módulo recibe FORBIDDEN y no escribe nada", async () => {
-    const { ana, listId, itemId } = await seeded();
+    const { ana, listId, itemId, templateId } = await seeded();
     const luis = await mcp.join(ana.householdId, "MEMBER", "Luis");
     await integrationDb().insertInto("core_member_module_access").values({ householdId: ana.householdId, memberId: luis.memberId, moduleId: "lists", access: "NONE" }).execute();
     const client = await as(luis);
     const before = await dump();
-    for (const name of toolNames()) expect((await client.call(name, argsOf(name, { listId, itemId }))).code, name).toBe("FORBIDDEN");
+    for (const name of toolNames()) expect((await client.call(name, argsOf(name, { listId, itemId, templateId }))).code, name).toBe("FORBIDDEN");
     expect(await dump()).toEqual(before);
   });
 
   it("RF-LIS-32, RF-LIS-31: hogar archivado → HOUSEHOLD_NOT_WRITABLE; lista archivada → LIST_ARCHIVED; las dos se siguen leyendo; «Saldando cuentas» deja escribir", async () => {
-    const { ana, client, listId, itemId } = await seeded();
+    const { ana, client, listId, itemId, templateId } = await seeded();
     const before = await dump();
     const tools = await as(ana);
     await mcp.setStatus(ana.householdId, "ARCHIVED");
-    for (const name of toolNames()) expect((await tools.call(name, argsOf(name, { listId, itemId }))).code, name).toBe(READS.includes(name) ? null : "HOUSEHOLD_NOT_WRITABLE");
+    for (const name of toolNames()) expect((await tools.call(name, argsOf(name, { listId, itemId, templateId }))).code, name).toBe(READS.includes(name) ? null : "HOUSEHOLD_NOT_WRITABLE");
     expect(await dump()).toEqual(before);
 
     await mcp.setStatus(ana.householdId, "SETTLING");
     await seedReplicated([ana.householdId], (trx) => trx.updateTable("lists_list").set({ archivedAt: new Date() }).where("id", "=", listId).execute());
     const archived = await dump();
-    for (const name of LIST_WRITES) expect((await client.call(name, argsOf(name, { listId, itemId }))).code, name).toBe("LIST_ARCHIVED");
+    for (const name of LIST_WRITES) expect((await client.call(name, argsOf(name, { listId, itemId, templateId }))).code, name).toBe("LIST_ARCHIVED");
     expect(await dump()).toEqual(archived);
     await client.ok("lists_get_list", { listId });
 
     await seedReplicated([ana.householdId], (trx) => trx.updateTable("lists_list").set({ archivedAt: null }).where("id", "=", listId).execute());
     const settling = await as(ana);
-    for (const name of Object.keys(VALID_ARGS)) await settling.ok(name, argsOf(name, { listId, itemId }));
+    for (const name of Object.keys(VALID_ARGS)) await settling.ok(name, argsOf(name, { listId, itemId, templateId }));
   });
 
   it("RF-LIS-02, RF-LIS-31: la lista privada de otro miembro no existe para ninguna herramienta, tampoco siendo OWNER", async () => {
@@ -474,7 +529,7 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
   });
 
   it("RF-NUC-147: cada herramienta registrada de Listas se ha ejecutado de verdad en este fichero", () => {
-    expect(toolNames()).toHaveLength(9);
+    expect(toolNames()).toHaveLength(11);
     expect(toolNames().filter((name) => !mcp.succeeded.has(name))).toEqual([]);
   });
 });

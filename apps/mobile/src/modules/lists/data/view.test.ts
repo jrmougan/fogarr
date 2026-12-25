@@ -4,7 +4,7 @@ import { assignableMembers, itemSections, listPermissions, showMineFilter, types
 
 const ALL = ["lists.list.read", "lists.list.create", "lists.list.update", "lists.list.delete", "lists.item.create", "lists.item.check", "lists.item.update", "lists.item.delete"];
 const household = (overrides: Partial<HouseholdFacts> = {}): HouseholdFacts => ({ type: "HOME", status: "ACTIVE", member: { id: "m-ana", role: "MEMBER" }, permissions: ALL, ...overrides });
-const list = { type: "SHOPPING", archivedAt: null, visibility: "HOUSEHOLD", ownerMemberId: null, createdByMemberId: "m-ana" };
+const list = { type: "SHOPPING", archivedAt: null, visibility: "HOUSEHOLD", ownerMemberId: null, createdByMemberId: "m-ana", sharedWithMemberIds: [] };
 
 describe("RF-LIS-14 CA5: agrupación por pasillo en la aplicación", () => {
   const items = [

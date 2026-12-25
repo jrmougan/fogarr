@@ -44,6 +44,8 @@ const EQUIVALENT: Record<string, string> = {
   lists_check_item: "lists.items.check",
   lists_delete_item: "lists.items.delete",
   lists_clear_checked: "lists.lists.clearChecked",
+  lists_list_templates: "lists.templates.list",
+  lists_apply_template: "lists.lists.applyTemplate",
   maintenance_list_tasks: "maintenance.tasks.list",
   maintenance_create_task: "maintenance.tasks.create",
   maintenance_complete_task: "maintenance.tasks.complete",

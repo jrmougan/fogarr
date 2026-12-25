@@ -80,7 +80,7 @@ como `source…` (`expenses`, `expense`) y la entidad como `subject…`.
 
 ## Qué no sale
 
-- Las listas privadas de otras personas, ni sus elementos, ni nada que cuelgue de ellas (adjuntos,
+- Las listas privadas de otras personas y las compartidas con algunas entre las que no está quien exporta, ni sus elementos, ni nada que cuelgue de ellas (adjuntos,
   recordatorios, costes, actividad). El ZIP no dice que existan.
 - Correos, contraseñas, segundo factor, códigos de recuperación, vínculo SSO, *tokens*, hashes, claves internas y rutas del disco.
 - Lo personal de cada miembro (preferencias, bandeja de avisos), las invitaciones y

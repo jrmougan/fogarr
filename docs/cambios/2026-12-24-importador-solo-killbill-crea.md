@@ -31,7 +31,7 @@ compartido bastaba con que fogarr lo hiciera antes para que la siguiente importa
 - **Un gasto de una serie pasado a compartido en fogarr** no vuelve al personal, tampoco si lo había creado fogarr: el rastro guarda su serie y su fecha.
 - **API, revisión 55**: `awaitsImport` en la serie y en la `recurrence` de un gasto, y 409 `SERIES_AWAITS_IMPORT` al sustituirla.
 
-## Decisiones conservadoras (por confirmar)
+## Decisiones conservadoras (confirmadas el 2026-12-25)
 
 1. **La agenda anuncia el gasto, dice que lo crea killbill y no pone el importe.** Ejemplo: el 1 de enero sale «Alquiler (lo crea killbill)».
    Si Ana lo subió a 850 € solo en fogarr, killbill creará 800 €: enseñar cualquiera de los dos podría ser mentira.

@@ -93,13 +93,13 @@ describe.skipIf(!integrationDatabaseAvailable())("avisos por correo (PostgreSQL 
     expect(rest).toEqual([]);
     expect(mail?.to).toEqual([berta.email]);
     expect(mail?.headers.get("subject")).toBe("Compra del sábado · Casa");
-    for (const part of ["Ana se ha unido al hogar", `https://fogarr.test/h/${casa.id}/lists/lista_1`, "https://fogarr.test/account/notifications", "«Casa»"]) {
+    for (const part of ["Ana se ha unido al hogar", `https://fogarr.test/h/${casa.id}/lists/${await h.listOf(casa)}`, "https://fogarr.test/account/notifications", "«Casa»"]) {
       expect(mail?.text).toContain(part);
       expect(mail?.html).toContain(part);
     }
     expect(await statuses(casa, berta)).toEqual(["SENT"]);
     const log = logLines.join("\n");
-    for (const secret of [berta.email, "Compra del sábado", "lista_1"]) expect(log).not.toContain(secret);
+    for (const secret of [berta.email, "Compra del sábado", await h.listOf(casa)]) expect(log).not.toContain(secret);
   });
 
   it("RF-NUC-92: va en el idioma de quien lo recibe", async () => {

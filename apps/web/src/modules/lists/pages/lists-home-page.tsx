@@ -1,21 +1,24 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
-import { useCreateList, useLists, useReorderLists } from "@fogarr/module-lists/client/use-lists";
+import { newItemId, useCreateList, useLists, useReorderLists } from "@fogarr/module-lists/client/use-lists";
+import { useTemplates } from "@fogarr/module-lists/client/use-organize";
 import { capabilitiesOf, DEFAULT_LIST_TYPE } from "@fogarr/module-lists/domain/list-types";
 import { LIST_TYPES, type ListSummary } from "@fogarr/module-lists/domain/types";
+import { SELECTABLE_VISIBILITIES } from "@fogarr/module-lists/domain/visibility";
 import { failureText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, Icon } from "@/ui";
 import { cn } from "@/ui/cn";
 import { ListForm } from "../components/list-form";
+import { useActivePeople, useSharedText } from "../components/people";
 import { ProposalsStrip } from "../components/proposals-strip";
 import { canWriteHousehold } from "../components/read-only";
 
 const chipClass = "min-h-11 rounded-full border px-4 text-sm font-medium";
 
-/** Tarjeta de una lista en el índice (RF-LIS-05): icono, nombre, candado si es privada y progreso. */
-function ListCard({ list, householdId, canMove, onMove, first, last }: { list: ListSummary; householdId: string; canMove: boolean; onMove(direction: -1 | 1): void; first: boolean; last: boolean }) {
+/** Tarjeta de una lista en el índice (RF-LIS-05): icono, nombre, candado si es privada, con quién se comparte si es de algunas personas, y progreso. */
+function ListCard({ list, sharedText, householdId, canMove, onMove, first, last }: { list: ListSummary; sharedText: string | null; householdId: string; canMove: boolean; onMove(direction: -1 | 1): void; first: boolean; last: boolean }) {
   const t = useTranslations();
   const done = list.itemCount > 0 && list.checkedCount === list.itemCount;
   return (
@@ -32,6 +35,12 @@ function ListCard({ list, householdId, canMove, onMove, first, last }: { list: L
               </span>
             ) : null}
           </span>
+          {sharedText ? (
+            <span className="flex items-center gap-1 text-sm text-muted" data-testid="shared-with">
+              <Icon name="Users" size={14} className="shrink-0" />
+              <span className="min-w-0 break-words">{sharedText}</span>
+            </span>
+          ) : null}
           <span className="text-sm text-muted">
             {list.itemCount === 0 ? t("lists.index.emptyList") : done ? t("lists.index.done") : t("lists.index.progress", { checked: list.checkedCount, total: list.itemCount })}
             {list.myPendingCount > 0 ? ` · ${t("lists.index.mine", { count: list.myPendingCount })}` : null}
@@ -59,7 +68,11 @@ export function ListsHomePage({ household }: { household: HouseholdView }) {
   const lists = useLists(household.id, { poll: true });
   const create = useCreateList();
   const reorder = useReorderLists();
-  const [creating, setCreating] = useState(false);
+  // El id de la lista que se está creando: repetir el envío tras un fallo no crea otra.
+  const [creating, setCreating] = useState<string | null>(null);
+  const templates = useTemplates(household.id, { enabled: creating !== null });
+  const people = useActivePeople(household.id);
+  const sharedText = useSharedText(household);
   const [type, setType] = useState<string | null>(null);
   const writable = canWriteHousehold(household);
   const canCreate = writable && can(household, "lists.list.create");
@@ -84,32 +97,43 @@ export function ListsHomePage({ household }: { household: HouseholdView }) {
     <div className="flex flex-col gap-4" data-testid="lists-home">
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-xl font-bold">{t("lists.index.title")}</h1>
-        {canCreate && !creating ? (
-          <Button onClick={() => setCreating(true)} data-testid="new-list">
+        {canCreate && creating === null ? (
+          <Button onClick={() => setCreating(newItemId())} data-testid="new-list">
             <Icon name="Plus" size={18} />
             {t("lists.index.new")}
           </Button>
         ) : null}
       </div>
 
-      {creating ? (
+      {creating !== null ? (
         <Card title={t("lists.form.createTitle")}>
           <ListForm
             mode="create"
-            initial={{ name: "", type: DEFAULT_LIST_TYPE, description: "", visibility: "HOUSEHOLD" }}
-            showVisibility={household.type !== "PERSONAL"}
+            initial={{ name: "", type: DEFAULT_LIST_TYPE, description: "", visibility: "HOUSEHOLD", sharedWithMemberIds: [], templateId: "" }}
+            visibilities={household.type === "PERSONAL" ? null : SELECTABLE_VISIBILITIES}
+            people={people.filter((person) => person.id !== household.member.id)}
+            templates={templates.data?.items ?? []}
             pending={create.isPending}
             error={create.error}
             onCancel={() => {
-              setCreating(false);
+              setCreating(null);
               create.reset();
             }}
             onSubmit={(value) =>
               create.mutate(
-                { householdId: household.id, name: value.name, type: LIST_TYPES.find((type) => type === value.type) ?? DEFAULT_LIST_TYPE, ...(value.description ? { description: value.description } : {}), visibility: value.visibility === "PRIVATE" ? "PRIVATE" : "HOUSEHOLD" },
+                {
+                  householdId: household.id,
+                  id: creating,
+                  name: value.name,
+                  type: LIST_TYPES.find((type) => type === value.type) ?? DEFAULT_LIST_TYPE,
+                  visibility: SELECTABLE_VISIBILITIES.find((visibility) => visibility === value.visibility) ?? "PRIVATE",
+                  ...(value.description ? { description: value.description } : {}),
+                  ...(value.visibility === "RESTRICTED" ? { sharedWithMemberIds: value.sharedWithMemberIds } : {}),
+                  ...(value.templateId ? { templateId: value.templateId } : {}),
+                },
                 {
                   onSuccess: (list) => {
-                    setCreating(false);
+                    setCreating(null);
                     void navigate({ to: "/h/$householdId/lists/$listId", params: { householdId: household.id, listId: list.id } });
                   },
                 },
@@ -119,7 +143,7 @@ export function ListsHomePage({ household }: { household: HouseholdView }) {
         </Card>
       ) : null}
 
-      <ProposalsStrip household={household} {...(canCreate ? { onCreateList: () => setCreating(true) } : {})} />
+      <ProposalsStrip household={household} {...(canCreate ? { onCreateList: () => setCreating(newItemId()) } : {})} />
 
       {presentTypes.length > 1 ? (
         <fieldset className="flex flex-wrap gap-2" aria-label={t("lists.index.filterLabel")}>
@@ -152,7 +176,7 @@ export function ListsHomePage({ household }: { household: HouseholdView }) {
 
       <ul className="flex flex-col gap-2" data-testid="lists-index">
         {items.map((list, index) => (
-          <ListCard key={list.id} list={list} householdId={household.id} canMove={canMove && !reorder.isPending} onMove={(direction) => move(index, direction)} first={index === 0} last={index === items.length - 1} />
+          <ListCard key={list.id} list={list} sharedText={sharedText(list)} householdId={household.id} canMove={canMove && !reorder.isPending} onMove={(direction) => move(index, direction)} first={index === 0} last={index === items.length - 1} />
         ))}
       </ul>
 
@@ -160,6 +184,14 @@ export function ListsHomePage({ household }: { household: HouseholdView }) {
         <Link to="/h/$householdId/lists/archived" params={{ householdId: household.id }} className="flex min-h-11 items-center text-sm text-primary hover:underline">
           {t("lists.index.archivedLink")}
         </Link>
+        <Link to="/h/$householdId/lists/templates" params={{ householdId: household.id }} className="flex min-h-11 items-center text-sm text-primary hover:underline">
+          {t("lists.index.templatesLink")}
+        </Link>
+        {can(household, "lists.item.update") ? (
+          <Link to="/h/$householdId/lists/settings/suggestions" params={{ householdId: household.id }} className="flex min-h-11 items-center text-sm text-primary hover:underline">
+            {t("lists.index.hiddenLink")}
+          </Link>
+        ) : null}
         {can(household, "lists.aisle.manage") ? (
           <Link to="/h/$householdId/lists/settings/aisles" params={{ householdId: household.id }} className="flex min-h-11 items-center text-sm text-primary hover:underline">
             {t("lists.index.aislesLink")}

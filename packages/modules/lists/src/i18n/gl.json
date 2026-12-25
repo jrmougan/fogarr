@@ -6,6 +6,174 @@
     },
     "defaults": {
       "shoppingListName": "Compra"
+    },
+    "errors": {
+      "INVALID_MEMBERS": "Non se pode compartir con esa persoa",
+      "NOT_RESTRICTED": "Só se elixen persoas nunha lista compartida con algunhas",
+      "TEMPLATE_NOT_FOUND": "Ese modelo xa non existe",
+      "TEMPLATE_TYPE_MISMATCH": "Ese modelo é doutro tipo de lista",
+      "TEMPLATE_LIMIT_REACHED": "O fogar xa ten o máximo de modelos: borra algún",
+      "TEMPLATE_EXPOSES_LIST": "O modelo verao todo o fogar: confírmao antes de gardalo"
+    },
+    "activity": {
+      "recurrence": {
+        "executed": "{count, plural, one {Repetiuse a lista «{name}»: # elemento} other {Repetiuse a lista «{name}»: # elementos}}"
+      }
+    },
+    "notifications": {
+      "itemAssigned": {
+        "title": "{listName}",
+        "body": "{actorName} asignouche elementos"
+      },
+      "listShared": {
+        "title": "{listName}",
+        "body": "{actorName} engadiute a esta lista"
+      },
+      "recurrenceFull": {
+        "title": "{listName}",
+        "body": "A lista está chea e non coubo o modelo «{templateName}», así que esta vez non se engadiu nada. Fai sitio para a próxima."
+      }
+    },
+    "index": {
+      "templatesLink": "Modelos",
+      "hiddenLink": "Artigos que xa non se suxiren"
+    },
+    "sharing": {
+      "with": "Compartida con {names}",
+      "alone": "Compartida con algunhas persoas: de momento só a ves ti",
+      "some": "Compartida con algunhas persoas",
+      "people": "Con quen a compartes",
+      "peopleHint": "Só a verán as persoas marcadas e ti. Quen administra o fogar tampouco a ve se non a marcas.",
+      "nobodyElse": "Non hai ninguén máis no fogar con quen compartila.",
+      "nobodyTicked": "Sen ninguén marcado, só a ves ti.",
+      "fixedCreator": "Vena: {visibility}. Só pode cambialo quen creou a lista.",
+      "fixedAdmin": "Vena: {visibility}. Só pode cambialo quen creou a lista ou quen administra o fogar.",
+      "restrictedByCreator": "Só quen creou a lista pode compartila con algunhas persoas.",
+      "editedApart": "As persoas cámbianse en «Quen está na lista», no menú da lista.",
+      "losesHistory": "Ao gardar, o fogar esquece as suxestións aprendidas só nesta lista, e quen deixe de vela perde o que tivese asignado nela.",
+      "losesAssignees": "Quen deixe de ver a lista perde o que tivese asignado nela.",
+      "opensToHousehold": "Ao gardar, a lista e todo o que ten veraos todo o fogar.",
+      "opensForGood": "Despois non poderás volver compartila só con algunhas persoas.",
+      "manage": "Quen está na lista",
+      "manageTitle": "Quen está en «{name}»",
+      "creatorLeft": "Quen a creou xa non está no fogar: calquera da lista pode incluír máis persoas, ou abrila a todo o fogar ao editar a lista.",
+      "saved": "Persoas da lista actualizadas"
+    },
+    "form": {
+      "template": "Comezar desde un modelo",
+      "noTemplate": "Baleira, sen modelo",
+      "templateOption": "{name} ({type})"
+    },
+    "detail": {
+      "setDue": "Poñer data",
+      "newDue": "Data do que engadas agora",
+      "clearDue": "Engadir sen data",
+      "sortLabel": "Orde",
+      "sortManual": "Orde da lista",
+      "sortDue": "Por data",
+      "highlighted": "É este"
+    },
+    "due": {
+      "overdue": "Vencida: {date}",
+      "today": "Hoxe",
+      "tomorrow": "Mañá"
+    },
+    "item": {
+      "dueDate": "Data",
+      "dueHint": "Avisa ese día a quen a teña asignada ou, se non a ten ninguén, a quen ve a lista.",
+      "clearDue": "Quitar data"
+    },
+    "templates": {
+      "title": "Modelos",
+      "intro": "Para non volver escribir o de sempre: a compra básica, a maleta, a limpeza. Veas todo o fogar.",
+      "empty": "Aínda non hai modelos. Crea un aquí ou garda unha lista como modelo desde o seu menú.",
+      "emptyReadOnly": "Aínda non hai modelos.",
+      "summary": "{type} · {count, plural, =0 {baleiro} one {# elemento} other {# elementos}}",
+      "new": "Novo modelo",
+      "view": "Ver «{name}»",
+      "edit": "Editar «{name}»",
+      "delete": "Borrar «{name}»",
+      "deleteTitle": "Borrar o modelo «{name}»?",
+      "deleteBody": "As listas creadas con el non cambian. As que se repitan engadindo este modelo quedan en pausa ata que se elixa outro.",
+      "deleteConfirm": "Borrar modelo",
+      "name": "Nome do modelo",
+      "namePlaceholder": "Compra básica",
+      "type": "Tipo de lista",
+      "items": "Elementos",
+      "addItem": "Engadir ao modelo",
+      "noItems": "Sen elementos aínda",
+      "editItem": "Editar «{name}»",
+      "removeItem": "Quitar «{name}»",
+      "unnamed": "Sen nome",
+      "itemName": "Nome do elemento",
+      "itemNameMissing": "Falta o nome",
+      "done": "Listo",
+      "fixItems": "Revisa os elementos sinalados antes de gardar.",
+      "create": "Crear modelo",
+      "save": "Gardar modelo",
+      "close": "Pechar",
+      "saved": "Modelo «{name}» gardado",
+      "deleted": "Modelo «{name}» borrado",
+      "saveFrom": "Gardar como modelo",
+      "saveFromBody": "Cópianse os elementos, tamén os marcados, sen marcas, asignacións nin datas.",
+      "exposes": "Esta lista non a ve todo o fogar, pero o modelo si se verá: todas as persoas do fogar poderán ler os seus elementos.",
+      "exposesConfirm": "Entendo que o verá todo o fogar",
+      "apply": "Engadir desde modelo",
+      "applyBody": "Só se engade o que non estea xa pendente na lista.",
+      "applyConfirm": "Engadir á lista",
+      "choose": "Modelo",
+      "choosePlaceholder": "Elixe un modelo",
+      "noneOfType": "Non hai modelos deste tipo de lista ({type}).",
+      "manageLink": "Ir a Modelos",
+      "applied": "{added, plural, =0 {Non se engadiu nada} one {# engadido} other {# engadidos}}{skipped, plural, =0 {} one {, # xa estaba} other {, # xa estaban}}"
+    },
+    "recurrence": {
+      "menu": "Repetir",
+      "title": "Repetir «{name}»",
+      "mode": "Que facer cada vez",
+      "RESET": "Desmarcar todo",
+      "resetHint": "A lista volve comezar, cos mesmos elementos e as mesmas persoas asignadas.",
+      "APPEND_TEMPLATE": "Engadir un modelo",
+      "appendHint": "Engádese o do modelo que non estea xa pendente.",
+      "every": "Cada",
+      "everyInvalid": "Un número enteiro do 1 ao {max}",
+      "unit": "Período",
+      "unitDAY": "{count, plural, one {día} other {días}}",
+      "unitWEEK": "{count, plural, one {semana} other {semanas}}",
+      "unitMONTH": "{count, plural, one {mes} other {meses}}",
+      "anchor": "Desde o día",
+      "paused": "En pausa",
+      "pausedHint": "Non se repite ata que a retomes.",
+      "next": "Próxima vez: {date}, ás {time}, hora do fogar.",
+      "save": "Gardar repetición",
+      "remove": "Deixar de repetir",
+      "saved": "Repetición gardada",
+      "removed": "A lista xa non se repite",
+      "everyDAY": "{count, plural, one {cada día} other {cada # días}}",
+      "everyWEEK": "{count, plural, one {cada semana} other {cada # semanas}}",
+      "everyMONTH": "{count, plural, one {cada mes} other {cada # meses}}",
+      "ruleRESET": "Desmárcase todo {every}.",
+      "ruleAPPEND_TEMPLATE": "Engádese o modelo «{name}» {every}.",
+      "ruleAppendUnnamed": "Engádese un modelo {every}.",
+      "ruleUnknown": "Esta lista repítese.",
+      "rulePaused": "En pausa.",
+      "templateGone": "Borrouse o modelo co que se repetía esta lista, e está en pausa.",
+      "chooseAnother": "Elixe outro"
+    },
+    "hidden": {
+      "title": "Artigos que xa non se suxiren",
+      "intro": "Alguén do fogar elixiu «Non suxerir máis» neles. Volver suxerir un vale para todas as persoas do fogar.",
+      "empty": "Non hai ningún: suxírese todo o que usa o fogar.",
+      "restore": "Volver suxerir",
+      "restoreLabel": "Volver suxerir «{name}»",
+      "restored": "«{name}» vólvese suxerir a todo o fogar"
+    },
+    "widgets": {
+      "overview": {
+        "mine": "Asignado a min: {count}",
+        "allDone": "Todo ao día: non queda nada pendente nas listas.",
+        "more": "{count, plural, one {e # lista máis con pendentes} other {e # listas máis con pendentes}}"
+      }
     }
   }
 }

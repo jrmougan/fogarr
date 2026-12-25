@@ -12,6 +12,7 @@ import {
 import { addToPlainDate, startOfDayUtc, toPlainDate, todayIn } from "@fogarr/core/lib/dates";
 import type { TenantDb } from "@/core/db";
 import { documentReadersFrom, entityReadersFrom, documentsOfActiveModules } from "@/core/document-access";
+import { isMemberScopedRef, membersWhoSee } from "@/core/entity-visibility";
 import { emitFrom } from "@/core/events";
 import { defineJob, forEachCoreHousehold, type HouseholdJobScope } from "@/core/jobs";
 import { logger } from "@/core/kernel";
@@ -60,6 +61,8 @@ async function isFirstOverdueMail(tx: TenantDb, record: ReminderRecord, notice: 
   return mailed === undefined;
 }
 
+const activeMemberIds = async (tx: TenantDb): Promise<string[]> => (await tx.selectFrom("core_member").select("id").where("status", "=", "ACTIVE").execute()).map((row) => row.id);
+
 /** Avisa de un recordatorio si sigue tocando. La fila bloqueada decide: otra réplica espera y ya no encuentra aviso. */
 async function notifyReminder(scope: HouseholdJobScope, reminderId: string): Promise<boolean> {
   const { timezone } = scope.household;
@@ -77,12 +80,14 @@ async function notifyReminder(scope: HouseholdJobScope, reminderId: string): Pro
     // solo a quien puede leerlo ahora.
     const { ref, assigneeMemberIds } = record;
     const { disabledModules } = remindersConfig();
-    const allowed =
+    const byKind =
       ref === null
         ? null
         : ref.moduleId === "core" && ref.entityType === "document"
           ? await documentReadersFrom(tx, ref.entityId, { disabledModules })
           : await entityReadersFrom(tx, ref.moduleId, ref.entityType, { disabledModules });
+    // Y lo de una entidad que no ve todo el hogar, a quien la ve: quien dejó de verla sigue asignado hasta que su módulo lo cambie.
+    const allowed = (await isMemberScopedRef(ref)) ? await membersWhoSee(tx, ref, byKind ?? (await activeMemberIds(tx))) : byKind;
     const isDocument = ref?.moduleId === "core" && ref.entityType === "document";
     const assigned = allowed?.filter((id) => assigneeMemberIds.includes(id)) ?? [];
     // Si ningún asignado puede leerla ya (le cambiaron el rol), a todos los que sí: no se pierde el plazo.

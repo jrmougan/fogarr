@@ -1,5 +1,6 @@
 import type { Reminder } from "@fogarr/core/contract";
 import { addToPlainDate, comparePlainDate, startOfDayUtc, type PlainDate } from "@fogarr/core/lib/dates";
+import { loadVisibilityRules, type VisibilityRule } from "@/core/entity-visibility";
 import type { HouseholdContext } from "@/core/kernel";
 import { present, visible, type ReminderTextOptions } from "./reminders.service";
 import { withAssignees } from "./store";
@@ -24,8 +25,8 @@ export interface CalendarReminderQuery {
  * recordatorios y «Próximamente». Un recordatorio por turnos (RF-NUC-168) es uno más: su
  * asignado es el del turno y `reminder.rotation` lleva el turno.
  */
-function shownInCalendar(ctx: HouseholdContext) {
-  return visible(ctx).where("status", "=", "PENDING").where("showInCalendar", "=", true);
+function shownInCalendar(ctx: HouseholdContext, rules: readonly VisibilityRule[]) {
+  return visible(ctx, rules).where("status", "=", "PENDING").where("showInCalendar", "=", true);
 }
 
 /**
@@ -39,7 +40,7 @@ export async function listCalendarReminders(ctx: HouseholdContext, query: Calend
   const { timezone } = ctx.household;
   const { from, to, includeOverdue } = query;
 
-  let rows = shownInCalendar(ctx).where((eb) => eb.or([eb("dueDate", "<=", to), eb("dueAt", "<", startOfDayUtc(addToPlainDate(to, { days: 1 }), timezone))]));
+  let rows = shownInCalendar(ctx, await loadVisibilityRules()).where((eb) => eb.or([eb("dueDate", "<=", to), eb("dueAt", "<", startOfDayUtc(addToPlainDate(to, { days: 1 }), timezone))]));
   if (!includeOverdue) rows = rows.where((eb) => eb.or([eb("dueDate", ">=", from), eb("dueAt", ">=", startOfDayUtc(from, timezone))]));
 
   const records = await withAssignees(ctx.db, await rows.execute());

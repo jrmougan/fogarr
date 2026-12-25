@@ -425,10 +425,12 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
 
     /** Todas las operaciones de Listas, con su peso en el sorteo del recorrido. */
     const OPERATIONS: ReadonlyArray<{ kind: string; weight: number; type?: string; run: (home: Home, target: Target) => Promise<Reply> }> = [
-      { kind: "lista: alta", weight: 5, run: (home, { user, counter }) => user.send("POST", L(home), { name: `Lista ${counter}`, type: counter % 3 === 0 ? "SHOPPING" : "PACKING", visibility: counter % 2 === 0 ? "PRIVATE" : "HOUSEHOLD" }) },
+      { kind: "lista: alta", weight: 5, run: (home, { user, assignee, counter }) => user.send("POST", L(home), { name: `Lista ${counter}`, type: counter % 3 === 0 ? "SHOPPING" : "PACKING", ...(counter % 4 === 0 ? { visibility: "RESTRICTED", sharedWithMemberIds: [assignee] } : { visibility: counter % 2 === 0 ? "PRIVATE" : "HOUSEHOLD" }) }) },
       { kind: "lista: edición", weight: 3, run: (home, { user, listId, counter }) => user.send("PATCH", L(home, `/${listId}`), { name: `Renombrada ${counter}` }) },
       { kind: "lista: a privada", weight: 2, run: (home, { user, listId }) => user.send("PATCH", L(home, `/${listId}`), { visibility: "PRIVATE" }) },
-      { kind: "lista: al hogar", weight: 9, run: (home, { user, listId }) => user.send("PATCH", L(home, `/${listId}`), { visibility: "HOUSEHOLD" }) },
+      { kind: "lista: a algunos", weight: 5, run: (home, { user, listId, assignee }) => user.send("PATCH", L(home, `/${listId}`), { visibility: "RESTRICTED", sharedWithMemberIds: [assignee] }) },
+      { kind: "lista: con quién", weight: 7, run: (home, { user, listId, assignee, counter }) => user.send("PUT", L(home, `/${listId}/members`), { memberIds: counter % 3 === 0 ? [assignee] : [assignee, home.eva] }) },
+      { kind: "lista: al hogar", weight: 9, run: (home, { user, listId }) => user.send("PATCH", L(home, `/${listId}`), { visibility: "HOUSEHOLD", sharedWithMemberIds: [] }) },
       { kind: "lista: archivar", weight: 2, run: (home, { user, listId }) => user.send("POST", L(home, `/${listId}/archive`)) },
       { kind: "lista: restaurar", weight: 5, run: (home, { user, listId }) => user.send("POST", L(home, `/${listId}/restore`)) },
       { kind: "lista: borrar", weight: 2, run: (home, { user, listId }) => user.send("DELETE", L(home, `/${listId}`)) },
@@ -473,6 +475,7 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
         if (kind.startsWith("pasillo")) await ok(ana.send("PUT", householdPath(home.id, `/lists/aisles/${aisleKey}`), { label: "Propio" }));
         const known = await integrationDb().selectFrom("lists_item_history").select("id").where("householdId", "=", home.id).where("isHidden", "=", false).executeTakeFirst();
         if (kind === "lista: al hogar") await ok(ana.send("PATCH", L(home, `/${list.id}`), { visibility: "PRIVATE" }));
+        if (kind === "lista: con quién") await ok(ana.send("PATCH", L(home, `/${list.id}`), { visibility: "RESTRICTED" }));
         if (kind === "lista: restaurar") await ok(ana.send("POST", L(home, `/${list.id}/archive`)));
         await replica.sync();
         await ok(run(home, { user: ana, assignee: home.ana, listId: list.id, item, marked, itemOrder: items.map(({ id }) => id).reverse(), listOrder: [list.id, previous.id], section, aisleKey, historyId: known?.id ?? "", counter }));
@@ -682,6 +685,74 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
   // ------------------------------------------------------------------ Visibilidad
 
   describe("privacidad (RF-LIS-17, RF-LIS-02)", () => {
+    it("RF-LIS-17, RF-LIS-26: al compartirla solo con algunas personas, quien la pierde recibe su retirada con elementos y secciones; quien se incluye después, el contenido entero, y los demás, nada", async () => {
+      const home = await newHome("Con algunas");
+      const list = await newList(home, carlos, { name: "Fiesta sorpresa de Dani" });
+      const items = [await addItem(home, carlos, list.id, { name: "Tarta de tres pisos" }), await addItem(home, carlos, list.id, { name: "Globos dorados" })];
+      const { section } = (await ok(carlos.send("POST", L(home, `/${list.id}/sections`), { name: "Decoración del salón" }))).json as unknown as { section: ListSection };
+      const all = [list.id, section.id, ...items.map((item) => item.id)].sort();
+      const [ofAna, ofDani, ofEva, ofCarlos] = (await upToDate(home, ana, dani, eva, carlos)) as [Replica, Replica, Replica, Replica];
+
+      await ok(carlos.send("PATCH", L(home, `/${list.id}`), { visibility: "RESTRICTED", sharedWithMemberIds: [home.ana] }));
+      for (const replica of [ofDani, ofEva]) {
+        const { changes, text } = await replica.sync();
+        expect(idsOf(changes, "DELETE"), replica.user.name).toEqual(all);
+        expect(changes).toHaveLength(all.length);
+        for (const secret of ["Fiesta sorpresa", "Tarta de tres", "Globos dorados", "Decoración del salón"]) expect(text).not.toContain(secret);
+        expect([replica.lists.size, replica.items.size, replica.store.listSection.size]).toEqual([0, 0, 0]);
+      }
+      expect(idsOf((await ofAna.sync()).changes, "DELETE")).toEqual([]);
+      await expectFaithful(ofAna, home.ana);
+
+      // Se cambia a una por otra: Ana la pierde y Eva la recibe entera, sin volver a empezar.
+      await ok(carlos.send("PUT", L(home, `/${list.id}/members`), { memberIds: [home.eva] }));
+      expect(idsOf((await ofAna.sync()).changes, "DELETE")).toEqual(all);
+      const gained = await ofEva.sync();
+      expect([gained.reset, idsOf(gained.changes, "UPSERT"), idsOf(gained.changes, "DELETE")]).toEqual([false, all, []]);
+      const late = await addItem(home, eva, list.id, { name: "Confeti plateado" });
+      const other = await ofDani.sync();
+      expect(other.changes).toEqual([]);
+      for (const id of [...all, late.id]) expect(other.text).not.toContain(id);
+
+      // Y a todo el hogar.
+      await ok(carlos.send("PATCH", L(home, `/${list.id}`), { visibility: "HOUSEHOLD", sharedWithMemberIds: [] }));
+      for (const [replica, memberId] of [[ofAna, home.ana], [ofDani, home.dani], [ofEva, home.eva], [ofCarlos, home.carlos]] as const) {
+        await replica.sync();
+        expect(replica.lists.has(list.id), replica.user.name).toBe(true);
+        await expectFaithful(replica, memberId);
+      }
+    });
+
+    it("RF-LIS-17, RF-LIS-26: la baja de alguien incluido le retira la lista entera, también archivada, y a los demás les llega sin esa persona", async () => {
+      const home = await newHome("Baja de incluida");
+      const open = await newList(home, carlos, { name: "Abierta con Eva y Ana", visibility: "RESTRICTED", sharedWithMemberIds: [home.eva, home.ana] });
+      const closed = await newList(home, carlos, { name: "Archivada con Eva", visibility: "RESTRICTED", sharedWithMemberIds: [home.eva] });
+      for (const list of [open, closed]) await addItem(home, carlos, list.id, { name: "Algo de dentro" });
+      await ok(carlos.send("POST", L(home, `/${closed.id}/archive`)));
+      const [ofAna, ofCarlos, ofDani] = (await upToDate(home, ana, carlos, dani)) as [Replica, Replica, Replica];
+
+      await integrationDb().updateTable("core_member").set({ status: "REMOVED", leftAt: new Date() }).where("id", "=", home.eva).execute();
+      await deliverMemberLeft(home.id, home.eva);
+      const { changes } = await ofDani.sync();
+      expect(changes).toEqual([]);
+      await ofAna.sync();
+      await ofCarlos.sync();
+      expect([ofCarlos.lists.get(open.id)?.sharedWithMemberIds, ofCarlos.lists.get(closed.id)?.sharedWithMemberIds]).toEqual([[home.ana], []]);
+      expect(ofCarlos.lists.get(open.id)?.archivedAt).toBeNull();
+      await expectFaithful(ofAna, home.ana);
+      await expectFaithful(ofCarlos, home.carlos);
+
+      // Si vuelve con la misma ficha, no recupera ninguna.
+      await integrationDb().updateTable("core_member").set({ status: "ACTIVE", leftAt: null }).where("id", "=", home.eva).execute();
+      const back = new Replica(eva, home.id);
+      await back.sync();
+      expect([...back.lists.keys()]).toEqual([]);
+      const revision = ofCarlos.since;
+      await deliverMemberLeft(home.id, home.eva);
+      expect((await ofCarlos.sync()).changes).toEqual([]);
+      expect(ofCarlos.since).toBe(revision);
+    });
+
     it("RF-LIS-17: del hogar a privada, los demás reciben la retirada de la lista y de cada elemento, sin ningún texto; lo que su dueño haga después no les llega", async () => {
       const home = await newHome("A privada");
       const list = await newList(home, carlos, { name: "Regalos de Reyes", description: "Que no lo vea nadie" });

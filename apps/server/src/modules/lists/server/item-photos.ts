@@ -41,7 +41,7 @@ async function dropGonePhotos(source: { db: TenantDb; now: Date }, attachmentIds
     // Primero las listas y en un orden fijo, como en los servicios.
     const lists = await tx
       .selectFrom("lists_list")
-      .select(["id", "visibility", "ownerMemberId", "createdByMemberId"])
+      .select(["id", "visibility", "ownerMemberId", "createdByMemberId", "sharedWithMemberIds"])
       .where("id", "in", (eb) => eb.selectFrom("lists_item").select("listId").where("photoAttachmentId", "in", gone))
       .orderBy("id")
       .forUpdate()

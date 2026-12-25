@@ -13,14 +13,15 @@ export interface ListVisibilityFacts {
   visibility: string;
   ownerMemberId: string | null;
   createdByMemberId: string | null;
+  /** Con quién se comparte una `RESTRICTED`, además de quien la creó (RF-LIS-26). Vacío en las demás. */
+  sharedWithMemberIds: readonly string[];
 }
 
 export function canAccessList(memberId: string, list: ListVisibilityFacts): boolean {
   if (list.visibility === "HOUSEHOLD") return true;
   if (list.visibility === "PRIVATE") return list.ownerMemberId === memberId;
-  // `RESTRICTED` es v1 (RF-LIS-26): sin miembros de lista que consultar, solo quien la creó.
+  if (list.visibility === "RESTRICTED") return list.createdByMemberId === memberId || list.sharedWithMemberIds.includes(memberId);
   // Cualquier otro valor (un cliente o servidor más nuevo) falla en cerrado.
-  if (list.visibility === "RESTRICTED") return list.createdByMemberId === memberId;
   return false;
 }
 
@@ -38,7 +39,10 @@ export const NO_MEMBER = "-";
 export function listAudience(list: ListVisibilityFacts): readonly string[] | null {
   if (list.visibility === "HOUSEHOLD") return null;
   if (list.visibility === "PRIVATE") return [list.ownerMemberId ?? NO_MEMBER];
-  if (list.visibility === "RESTRICTED") return [list.createdByMemberId ?? NO_MEMBER];
+  if (list.visibility === "RESTRICTED") {
+    const members = new Set([...(list.createdByMemberId === null ? [] : [list.createdByMemberId]), ...list.sharedWithMemberIds]);
+    return members.size > 0 ? [...members] : [NO_MEMBER];
+  }
   return [NO_MEMBER];
 }
 
@@ -47,20 +51,31 @@ export function isVisibleToHousehold(list: { visibility: string }): boolean {
   return list.visibility === "HOUSEHOLD";
 }
 
-/** Visibilidades que se pueden elegir hoy (`RESTRICTED` llega en v1). */
-export const SELECTABLE_VISIBILITIES = ["HOUSEHOLD", "PRIVATE"] as const;
+/** Visibilidades que se pueden elegir. */
+export const SELECTABLE_VISIBILITIES = ["HOUSEHOLD", "RESTRICTED", "PRIVATE"] as const;
 export type SelectableVisibility = (typeof SELECTABLE_VISIBILITIES)[number];
 
 /**
  * Cambio de visibilidad (RF-LIS-02 CA2). Devuelve el nuevo propietario o `"forbidden"`:
  *  - a `HOUSEHOLD`: solo el propietario de la lista privada (que es el único que la ve);
- *  - a `PRIVATE`: quien la creó o un ADMIN (u OWNER), y la lista pasa a ser de quien lo hace.
+ *  - a `PRIVATE`: quien la creó o un ADMIN (u OWNER), y la lista pasa a ser de quien lo hace;
+ *  - a `RESTRICTED`, y desde ella a cualquier otra: solo quien la creó (RF-LIS-26). Quien la creó
+ *    siempre ve una restringida, así que si lo hiciera otra persona se la volvería a enseñar;
+ *  - de `RESTRICTED` a `HOUSEHOLD`, además, quien pueda cambiar sus personas (`canManageMembers`): si
+ *    quien la creó ya no está, cualquiera de los que la ven. `isCreatorActive` solo cuenta ahí; quien
+ *    no lo sepa no lo pasa y la respuesta es la estricta.
  */
 export function visibilityChange(
   actor: { memberId: string; role: MemberRole },
   list: ListVisibilityFacts,
   target: SelectableVisibility,
+  isCreatorActive = true,
 ): { ownerMemberId: string | null } | "forbidden" {
+  if (list.visibility === "RESTRICTED" && target === "HOUSEHOLD") return canManageMembers(actor.memberId, list, isCreatorActive) ? { ownerMemberId: null } : "forbidden";
+  if (target === "RESTRICTED" || list.visibility === "RESTRICTED") {
+    if (list.createdByMemberId !== actor.memberId || !canAccessList(actor.memberId, list)) return "forbidden";
+    return { ownerMemberId: target === "PRIVATE" ? actor.memberId : null };
+  }
   if (target === "HOUSEHOLD") {
     if (list.visibility === "PRIVATE" && list.ownerMemberId !== actor.memberId) return "forbidden";
     return { ownerMemberId: null };
@@ -71,12 +86,20 @@ export function visibilityChange(
 }
 
 /**
- * ¿Se puede asignar un elemento a ese miembro? (RF-LIS-15 CA2.) En una lista privada, solo a
- * su propietario. Que el miembro sea del hogar y esté activo lo comprueba el servidor.
+ * ¿Se puede asignar un elemento a ese miembro? (RF-LIS-15 CA2.) Solo a quien ve la lista: en una
+ * privada, su propietario. Que el miembro sea del hogar y esté activo lo comprueba el servidor.
  */
 export function canAssignTo(list: ListVisibilityFacts, memberId: string): boolean {
-  if (list.visibility === "PRIVATE") return list.ownerMemberId === memberId;
-  return true;
+  return canAccessList(memberId, list);
+}
+
+/**
+ * ¿Puede cambiar con quién se comparte una `RESTRICTED`? (RF-LIS-26 CA2.) Solo quien la creó; si ya no
+ * está en el hogar, cualquiera de los que la ven: si no, nadie podría incluir a nadie más.
+ */
+export function canManageMembers(memberId: string, list: ListVisibilityFacts, isCreatorActive: boolean): boolean {
+  if (list.visibility !== "RESTRICTED" || !canAccessList(memberId, list)) return false;
+  return list.createdByMemberId === memberId || !isCreatorActive;
 }
 
 /** ¿Puede borrar la lista? (RF-LIS-03 CA4, permiso `ownOnly`): MEMBER solo las suyas; ADMIN y OWNER, cualquiera que vean. */

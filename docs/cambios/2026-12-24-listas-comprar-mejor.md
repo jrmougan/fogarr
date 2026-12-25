@@ -25,10 +25,10 @@ Las listas del MVP sirven para apuntar. Falta lo que las hace cómodas en el sup
 - La aplicación (los *hooks* y el contrato existen) y el tiempo real.
 - Plantillas, recurrencia, fechas, lista restringida y avisos: propuesta siguiente.
 
-## Decisiones conservadoras (por confirmar)
+## Decisiones conservadoras (confirmadas el 2026-12-24)
 
 1. **Hacer privada una lista olvida lo que solo se aprendió en ella.** Si «Regalos» era del hogar y pasa a privada, «Anillo» deja de sugerirse a todos; «Leche», usada también en «Compra», se queda, sin su última cantidad.
-2. «No sugerir más» vale para todo el hogar.
+2. «No sugerir más» vale para todo el hogar. Al confirmarla se pidió poder deshacerlo: `2026-12-24-listas-organizar.md`.
 3. Borrar un pasillo propio no toca sus artículos: se ven en «Sin pasillo».
 4. La suma estimada cuenta cada deseo una vez, sin multiplicar por la cantidad.
 5. Lo añadido al aceptar una propuesta de otro módulo no cuenta como frecuente.

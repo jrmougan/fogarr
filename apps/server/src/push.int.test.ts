@@ -187,11 +187,13 @@ describe.skipIf(!integrationDatabaseAvailable())("notificaciones push (PostgreSQ
     ...input,
   });
   const listsNotice = (input: Partial<NotifyInput> & Pick<NotifyInput, "recipients">) =>
-    notice({ type: "lists.list.shared", ref: { moduleId: "lists", entityType: "list", entityId: "lista_1" }, ...input });
+    notice({ type: "lists.list.shared", ref: { moduleId: "lists", entityType: "list", entityId: listId }, ...input });
 
   let ana: User;
   let berta: User;
   let casa = "";
+  /** La lista con la que nace: un aviso de una que no existe no lo ve nadie. */
+  let listId = "";
   let anaMember = "";
   let bertaMember = "";
 
@@ -213,6 +215,7 @@ describe.skipIf(!integrationDatabaseAvailable())("notificaciones push (PostgreSQ
     const created = await call("POST", "/api/v1/households", { name: "Casa Secreta de Ana", type: "HOME" }, { cookie: ana.cookie });
     expect(created.status, created.text).toBe(201);
     casa = String(created.json?.["id"]);
+    listId = (await integrationDb().selectFrom("lists_list").select("id").where("householdId", "=", casa).executeTakeFirstOrThrow()).id;
     const invite = await call("POST", H(casa, "/invites"), { expiresAt: new Date(Date.now() + 24 * 60 * MINUTE).toISOString(), maxUses: 5 }, { cookie: ana.cookie });
     expect(invite.status, invite.text).toBe(201);
     expect((await call("POST", "/api/v1/invites/claim", { token: invite.json?.["token"] }, { cookie: berta.cookie })).status).toBe(200);
@@ -333,7 +336,7 @@ describe.skipIf(!integrationDatabaseAvailable())("notificaciones push (PostgreSQ
     const messages = sentMessages().sort((x, y) => x.title.localeCompare(y.title));
     expect(messages).toEqual([
       { to: phone.token, title: "Hogar", body: "Tienes un aviso nuevo", data: { notificationId: coreRow.id, path: `/h/${casa}/notifications` }, sound: "default", channelId: "default" },
-      { to: phone.token, title: "Listas", body: "Tienes un aviso nuevo", data: { notificationId: listsRow.id, path: `/h/${casa}/lists/lista_1` }, sound: "default", channelId: "default" },
+      { to: phone.token, title: "Listas", body: "Tienes un aviso nuevo", data: { notificationId: listsRow.id, path: `/h/${casa}/lists/${listId}` }, sound: "default", channelId: "default" },
     ]);
     // Nada del hogar, de las personas ni del servidor viaja al tercero.
     const outgoing = JSON.stringify(expoCalls);

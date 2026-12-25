@@ -348,7 +348,7 @@ function ListDetail({ householdId, household, snapshot, view, onGone }: DetailPr
       <ListFormSheet
         visible={editingList}
         mode="edit"
-        initial={{ name: list.name, type: "GENERIC", description: list.description ?? "", visibility: list.visibility === "PRIVATE" ? "PRIVATE" : "HOUSEHOLD" }}
+        initial={{ name: list.name, type: "GENERIC", description: list.description ?? "", visibility: list.visibility === "PRIVATE" ? "PRIVATE" : list.visibility === "RESTRICTED" ? "RESTRICTED" : "HOUSEHOLD" }}
         showVisibility={perm.changeVisibility}
         pending={updateList.isPending}
         error={updateList.isError ? errorMessage(t, updateList.error) : null}
@@ -363,7 +363,7 @@ function ListDetail({ householdId, household, snapshot, view, onGone }: DetailPr
               listId: list.id,
               name: value.name,
               description: value.description.trim() || null,
-              ...(value.visibility !== list.visibility ? { visibility: value.visibility } : {}),
+              ...(value.visibility !== list.visibility ? { visibility: value.visibility, ...(list.visibility === "RESTRICTED" ? { sharedWithMemberIds: [] } : {}) } : {}),
             },
             {
               onSuccess: () => {

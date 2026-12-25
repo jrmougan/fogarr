@@ -75,6 +75,10 @@ export type ListsListType = "GENERIC" | "PACKING" | "SHOPPING" | "TODO" | "WISHL
 
 export type ListsListVisibility = "HOUSEHOLD" | "PRIVATE" | "RESTRICTED";
 
+export type ListsRecurrenceMode = "APPEND_TEMPLATE" | "RESET";
+
+export type ListsRecurrenceUnit = "DAY" | "MONTH" | "WEEK";
+
 export type MaintenanceAssetKind = "APPLIANCE" | "ELECTRONICS" | "FURNITURE" | "INSTALLATION" | "OTHER" | "STRUCTURE";
 
 export type MaintenanceAssetStatus = "BROKEN" | "IN_USE" | "RETIRED" | "STORED";
@@ -1076,10 +1080,28 @@ export interface ListsList {
   name: string;
   ownerMemberId: string | null;
   revision: Generated<number>;
+  sharedWithMemberIds: Generated<string[]>;
   sortOrder: Generated<number>;
   type: Generated<ListsListType>;
   updatedAt: Generated<Timestamp>;
   visibility: Generated<ListsListVisibility>;
+}
+
+export interface ListsRecurrence {
+  anchorDate: string;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  every: number;
+  householdId: string;
+  id: string;
+  isPaused: Generated<boolean>;
+  lastRunAt: Timestamp | null;
+  listId: string;
+  mode: ListsRecurrenceMode;
+  nextRunDate: string;
+  templateId: string | null;
+  unit: ListsRecurrenceUnit;
+  updatedAt: Generated<Timestamp>;
 }
 
 export interface ListsSection {
@@ -1090,6 +1112,31 @@ export interface ListsSection {
   name: string;
   sortOrder: Generated<number>;
   updatedAt: Generated<Timestamp>;
+}
+
+export interface ListsTemplate {
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  description: string | null;
+  householdId: string;
+  icon: string | null;
+  id: string;
+  name: string;
+  type: ListsListType;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface ListsTemplateItem {
+  aisleKey: string | null;
+  householdId: string;
+  id: string;
+  name: string;
+  note: string | null;
+  quantity: Numeric | null;
+  sectionName: string | null;
+  sortOrder: Generated<number>;
+  templateId: string;
+  unit: string | null;
 }
 
 export interface MaintenanceAsset {
@@ -1976,7 +2023,10 @@ export interface DB {
   lists_item: ListsItem;
   lists_item_history: ListsItemHistory;
   lists_list: ListsList;
+  lists_recurrence: ListsRecurrence;
   lists_section: ListsSection;
+  lists_template: ListsTemplate;
+  lists_template_item: ListsTemplateItem;
   maintenance_asset: MaintenanceAsset;
   maintenance_contract: MaintenanceContract;
   maintenance_contract_bill: MaintenanceContractBill;

@@ -6,7 +6,8 @@ import type { HouseholdContext } from "@/core/kernel";
 import { textParamsOf } from "@/core/notifications";
 import { requirePermission } from "@/core/permissions";
 import { describeChanges, isRecord, memberIdsInChanges, publicChanges, type DetailContext } from "./details";
-import { loadActivityVisibility, whereActivityVisible } from "./visibility";
+import { loadVisibilityRules } from "@/core/entity-visibility";
+import { whereActivityVisible } from "./visibility";
 
 // Lectura del registro de actividad (docs/spec/01-nucleo.md, apartado 3.12). La tabla solo
 // se lee aquí y solo se escribe desde el bus de eventos; nada edita entradas y solo las borra,
@@ -46,7 +47,7 @@ function memberIdsOf(params: Record<string, unknown>): string[] {
  */
 export async function listActivity(ctx: HouseholdContext, input: ActivityListInput, options: ListActivityOptions): Promise<Page<ActivityEntry>> {
   requirePermission(ctx, "core.activity.read");
-  const rules = await loadActivityVisibility();
+  const rules = await loadVisibilityRules();
   // Lo de un documento, solo para quien puede leerlo; de uno ya borrado, para quien podría leer
   // hoy uno de su tipo y su entidad de origen (RF-NUC-167; decisión 3 de la propuesta).
   const deletedDocuments = await deletedReadableDocumentIds(ctx.db, ctx);

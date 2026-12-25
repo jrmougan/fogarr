@@ -6,6 +6,17 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 56 (sin publicar)
+
+Listas: organizar (`docs/cambios/2026-12-24-listas-organizar.md`; RF-LIS-20 a 23, 26 y 29).
+
+- Nuevos `lists.templates.list` · `create` · `get` · `update` · `delete` (404 `TEMPLATE_NOT_FOUND`; 422 `TEMPLATE_LIMIT_REACHED` y `TEMPLATE_EXPOSES_LIST`) y `lists.lists.applyTemplate` (422 `TEMPLATE_TYPE_MISMATCH`).
+- Nuevos `lists.recurrence.get` · `set` · `remove`.
+- Nuevo `lists.lists.setMembers` (422 `INVALID_MEMBERS` y `NOT_RESTRICTED`). `lists.create` y `lists.update` admiten `visibility: "RESTRICTED"` y `sharedWithMemberIds`; las listas ganan `sharedWithMemberIds`, también en `/sync`.
+- `lists.create` admite `id` (repetirla no crea otra; 409 `ID_CONFLICT`) y `templateId`.
+- Los elementos ganan `dueDate`; `items.create` e `items.update` lo admiten en listas de tareas.
+- Nuevos `lists.suggestions.listHidden` y `restore`.
+
 ## Revisión 55 (sin publicar)
 
 Las series de killbill esperan al cambio definitivo (`docs/cambios/2026-12-24-importador-solo-killbill-crea.md`; RF-GAS-59).

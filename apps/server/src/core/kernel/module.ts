@@ -298,6 +298,8 @@ export interface EntityVisibility {
    * el módulo está activo: de eso se ocupa quien la usa.
    */
   visibleIds(eb: ExpressionBuilder<TenantDatabase, "core_activity">, memberId: string): IdSubquery;
+  /** Subconsulta con las que ve AHORA todo el hogar: de las demás no queda rastro en la actividad. */
+  householdIds(eb: ExpressionBuilder<TenantDatabase, "core_activity">): IdSubquery;
   /**
    * Evento auditado que dice que la entidad se borró cuando la veía todo el hogar. Lo que se
    * anotó sobre ella se sigue viendo solo si ese evento consta.
