@@ -1,6 +1,6 @@
 # Comodidad en la web: filtros plegados, menú más corto y asignar en dos toques
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #117)
 
 ## Por qué
 
@@ -42,12 +42,12 @@ ser condición para apagar killbill.
 
 ## Tareas
 
-- [ ] Especificación: `RF-GAS-07`, `RF-NUC-62` y `RF-LIS-15`.
-- [ ] Filtros de Gastos, con su e2e a 390x844.
-- [ ] Navegación por módulo abierto y `aria-current` único.
-- [ ] Asignar desde la fila, con su e2e.
-- [ ] Condiciones del corte y nota del ensayo.
-- [ ] Revisión independiente (accesibilidad, anchuras, permisos y módulos desactivados).
+- [x] Especificación: `RF-GAS-07`, `RF-NUC-62` y `RF-LIS-15`.
+- [x] Filtros de Gastos, con su e2e a 390x844.
+- [x] Navegación por módulo abierto y `aria-current` único.
+- [x] Asignar desde la fila, con su e2e.
+- [x] Condiciones del corte y nota del ensayo.
+- [x] Revisión independiente (accesibilidad, anchuras, permisos y módulos desactivados).
 
 ## Verificación
 
