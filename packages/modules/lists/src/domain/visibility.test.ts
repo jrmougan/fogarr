@@ -63,6 +63,17 @@ describe("RF-LIS-26: con quién se comparte", () => {
     expect(visibilityChange(by("bea", "OWNER"), shared, "PRIVATE")).toBe("forbidden");
   });
 
+  it("CA3: si quien la creó ya no está, cualquiera de los que la ven la abre al hogar, pero nadie se la queda; si vuelve, manda otra vez", () => {
+    expect(visibilityChange(by("bea"), shared, "HOUSEHOLD", true)).toBe("forbidden");
+    expect(visibilityChange(by("bea"), shared, "HOUSEHOLD", false)).toEqual({ ownerMemberId: null });
+    expect(visibilityChange(by("bea"), { ...shared, createdByMemberId: null }, "HOUSEHOLD", false)).toEqual({ ownerMemberId: null });
+    expect(visibilityChange(by("olga", "OWNER"), shared, "HOUSEHOLD", false)).toBe("forbidden");
+    expect(visibilityChange(by("bea", "OWNER"), shared, "PRIVATE", false)).toBe("forbidden");
+    // En las demás no cambia nada.
+    expect(visibilityChange(by("bea"), privateOfAna, "HOUSEHOLD", false)).toBe("forbidden");
+    expect(visibilityChange(by("bea"), household, "RESTRICTED", false)).toBe("forbidden");
+  });
+
   it("CA2: cambia las personas quien la creó; si ya no está, cualquiera de los que la ven", () => {
     expect(canManageMembers("ana", shared, true)).toBe(true);
     expect(canManageMembers("bea", shared, true)).toBe(false);

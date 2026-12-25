@@ -1,7 +1,8 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createId } from "@fogarr/core/lib/ids";
 import { MAX_ITEMS_PER_LIST } from "@fogarr/module-lists/domain/types";
 import type { Recurrence, RecurrenceInput, Template } from "@fogarr/module-lists/domain/types";
+import { logger } from "@/core/kernel";
 import { integrationDatabaseAvailable, integrationDb, seedReplicated } from "@/core/testing/integration";
 import { archiveList, restoreList } from "@/modules/lists/server/lists.service";
 import { runDueRecurrences, setRecurrence } from "@/modules/lists/server/recurrence.service";
@@ -41,6 +42,15 @@ describe.skipIf(!integrationDatabaseAvailable())("listas recurrentes (PostgreSQL
     await save(at, user, list.id, DAILY);
     return list;
   };
+
+  /** Una lista de `user` en la que cabe un solo elemento más. */
+  const almostFull = async (at: Home, user: Person, body: Record<string, unknown> = {}) => {
+    const list = await s.newList(at, user, { name: "Llena", ...body });
+    await seedReplicated([at.id], (trx) => trx.insertInto("lists_item").values(Array.from({ length: MAX_ITEMS_PER_LIST - 1 }, (_, index) => ({ id: createId(), householdId: at.id, listId: list.id, name: `Relleno ${index}`, sortOrder: index + 1 }))).execute());
+    return list;
+  };
+  const fullNotices = (at: Home) =>
+    integrationDb().selectFrom("core_notification").select(["recipientMemberId", "refId", "dedupeKey"]).where("householdId", "=", at.id).where("type", "=", "lists.recurrence.full").orderBy("createdAt").execute();
 
   describe("la regla", () => {
     it("RF-LIS-22 CA1: se fija, se lee y se quita; quitarla dos veces da lo mismo y sin regla es null", async () => {
@@ -195,8 +205,7 @@ describe.skipIf(!integrationDatabaseAvailable())("listas recurrentes (PostgreSQL
       const rule1 = { ...DAILY, mode: "APPEND_TEMPLATE" as const, templateId: basics };
       await s.addItem(at, s.carlos, at.shopping, { name: "pan" });
       await save(at, s.carlos, at.shopping, rule1);
-      const full = await s.newList(at, s.carlos, { name: "Llena" });
-      await seedReplicated([at.id], (trx) => trx.insertInto("lists_item").values(Array.from({ length: MAX_ITEMS_PER_LIST - 1 }, (_, index) => ({ id: createId(), householdId: at.id, listId: full.id, name: `Relleno ${index}`, sortOrder: index + 1 }))).execute());
+      const full = await almostFull(at, s.carlos);
       await save(at, s.carlos, full.id, rule1);
       const before = await s.snapshot(at, s.carlos, full.id);
 
@@ -206,6 +215,53 @@ describe.skipIf(!integrationDatabaseAvailable())("listas recurrentes (PostgreSQL
       expect(await rule(full.id)).toMatchObject({ nextRunDate: "2030-01-08", lastRunAt: null });
       expect((await s.activity(at.id, "lists.recurrence.executed")).map((row) => row.summaryParams)).toEqual([{ name: "Compra", count: 1 }]);
       expect(await s.history(at)).toHaveLength(1);
+    });
+
+    it("RF-LIS-22 CA7: si no cabe, avisa a quien puso la repetición, una vez por fecha aunque se ejecute dos veces a la vez; con sitio, ya no", async () => {
+      const at = await s.home();
+      const list = await almostFull(at, s.dani);
+      await save(at, s.carlos, list.id, { ...DAILY, mode: "APPEND_TEMPLATE", templateId: await template(at, ["Pan", "Leche"], "Básicos del mes") });
+      await Promise.all([run(madrid(7, "06:00")), run(madrid(7, "06:00"))]);
+      await run(madrid(7, "06:15"));
+      const notice = (date: string) => ({ recipientMemberId: at.carlos, refId: list.id, dedupeKey: `lists:list:${list.id}:full:${date}` });
+      expect(await fullNotices(at)).toEqual([notice("2030-01-01")]);
+      const inbox = (await s.carlos.send("GET", H(at.id, "/notifications"))).json["items"] as unknown[];
+      expect(inbox[0]).toMatchObject({
+        type: "lists.recurrence.full",
+        title: "Llena",
+        body: "La lista está llena y no ha cabido la plantilla «Básicos del mes», así que esta vez no se ha añadido nada. Haz sitio para la próxima.",
+        path: `/h/${at.id}/lists/${list.id}`,
+      });
+      await run(madrid(8, "06:00"));
+      expect(await fullNotices(at)).toEqual([notice("2030-01-01"), notice("2030-01-08")]);
+
+      const [filler] = (await s.snapshot(at, s.dani, list.id)).items;
+      await s.ok(s.dani.send("DELETE", s.L(at, `/lists/${list.id}/items/${filler?.id}`)));
+      await run(madrid(9, "06:00"));
+      expect((await s.snapshot(at, s.dani, list.id)).items).toHaveLength(MAX_ITEMS_PER_LIST);
+      expect(await fullNotices(at)).toHaveLength(2);
+    });
+
+    it("RF-LIS-22 CA7, RF-LIS-26: si quien la puso ya no está o no ve la lista, a quien la creó; y si tampoco, a nadie más: queda en el registro", async () => {
+      const at = await s.home();
+      const templateId = await template(at, ["Pan", "Leche"]);
+      const append = { ...DAILY, mode: "APPEND_TEMPLATE" as const, templateId };
+      const unseen = await almostFull(at, s.dani, { visibility: "RESTRICTED", sharedWithMemberIds: [at.carlos] });
+      await save(at, s.carlos, unseen.id, append);
+      await s.ok(s.setMembers(at, s.dani, unseen.id, [at.eva]));
+      const left = await almostFull(at, s.dani);
+      const orphan = await almostFull(at, s.mario, { visibility: "RESTRICTED", sharedWithMemberIds: [at.dani, at.eva] });
+      for (const listId of [left.id, orphan.id]) await save(at, s.mario, listId, append);
+      await s.ok(s.ana.send("DELETE", H(at.id, `/members/${at.mario}`)));
+      await s.deliver(at);
+
+      const warn = vi.spyOn(logger, "warn");
+      await run(madrid(7, "06:00"));
+      const logged = warn.mock.calls.filter(([context]) => (context as { householdId?: string }).householdId === at.id);
+      warn.mockRestore();
+      expect((await fullNotices(at)).map((row) => [row.refId, row.recipientMemberId]).sort()).toEqual([[unseen.id, at.dani], [left.id, at.dani]].sort());
+      expect(logged).toEqual([[{ householdId: at.id, listId: orphan.id }, expect.any(String)]]);
+      expect(await rule(orphan.id)).toMatchObject({ nextRunDate: "2030-01-08", lastRunAt: null });
     });
 
     it("RF-LIS-22 CA4: en pausa, con la lista o el hogar archivados, a la espera de borrarse o con el módulo desactivado no se ejecuta; «Saldando cuentas», sí", async () => {

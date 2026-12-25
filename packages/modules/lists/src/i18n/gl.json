@@ -28,6 +28,10 @@
       "listShared": {
         "title": "{listName}",
         "body": "{actorName} engadiute a esta lista"
+      },
+      "recurrenceFull": {
+        "title": "{listName}",
+        "body": "A lista está chea e non coubo o modelo «{templateName}», así que esta vez non se engadiu nada. Fai sitio para a próxima."
       }
     },
     "index": {
@@ -48,9 +52,11 @@
       "editedApart": "As persoas cámbianse en «Quen está na lista», no menú da lista.",
       "losesHistory": "Ao gardar, o fogar esquece as suxestións aprendidas só nesta lista, e quen deixe de vela perde o que tivese asignado nela.",
       "losesAssignees": "Quen deixe de ver a lista perde o que tivese asignado nela.",
+      "opensToHousehold": "Ao gardar, a lista e todo o que ten veraos todo o fogar.",
+      "opensForGood": "Despois non poderás volver compartila só con algunhas persoas.",
       "manage": "Quen está na lista",
       "manageTitle": "Quen está en «{name}»",
-      "creatorLeft": "Quen a creou xa non está no fogar: calquera da lista pode incluír máis persoas.",
+      "creatorLeft": "Quen a creou xa non está no fogar: calquera da lista pode incluír máis persoas, ou abrila a todo o fogar ao editar a lista.",
       "saved": "Persoas da lista actualizadas"
     },
     "form": {

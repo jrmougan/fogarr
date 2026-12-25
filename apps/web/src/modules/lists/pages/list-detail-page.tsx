@@ -104,6 +104,8 @@ function ListDetail({
 
   const householdWritable = canWriteHousehold(household);
   const writable = householdWritable && list.archivedAt === null;
+  // Mientras no se sabe quién sigue en el hogar, se cuenta con que quien la creó está: se ofrece de menos.
+  const isCreatorActive = members.data === undefined || people.some((person) => person.id === list.createdByMemberId);
   const perm = {
     add: writable && can(household, "lists.item.create"),
     check: writable && can(household, "lists.item.check"),
@@ -113,8 +115,7 @@ function ListDetail({
     deleteList: householdWritable && can(household, "lists.list.delete") && canDeleteList({ memberId: me, role }, list),
     addTemplate: householdWritable && can(household, "lists.template.manage"),
     repeat: writable && can(household, "lists.recurrence.manage"),
-    // Mientras no se sabe quién sigue en el hogar, solo se ofrece a quien la creó.
-    people: writable && can(household, "lists.list.update") && canManageMembers(me, list, members.data === undefined || people.some((person) => person.id === list.createdByMemberId)),
+    people: writable && can(household, "lists.list.update") && canManageMembers(me, list, isCreatorActive),
   };
 
   const setChecked = useSetItemChecked(household.id, list.id, me);
@@ -372,7 +373,7 @@ function ListDetail({
           <ListForm
             mode="edit"
             initial={{ name: list.name, type: list.type, description: list.description ?? "", visibility: list.visibility, sharedWithMemberIds: list.sharedWithMemberIds, templateId: "" }}
-            visibilities={household.type === "PERSONAL" ? null : visibilityOptions({ memberId: me, role }, list)}
+            visibilities={household.type === "PERSONAL" ? null : visibilityOptions({ memberId: me, role }, list, isCreatorActive)}
             createdByMe={list.createdByMemberId === me}
             people={people.filter((person) => person.id !== me)}
             pending={updateList.isPending}

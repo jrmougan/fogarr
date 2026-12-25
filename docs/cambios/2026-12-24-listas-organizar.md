@@ -17,7 +17,7 @@ Con el modo compra resuelto, falta que las listas se preparen solas (plantillas 
 
 - Migración `lists/0005`: `lists_template`, `lists_template_item`, `lists_recurrence` y `lists_list.sharedWithMemberIds`.
 - API revisión 56, solo con cambios aditivos.
-- Trabajo `lists.recurrence.run`, cada 15 minutos. Avisos `lists.item.assigned` y `lists.list.shared`.
+- Trabajo `lists.recurrence.run`, cada 15 minutos. Avisos `lists.item.assigned`, `lists.list.shared` y `lists.recurrence.full`.
 
 ## Diseño
 
@@ -28,12 +28,12 @@ Con el modo compra resuelto, falta que las listas se preparen solas (plantillas 
 5. **Aplicar una plantilla dos veces** no repite: con la lista bloqueada, solo entran los nombres que no estén pendientes.
 6. **Una aplicación anterior** manda «todo el hogar» al renombrar una restringida. El servidor lo rechaza si no llega también `sharedWithMemberIds`.
 
-## Decisiones conservadoras (por confirmar)
+## Decisiones (confirmadas el 2026-12-25; la 1 y la 4, con cambios)
 
-1. Solo quien creó una lista la restringe, elige a las personas o la abre; tampoco un `ADMIN`. Si ya no está en el hogar, los incluidos cambian las personas, pero nadie la abre.
+1. Solo quien creó una lista la restringe, elige a las personas o la abre; tampoco un `ADMIN`. Si ya no está en el hogar, cualquiera de los incluidos cambia las personas o la abre a todo el hogar, pero nadie se la queda como privada. Si vuelve, decide otra vez quien la creó.
 2. Quien deja de ver una lista pierde sus tareas pendientes en ella. Quitar a alguien no le avisa.
 3. Una plantilla la ve todo el hogar. Guardar así una lista que no lo es pide confirmarlo.
-4. Una lista que se repite y no cabe entera no añade nada ese día y pasa a la fecha siguiente, sin aviso.
+4. Una lista que se repite y no cabe entera no añade nada ese día, pasa a la fecha siguiente y avisa a quien puso la repetición; si ya no está o no la ve, a quien la creó; si tampoco, a nadie.
 5. Al restaurar una lista archivada se salta lo que tocó mientras tanto.
 6. Saldando cuentas, las listas se siguen repitiendo.
 7. El correo de algo que no ve todo el hogar no lleva su título.

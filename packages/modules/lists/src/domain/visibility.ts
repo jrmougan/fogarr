@@ -60,13 +60,18 @@ export type SelectableVisibility = (typeof SELECTABLE_VISIBILITIES)[number];
  *  - a `HOUSEHOLD`: solo el propietario de la lista privada (que es el único que la ve);
  *  - a `PRIVATE`: quien la creó o un ADMIN (u OWNER), y la lista pasa a ser de quien lo hace;
  *  - a `RESTRICTED`, y desde ella a cualquier otra: solo quien la creó (RF-LIS-26). Quien la creó
- *    siempre ve una restringida, así que si lo hiciera otra persona se la volvería a enseñar.
+ *    siempre ve una restringida, así que si lo hiciera otra persona se la volvería a enseñar;
+ *  - de `RESTRICTED` a `HOUSEHOLD`, además, quien pueda cambiar sus personas (`canManageMembers`): si
+ *    quien la creó ya no está, cualquiera de los que la ven. `isCreatorActive` solo cuenta ahí; quien
+ *    no lo sepa no lo pasa y la respuesta es la estricta.
  */
 export function visibilityChange(
   actor: { memberId: string; role: MemberRole },
   list: ListVisibilityFacts,
   target: SelectableVisibility,
+  isCreatorActive = true,
 ): { ownerMemberId: string | null } | "forbidden" {
+  if (list.visibility === "RESTRICTED" && target === "HOUSEHOLD") return canManageMembers(actor.memberId, list, isCreatorActive) ? { ownerMemberId: null } : "forbidden";
   if (target === "RESTRICTED" || list.visibility === "RESTRICTED") {
     if (list.createdByMemberId !== actor.memberId || !canAccessList(actor.memberId, list)) return "forbidden";
     return { ownerMemberId: target === "PRIVATE" ? actor.memberId : null };

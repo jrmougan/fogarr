@@ -1,10 +1,11 @@
+import { canAccessList } from "@fogarr/module-lists/domain/visibility";
 import type { TenantDb } from "@/core/db";
-import type { HouseholdContext } from "@/core/kernel";
-import { notify } from "@/core/notifications";
+import { logger, type HouseholdContext } from "@/core/kernel";
+import { notify, notifyFrom, type NotifySource } from "@/core/notifications";
 import { listRef } from "./access";
-import type { ListRow } from "./lists.repo";
+import type { ListRow, RecurrenceRow } from "./lists.repo";
 
-// Avisos de Listas (docs/spec/03-listas.md, RF-LIS-26 CA2, RF-LIS-29 y apartado 8.5), en la transacción
+// Avisos de Listas (docs/spec/03-listas.md, RF-LIS-22 CA7, RF-LIS-26 CA2, RF-LIS-29 y apartado 8.5), en la transacción
 // de quien escribe y con la lista BLOQUEADA. Nadie recibe el de lo que ha hecho uno mismo, y ninguno
 // lleva nombres de elementos. El núcleo descarta a quien no tiene cuenta o no ve la lista.
 
@@ -64,4 +65,29 @@ export async function notifyItemsAssigned(ctx: HouseholdContext, tx: TenantDb, l
     },
     { tx },
   );
+}
+
+/**
+ * Una lista que se repite no tenía sitio para su plantilla y ese día no se ha añadido nada (RF-LIS-22 CA7). Se
+ * avisa a UNA persona: quien puso la repetición o, si ya no está o no ve la lista, quien creó la lista. Uno por
+ * fecha: va en la transacción que mueve la fecha y la clave la lleva.
+ */
+export async function notifyRecurrenceFull(source: NotifySource, list: ListRow, rule: Pick<RecurrenceRow, "createdByMemberId" | "nextRunDate">, templateId: string): Promise<void> {
+  const candidates = [rule.createdByMemberId, list.createdByMemberId].filter((id): id is string => id !== null && canAccessList(id, list));
+  const reachable = candidates.length === 0 ? [] : await source.db.selectFrom("core_member").select("id").where("id", "in", candidates).where("status", "=", "ACTIVE").where("userId", "is not", null).execute();
+  const recipient = candidates.find((id) => reachable.some((row) => row.id === id));
+  if (recipient === undefined) {
+    logger.warn({ householdId: source.householdId, listId: list.id }, "una lista que se repite está llena y no queda a quién avisar");
+    return;
+  }
+  const template = await source.db.selectFrom("lists_template").select("name").where("id", "=", templateId).executeTakeFirstOrThrow();
+  await notifyFrom(source, {
+    type: "lists.recurrence.full",
+    recipients: [recipient],
+    titleKey: "lists.notifications.recurrenceFull.title",
+    bodyKey: "lists.notifications.recurrenceFull.body",
+    params: { listName: list.name, templateName: template.name },
+    ref: listRef(list.id),
+    dedupeKey: `lists:list:${list.id}:full:${rule.nextRunDate}`,
+  });
 }

@@ -16,6 +16,7 @@ import { invalidInput, templateNotFound } from "./errors";
 import { syncItemReminders } from "./item-reminders";
 import { releaseAssignees } from "./items.service";
 import { bumpRevision, type ListRow, type RecurrenceRow } from "./lists.repo";
+import { notifyRecurrenceFull } from "./notices";
 import { addTemplateItems } from "./templates.service";
 
 // Listas recurrentes (docs/spec/03-listas.md, RF-LIS-22). La regla no se replica: guardarla no anota
@@ -156,14 +157,18 @@ async function runOne(scope: HouseholdJobScope, tx: TenantDb, listId: string, to
     .executeTakeFirst();
   if (!claimed) return;
 
+  const source = { householdId: scope.householdId, db: tx, actor: scope.actor, now: scope.now };
   const done = claimed.mode === "RESET" ? { itemIds: await resetChecked(tx, scope.now, list), sectionIds: [] } : await appendTemplate(scope, tx, list, claimed.templateId);
-  if (!done) return;
+  if (!done) {
+    // `rule` es la de antes de mover la fecha: la del día en que no ha cabido.
+    if (claimed.templateId !== null) await notifyRecurrenceFull({ ...source, actorMemberId: null }, list, rule, claimed.templateId);
+    return;
+  }
   await tx.updateTable("lists_recurrence").set({ lastRunAt: scope.now }).where("id", "=", claimed.id).execute();
   const { itemIds, sectionIds } = done;
   const affected = itemIds.length;
   if (affected === 0) return;
 
-  const source = { householdId: scope.householdId, db: tx, actor: scope.actor, now: scope.now };
   const isReset = claimed.mode === "RESET";
   await bumpRevision(tx, list.id);
   await syncItemReminders(source, list, itemIds, { isUndone: isReset });

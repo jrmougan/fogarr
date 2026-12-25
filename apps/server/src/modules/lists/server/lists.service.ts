@@ -14,7 +14,7 @@ import type { ActivityChanges } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { recordChanges } from "@/core/sync";
-import { assertStillMember, emitForList, loadListForRead, loadListForWrite, lockHousehold } from "./access";
+import { assertStillMember, emitForList, loadListForRead, loadListForWrite, lockHousehold, lockedMember } from "./access";
 import { itemChanges, listChange, sectionChanges } from "./changes";
 import { idConflict, invalidInput, isUniqueViolation } from "./errors";
 import { forgetList } from "./history.service";
@@ -200,19 +200,19 @@ async function nextAudience(ctx: HouseholdContext, tx: TenantDb, row: ListRow, {
   if (row.visibility === "RESTRICTED" && visibility === "HOUSEHOLD" && memberIds === undefined) {
     throw new ValidationError("Falta decir que deja de compartirse solo con algunas personas", { field: "sharedWithMemberIds" });
   }
+  if (!isMoving && (memberIds === undefined || row.visibility !== "RESTRICTED")) return current;
+  // Con el hogar bloqueado: si quien la creó está saliendo o volviendo, se decide con lo que quede. Si ya no consta, no se busca.
+  const isCreatorActive = row.visibility !== "RESTRICTED" || (row.createdByMemberId !== null && (await lockedMember(tx, row.createdByMemberId))?.status === "ACTIVE");
   if (isMoving) {
-    const change = visibilityChange({ memberId: ctx.member.id, role: ctx.member.role }, row, visibility);
+    const change = visibilityChange({ memberId: ctx.member.id, role: ctx.member.role }, row, visibility, isCreatorActive);
     if (change === "forbidden") throw new ForbiddenError("Sin permiso para cambiar la visibilidad de esta lista", { permission: "lists.list.update" });
     if (visibility !== "HOUSEHOLD") await assertStillMember(ctx, tx);
     return { visibility, ownerMemberId: change.ownerMemberId, sharedWithMemberIds: await validMembers(tx, memberIds ?? [], row) };
   }
-  if (memberIds === undefined || row.visibility !== "RESTRICTED") return current;
-  // Quien la creó no se busca si ya no consta.
-  const creator = row.createdByMemberId === null ? undefined : await tx.selectFrom("core_member").select("status").where("id", "=", row.createdByMemberId).executeTakeFirst();
-  if (!canManageMembers(ctx.member.id, row, creator?.status === "ACTIVE")) throw new ForbiddenError("Solo quien creó la lista elige con quién se comparte", { permission: "lists.list.update" });
-  const sharedWithMemberIds = await validMembers(tx, memberIds, row);
+  if (!canManageMembers(ctx.member.id, row, isCreatorActive)) throw new ForbiddenError("Solo quien creó la lista elige con quién se comparte", { permission: "lists.list.update" });
+  const sharedWithMemberIds = await validMembers(tx, memberIds ?? [], row);
   // A falta de quien la creó, que no se quede sin nadie que la vea.
-  if (creator?.status !== "ACTIVE" && sharedWithMemberIds.length === 0) throw invalidMembers();
+  if (!isCreatorActive && sharedWithMemberIds.length === 0) throw invalidMembers();
   return { ...current, sharedWithMemberIds };
 }
 

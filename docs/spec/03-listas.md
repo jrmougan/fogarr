@@ -252,6 +252,7 @@ Una lista puede tener una regla de recurrencia (como máximo una) con dos modos:
 - CA4: se puede pausar y reanudar; con el módulo desactivado, el hogar archivado o a la espera de borrarse, o la lista archivada, no se ejecuta. Al restaurar la lista se salta lo que tocó mientras tanto. Saldando cuentas sí se ejecuta.
 - CA5: si la plantilla de una regla `APPEND_TEMPLATE` se borra, la regla queda en pausa y la lista lo indica.
 - CA6: en modo `RESET` las asignaciones se conservan.
+- CA7: si la plantilla no cabe entera, ese día no se añade nada, la fecha pasa a la siguiente y se avisa (`lists.recurrence.full`) a quien puso la repetición. Si ya no está en el hogar o no ve la lista, a quien creó la lista; si tampoco, a nadie más, y queda en el registro del servidor. Un aviso por fecha.
 
 **RF-LIS-23 · Tareas con fecha y recordatorio** — v1 — NUEVO
 En listas `TODO` un elemento puede tener `dueDate` (fecha civil).
@@ -276,7 +277,7 @@ En `WISHLIST` un elemento admite `url` (≤ 2000, solo `http`/`https`) y `estima
 `visibility = RESTRICTED`: la ven y editan solo los miembros incluidos en `lists_list.sharedWithMemberIds` (más quien la creó).
 - CA1: los no incluidos reciben 404, igual que en `PRIVATE`.
 - CA2: solo el creador puede cambiar los miembros de la lista; al añadir a alguien se le notifica. Si quien la creó ya no está en el hogar, puede cualquiera de los incluidos, también quitarse, mientras quede alguien que la vea.
-- CA3: solo quien la creó puede pasar una lista a restringida o sacarla de ahí, tampoco un ADMIN. Pasarla a todo el hogar exige enviar `sharedWithMemberIds` (vacío): sin él, 422, porque una aplicación anterior la abriría al renombrarla. Cuando alguien empieza a verla, el historial de recordatorios de sus tareas se borra: guardaba nombres y personas de cuando no la veía.
+- CA3: solo quien la creó puede pasar una lista a restringida o sacarla de ahí, tampoco un ADMIN. Si quien la creó ya no está en el hogar, cualquiera de los incluidos puede pasarla a todo el hogar, nunca a privada; si vuelve, decide otra vez solo quien la creó. Antes de guardar, la interfaz dice que la verá todo el hogar. Pasarla a todo el hogar exige enviar `sharedWithMemberIds` (vacío): sin él, 422, porque una aplicación anterior la abriría al renombrarla. Cuando alguien empieza a verla, el historial de recordatorios de sus tareas se borra: guardaba nombres y personas de cuando no la veía.
 - CA4: quien deja de ver una lista pierde sus asignaciones pendientes en ella y sus recordatorios.
 
 **RF-LIS-27 · Pasillos configurables por hogar** — v1 — NUEVO
@@ -496,7 +497,7 @@ Dónde vive cada pieza del módulo (`02-arquitectura-modular.md`, apartados 3 y 
 | `recurrence.service.ts` | `getRecurrence`, `setRecurrence`, `removeRecurrence`, `runDueRecurrences` |
 | `history.service.ts` | `suggestItems` (también «Frecuentes», sin texto), `hideSuggestion`, `listHiddenSuggestions`, `restoreSuggestion`, `recordUsage`, `forgetList`, `pruneHistory` |
 | `item-reminders.ts` | `syncItemReminders`, `syncListReminders`, `cancelItemReminders`: el recordatorio de una tarea sigue a su fila (RF-LIS-23) |
-| `notices.ts` | `notifyListShared`, `notifyItemsAssigned` |
+| `notices.ts` | `notifyListShared`, `notifyItemsAssigned`, `notifyRecurrenceFull` |
 | `item-photos.ts` | `replacePhoto`, `releasePhotos`, `onAttachmentDeleted`, `releaseMissedPhotos` |
 | `aisles.service.ts` | `listAisles`, `upsertAisle`, `deleteAisle`, `reorderAisles` |
 | `access.ts` | `loadListForRead(ctx, listId)`, `loadListForWrite(ctx, listId)`: punto **único** que aplica visibilidad, archivado y pertenencia; todos los servicios pasan por él |
@@ -805,12 +806,13 @@ Sin proveedor propio: las tareas con fecha ya aparecen en el calendario por ser 
 
 ### 8.5 Notificaciones, panel, búsqueda, tiempo real
 
-- Notificaciones: `lists.item.assigned` y `lists.list.shared` (v1), siempre con `notify()` del núcleo. Canales `IN_APP` (web y aplicación), `PUSH` (nativo, a los dispositivos emparejados; no hay Web Push) y, si el usuario lo activa, `EMAIL`. El servidor entrega el texto ya traducido al idioma de cada destinatario. Textos (claves en `packages/modules/lists/src/i18n`):
+- Notificaciones: `lists.item.assigned`, `lists.list.shared` y `lists.recurrence.full` (v1), siempre con `notify()` del núcleo. Canales `IN_APP` (web y aplicación), `PUSH` (nativo, a los dispositivos emparejados; no hay Web Push) y, si el usuario lo activa, `EMAIL`. El servidor entrega el texto ya traducido al idioma de cada destinatario. Textos (claves en `packages/modules/lists/src/i18n`):
 
   | Tipo | Título (`es`) | Cuerpo (`es`) | Destino |
   |---|---|---|---|
   | `lists.item.assigned` | «{listName}» | «{actorName} te ha asignado elementos» | `/lists/{listId}` |
   | `lists.list.shared` | «{listName}» | «{actorName} te ha añadido a esta lista» | `/lists/{listId}` |
+  | `lists.recurrence.full` | «{listName}» | «La lista está llena y no ha cabido la plantilla «{templateName}», así que esta vez no se ha añadido nada. Haz sitio para la próxima.» | `/lists/{listId}` |
 
   Aviso push: con `FOGARR_PUSH_CONTENT=generic` (por defecto) el aviso lleva solo «Listas» / «Tienes un aviso nuevo» y la aplicación obtiene el texto real del servidor al abrirlo; con `full` lleva el título y el cuerpo de la tabla, que incluyen el nombre de la lista (también el de una lista `RESTRICTED`) y transitan por el relé push. Los nombres de elementos y las notas **no** viajan nunca en un aviso de este módulo. Los avisos de tareas con fecha (RF-LIS-23) son recordatorios del núcleo y siguen sus reglas.
 - Panel: widget `lists.overview` (v1), permiso `lists.list.read`; declarado en el descriptor, con un componente web y otro en la aplicación sobre el *hook* `useLists` (RF-LIS-30).
@@ -905,7 +907,7 @@ Criterios: los eventos por elemento no se auditan para no inundar la actividad d
 12. **Hora de las listas recurrentes.** *Resuelta (2026-12-20):* fija a las 06:00. Texto original: fijada a las 06:00 locales. ¿Suficiente o debe ser configurable por lista?
 13. **Lista «Compra» en un hogar nuevo.** *Resuelta (2026-12-20):* se crea también al crear el hogar (RF-LIS-06 CA3).
 14. **Refresco entre sesiones en el MVP.** *Resuelta (2026-12-20):* basta el sondeo, 10 s en la web y 15 s en la aplicación; SSE es v1 (RF-LIS-16).
-15. **Contenido del widget «Listas».** *Por confirmar (2026-12-24):* la web enseña ya lo que pide RF-LIS-30 CA1, hasta 3 con pendientes y el contador «Asignado a mí»; la aplicación, las 5 primeras listas. ¿Cuál se queda?
+15. **Contenido del widget «Listas».** *Resuelta en la web (2026-12-25):* lo que pide RF-LIS-30 CA1, hasta 3 con pendientes y el contador «Asignado a mí». La aplicación enseña aún las 5 primeras listas: ¿se iguala?
 
 Asuntos técnicos a confirmar con el equipo de arquitectura (no requieren al usuario):
 

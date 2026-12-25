@@ -54,6 +54,7 @@ export function ListForm({
   const set = (patch: Partial<ListFormValue>) => setValue((current) => ({ ...current, ...patch }));
   const usable = templates.filter((template) => (LIST_TYPES as readonly string[]).includes(template.type));
   const loss = mode === "edit" ? visibilityLoss(initial.visibility, value.visibility) : null;
+  const isOpening = mode === "edit" && initial.visibility !== "HOUSEHOLD" && value.visibility === "HOUSEHOLD";
   const wasRestricted = mode === "edit" && initial.visibility === "RESTRICTED";
 
   function submit(event: FormEvent<HTMLFormElement>): void {
@@ -114,6 +115,11 @@ export function ListForm({
           ) : (
             <PeopleField people={people} selected={value.sharedWithMemberIds} onChange={(sharedWithMemberIds) => set({ sharedWithMemberIds })} />
           )}
+          {isOpening ? (
+            <output className="block rounded-card border border-border bg-background px-3 py-2 text-sm" data-testid="visibility-opens">
+              {t("lists.sharing.opensToHousehold")} {wasRestricted && !createdByMe ? t("lists.sharing.opensForGood") : null}
+            </output>
+          ) : null}
           {loss ? (
             <output className="block rounded-card border border-border bg-background px-3 py-2 text-sm" data-testid="visibility-loss">
               {t(loss === "history" ? "lists.sharing.losesHistory" : "lists.sharing.losesAssignees")}

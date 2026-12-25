@@ -5,10 +5,12 @@ const list = (visibility: string, values: object = {}) => ({ visibility, ownerMe
 
 describe("RF-LIS-26 (vista): quién ve una lista", () => {
   it("RF-LIS-02 CA2, RF-LIS-26: cada persona solo puede elegir lo que el servidor le aceptaría, además de lo que ya hay", () => {
-    expect(visibilityOptions({ memberId: "ana", role: "MEMBER" }, list("HOUSEHOLD"))).toEqual(["HOUSEHOLD", "RESTRICTED", "PRIVATE"]);
-    expect(visibilityOptions({ memberId: "luis", role: "ADMIN" }, list("HOUSEHOLD"))).toEqual(["HOUSEHOLD", "PRIVATE"]);
-    expect(visibilityOptions({ memberId: "luis", role: "MEMBER" }, list("HOUSEHOLD"))).toEqual(["HOUSEHOLD"]);
-    expect(visibilityOptions({ memberId: "luis", role: "OWNER" }, list("RESTRICTED", { sharedWithMemberIds: ["luis"] }))).toEqual(["RESTRICTED"]);
+    expect(visibilityOptions({ memberId: "ana", role: "MEMBER" }, list("HOUSEHOLD"), true)).toEqual(["HOUSEHOLD", "RESTRICTED", "PRIVATE"]);
+    expect(visibilityOptions({ memberId: "luis", role: "ADMIN" }, list("HOUSEHOLD"), true)).toEqual(["HOUSEHOLD", "PRIVATE"]);
+    expect(visibilityOptions({ memberId: "luis", role: "MEMBER" }, list("HOUSEHOLD"), true)).toEqual(["HOUSEHOLD"]);
+    expect(visibilityOptions({ memberId: "luis", role: "OWNER" }, list("RESTRICTED", { sharedWithMemberIds: ["luis"] }), true)).toEqual(["RESTRICTED"]);
+    // Quien la creó ya no está: quien la ve puede abrirla, no quedársela.
+    expect(visibilityOptions({ memberId: "luis", role: "OWNER" }, list("RESTRICTED", { sharedWithMemberIds: ["luis"] }), false)).toEqual(["HOUSEHOLD", "RESTRICTED"]);
   });
 
   it("RF-LIS-26: las demás personas que la ven, contando a quien la creó y sin contar a quien mira", () => {

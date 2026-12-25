@@ -396,6 +396,10 @@
       "listShared": {
         "title": "{listName}",
         "body": "{actorName} te ha añadido a esta lista"
+      },
+      "recurrenceFull": {
+        "title": "{listName}",
+        "body": "La lista está llena y no ha cabido la plantilla «{templateName}», así que esta vez no se ha añadido nada. Haz sitio para la próxima."
       }
     },
     "sharing": {
@@ -412,9 +416,11 @@
       "editedApart": "Las personas se cambian en «Quién está en la lista», en el menú de la lista.",
       "losesHistory": "Al guardar, el hogar olvida las sugerencias aprendidas solo en esta lista, y quien deje de verla pierde lo que tuviera asignado en ella.",
       "losesAssignees": "Quien deje de ver la lista pierde lo que tuviera asignado en ella.",
+      "opensToHousehold": "Al guardar, la lista y todo lo que tiene los verá todo el hogar.",
+      "opensForGood": "Después no podrás volver a compartirla solo con algunas personas.",
       "manage": "Quién está en la lista",
       "manageTitle": "Quién está en «{name}»",
-      "creatorLeft": "Quien la creó ya no está en el hogar: cualquiera de la lista puede incluir a más personas.",
+      "creatorLeft": "Quien la creó ya no está en el hogar: cualquiera de la lista puede incluir a más personas, o abrirla a todo el hogar al editar la lista.",
       "saved": "Personas de la lista actualizadas"
     },
     "due": {

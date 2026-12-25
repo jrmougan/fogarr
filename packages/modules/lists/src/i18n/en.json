@@ -28,6 +28,10 @@
       "listShared": {
         "title": "{listName}",
         "body": "{actorName} added you to this list"
+      },
+      "recurrenceFull": {
+        "title": "{listName}",
+        "body": "The list is full and the “{templateName}” template did not fit, so nothing was added this time. Make room for the next one."
       }
     },
     "index": {
@@ -48,9 +52,11 @@
       "editedApart": "To change the people, use “Who is on the list” in the list menu.",
       "losesHistory": "When you save, the household forgets the suggestions learned only from this list, and anyone who can no longer see it loses what they were assigned.",
       "losesAssignees": "Anyone who can no longer see the list loses what they were assigned.",
+      "opensToHousehold": "Once you save, the whole household will see the list and everything in it.",
+      "opensForGood": "You will not be able to go back to sharing it with only some people.",
       "manage": "Who is on the list",
       "manageTitle": "Who is on “{name}”",
-      "creatorLeft": "Whoever created it has left the household: anyone on the list can add more people.",
+      "creatorLeft": "Whoever created it has left the household: anyone on the list can add more people, or open it to the whole household by editing the list.",
       "saved": "People on the list updated"
     },
     "form": {

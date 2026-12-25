@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createId } from "@fogarr/core/lib/ids";
+import { MAX_ITEMS_PER_LIST } from "@fogarr/module-lists/domain/types";
 import { addToPlainDate, todayIn, zonedInstant } from "@fogarr/core/lib/dates";
 import type { List, ListItem } from "@fogarr/module-lists/domain/types";
 import { configureEntityVisibility } from "@/core/entity-visibility";
@@ -7,10 +8,11 @@ import { runExports } from "@/core/export";
 import { createTranslatorFactory } from "@/core/i18n";
 import { configurePush, createExpoPushProvider, deliverPendingEmail, deliverPendingPush, type FetchLike } from "@/core/notifications";
 import { scanReminders } from "@/core/reminders";
-import { integrationDatabaseAvailable, integrationDb } from "@/core/testing/integration";
+import { integrationDatabaseAvailable, integrationDb, seedReplicated } from "@/core/testing/integration";
 import { createMcpHarness } from "@/core/testing/mcp";
 import { startFakeSmtp, type FakeSmtp } from "@/core/testing/smtp";
 import { readZip } from "@/core/testing/zip";
+import { runDueRecurrences, setRecurrence } from "@/modules/lists/server/recurrence.service";
 import { moduleMessages } from "@/modules/messages";
 import { registry } from "@/modules/registry";
 import { H, type Person } from "./household.harness";
@@ -197,6 +199,35 @@ describe.skipIf(!integrationDatabaseAvailable())("recordatorios y avisos de lo q
     for (const [where, text] of Object.entries(await everything(at, s.carlos))) for (const secret of [...SECRETS, task.id]) expect(text, where).not.toContain(secret);
     expect((await get(at, s.carlos, "/notifications/unread-count")).json).toMatchObject({ count: 0 });
     expect(await hasUnread(at, s.carlos)).toBe(false);
+  });
+
+  it("RF-LIS-22 CA7, RF-LIS-26, RF-NUC-92: el aviso de lista llena sale por push y por correo solo a quien le toca, y el correo solo nombra la lista si la ve todo el hogar", async () => {
+    const at = await s.home();
+    const template = "Preparativos de la pedida";
+    const { id: templateId } = await s.ok<{ id: string }>(s.ana.send("POST", H(at.id, "/lists/templates"), { name: template, items: [{ name: "Velas" }, { name: "Flores" }] }));
+    const context = await s.contextOf(at, s.ana, NOW);
+    // El correo de un módulo está apagado mientras nadie lo pida.
+    await integrationDb().insertInto("core_notification_preference").values({ id: createId(), householdId: at.id, userId: s.ana.id, scope: "lists", channel: "EMAIL", enabled: true }).execute();
+    for (const mode of ["RESTRICTED", "HOUSEHOLD"] as const) {
+      const list = await s.newList(at, s.ana, { name: LIST, visibility: mode, ...(mode === "RESTRICTED" ? { sharedWithMemberIds: [at.carlos] } : {}) });
+      await seedReplicated([at.id], (trx) => trx.insertInto("lists_item").values(Array.from({ length: MAX_ITEMS_PER_LIST }, (_, index) => ({ id: createId(), householdId: at.id, listId: list.id, name: `Relleno ${index}`, sortOrder: index + 1 }))).execute());
+      await setRecurrence(context, { listId: list.id, mode: "APPEND_TEMPLATE", templateId, unit: "DAY", every: 1, anchorDate: DUE });
+      await integrationDb().updateTable("core_notification").set({ pushStatus: "SKIPPED", emailStatus: "SKIPPED" }).execute();
+      pushes = [];
+      smtp.mails.length = 0;
+      const now = zonedInstant(addToPlainDate(DUE, { days: 1 }), "06:00", "Europe/Madrid");
+      await runDueRecurrences(null, { id: createId(), attempt: 1, signal: new AbortController().signal, now });
+      await deliver(now);
+      expect(pushedTo(), mode).toEqual(["Ana"]);
+      expect(pushes[0], mode).toMatchObject({ title: LIST, data: { path: `/h/${at.id}/lists/${list.id}` } });
+      expect(mailedTo(), mode).toEqual([s.ana.email]);
+      const mail = smtp.mails.map(({ headers, text, html }) => `${[...headers.values()].join("\n")}\n${text}\n${html}`).join("\n");
+      for (const name of [LIST, template, list.id]) {
+        if (mode === "HOUSEHOLD") expect(mail, mode).toContain(name);
+        else expect(mail, mode).not.toContain(name);
+      }
+      for (const user of [s.carlos, s.dani, s.mario, s.eva]) expect((await get(at, user, "/notifications")).text, `${mode}: ${user.name}`).not.toContain("lists.recurrence.full");
+    }
   });
 
   it("RF-NUC-80, RF-NUC-134: la exportación de una propietaria que no ve la lista no lleva su recordatorio; la de quien la ve, sí", async () => {

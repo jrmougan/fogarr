@@ -285,9 +285,56 @@ describe.skipIf(!integrationDatabaseAvailable())("listas compartidas con algunas
       expect([emptied.status, emptied.code]).toEqual([422, "INVALID_MEMBERS"]);
       await s.ok(s.setMembers(at, s.mario, list.id, [at.eva]));
       expect((await s.mario.send("GET", s.L(at, `/lists/${list.id}`))).status).toBe(404);
-      // La que queda no se puede quitar, y sigue sin poder cambiar la visibilidad (CA3).
+      // La que queda no se puede quitar.
       expect((await s.setMembers(at, s.eva, list.id, [])).status).toBeGreaterThanOrEqual(400);
       expect((await rowOf(list.id)).sharedWithMemberIds).toEqual([at.eva]);
+    });
+
+    it("RF-LIS-26 CA3: abrirla al hogar no puede hacerlo un incluido mientras quien la creó está; si se va, sí, y si vuelve, otra vez no", async () => {
+      const at = await s.home();
+      const open = { visibility: "HOUSEHOLD", sharedWithMemberIds: [] };
+      const newSecret = () => s.newList(at, s.carlos, { name: LIST, type: "TODO", visibility: "RESTRICTED", sharedWithMemberIds: [at.mario, at.dani] });
+      const [first, second] = [await newSecret(), await newSecret()];
+      const task = await s.addItem(at, s.carlos, first.id, { name: PENDING, dueDate: TOMORROW });
+      await s.check(at, s.carlos, task);
+      await s.editItem(at, s.carlos, task, { name: "Recado del sábado" });
+      await s.ok(patch(at, s.carlos, first.id, { name: "Cena del sábado" }));
+      const refused = async (listId: string, user: Person, body: object, status: number) => {
+        const before = await rowOf(listId);
+        expect((await patch(at, user, listId, { ...body })).status, `${user.name} ${JSON.stringify(body)}`).toBe(status);
+        expect(await rowOf(listId)).toEqual(before);
+      };
+
+      // Está: ni un miembro ni un ADMIN incluidos; la propietaria del hogar, que no la ve, ni sabe que existe.
+      await refused(first.id, s.mario, open, 403);
+      await refused(first.id, s.dani, open, 403);
+      await refused(first.id, s.ana, open, 404);
+
+      // Se va.
+      await s.ok(s.ana.send("DELETE", H(at.id, `/members/${at.carlos}`)));
+      await s.deliver(at);
+      await refused(first.id, s.ana, open, 404);
+      await refused(first.id, s.mario, { visibility: "PRIVATE" }, 403);
+      await refused(first.id, s.dani, { visibility: "PRIVATE" }, 403);
+      // Sin decir que se sabe que es restringida, sigue sin abrirse.
+      await refused(first.id, s.mario, { visibility: "HOUSEHOLD" }, 422);
+      expect(await s.ok<List>(patch(at, s.mario, first.id, open))).toMatchObject({ visibility: "HOUSEHOLD", ownerMemberId: null, sharedWithMemberIds: [] });
+      // Quien empieza a verla recibe lo que hay, sin rastro de cómo se llamaba.
+      expect((await s.snapshot(at, s.eva, first.id)).items.map((item) => item.name)).toEqual(["Recado del sábado"]);
+      expect((await integrationDb().selectFrom("core_sync_change").select("entityId").where("householdId", "=", at.id).where("entityId", "in", [first.id, task.id]).where("audience", "is", null).execute()).map((row) => row.entityId).sort()).toEqual([first.id, task.id].sort());
+      for (const path of ["/activity?limit=100", "/reminders?status=CLOSED"]) {
+        const { status, text } = await s.eva.send("GET", H(at.id, path));
+        expect(status, path).toBe(200);
+        secretless(text, path);
+      }
+
+      // Vuelve, con la otra aún restringida: manda otra vez.
+      const { token } = await s.ok<{ token: string }>(s.ana.send("POST", H(at.id, "/invites"), { expiresAt: new Date(Date.now() + 86_400_000).toISOString() }));
+      await s.ok(s.carlos.send("POST", "/api/v1/invites/claim", { token }));
+      expect(await s.memberOf(at.id, s.carlos)).toMatchObject({ id: at.carlos, status: "ACTIVE" });
+      await refused(second.id, s.mario, open, 403);
+      expect((await s.setMembers(at, s.mario, second.id, [at.mario, at.eva])).status).toBe(403);
+      expect(await s.ok<List>(patch(at, s.carlos, second.id, open))).toMatchObject({ visibility: "HOUSEHOLD" });
     });
   });
 

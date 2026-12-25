@@ -113,6 +113,41 @@ test("RF-LIS-26 CA1 y CA2, RF-LIS-15 CA2 (web): una lista compartida con una per
     await expect(item(mateo, "Encargar la tarta de queso")).toBeVisible();
   });
 
+  await test.step("RF-LIS-26 CA3: quien está incluido solo puede abrirla a todo el hogar cuando quien la creó ya no está, y antes se le dice", async () => {
+    await mateo.goto(`${home}/lists`);
+    await mateo.getByTestId("new-list").click();
+    const own = mateo.getByTestId("list-form-create");
+    await own.getByLabel("Nombre").fill("Mudanza al ático");
+    await own.getByLabel("Quién la ve").selectOption("RESTRICTED");
+    await own.getByRole("checkbox", { name: "Celia" }).check();
+    await own.getByRole("button", { name: "Crear lista" }).click();
+    await expect(mateo.getByTestId("shared-badge")).toHaveText("Compartida con Celia");
+    const shared = new URL(mateo.url()).pathname;
+
+    const edit = celia.getByTestId("list-form-edit");
+    await celia.goto(shared);
+    await fromMenu(celia, "Editar lista");
+    await expect(edit.getByTestId("visibility-fixed")).toContainText("Solo puede cambiarlo quien creó la lista");
+    await expect(edit.getByLabel("Quién la ve")).toHaveCount(0);
+
+    await page.goto(`${home}/settings/members`);
+    await page.getByRole("button", { name: "Expulsar a Mateo" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Expulsar" }).click();
+    await expect(page.getByTestId("members-former")).toContainText("Mateo");
+
+    await celia.goto(shared);
+    await fromMenu(celia, "Editar lista");
+    await expect(edit.getByLabel("Quién la ve").locator("option")).toHaveText(["Todo el hogar", "Algunas personas"]);
+    await expect(edit.getByTestId("visibility-opens")).toHaveCount(0);
+    await edit.getByLabel("Quién la ve").selectOption("HOUSEHOLD");
+    await expect(edit.getByTestId("visibility-opens")).toContainText("los verá todo el hogar");
+    await expectNoOverflow(celia);
+    await edit.getByRole("button", { name: "Guardar" }).click();
+    await expect(celia.getByTestId("shared-badge")).toHaveCount(0);
+    await page.goto(shared);
+    await expect(page.getByRole("heading", { name: "Mudanza al ático" })).toBeVisible();
+  });
+
   await celia.context().close();
   await mateo.context().close();
 });

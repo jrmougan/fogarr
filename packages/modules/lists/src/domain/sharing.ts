@@ -5,8 +5,8 @@ import { NO_MEMBER, SELECTABLE_VISIBILITIES, listAudience, visibilityChange, typ
 // de verdad es `visibility.ts`, que aplica el servidor.
 
 /** Las visibilidades que esta persona puede poner a la lista, con la que ya tiene. */
-export function visibilityOptions(actor: { memberId: string; role: MemberRole }, list: ListVisibilityFacts): SelectableVisibility[] {
-  return SELECTABLE_VISIBILITIES.filter((target) => target === list.visibility || visibilityChange(actor, list, target) !== "forbidden");
+export function visibilityOptions(actor: { memberId: string; role: MemberRole }, list: ListVisibilityFacts, isCreatorActive: boolean): SelectableVisibility[] {
+  return SELECTABLE_VISIBILITIES.filter((target) => target === list.visibility || visibilityChange(actor, list, target, isCreatorActive) !== "forbidden");
 }
 
 /** Las demás personas que ven una lista restringida; `null` si no lo es. */
