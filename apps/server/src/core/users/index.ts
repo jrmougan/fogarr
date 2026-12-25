@@ -1,6 +1,9 @@
 // API pública de `@/core/users`: cuenta del usuario (docs/spec/01-nucleo.md, apartado 5.1).
 // La administración de cuentas ajenas está en `@/core/admin`. Borrar la propia, en `@/core/account`.
 export { insertUser, insertUserAccount, type NewUser, type NewUserAccount } from "./accounts";
+export { cancelEmailLinks } from "./email-links";
+export { ACCOUNT_EMAIL_JOB, ACCOUNT_EMAIL_MAX_ATTEMPTS, accountEmailJob, accountEmailRetryDelayMs, CONFIRM_EMAIL_PATH, deliverAccountEmail, type AccountEmailResult } from "./email-mail.service";
+export { changeEmail, confirmEmail, sendEmailVerification } from "./email.service";
 export { lockUser } from "./lock-user";
 export { getMe } from "./me.service";
 export { changePassword, type ChangePasswordOptions } from "./password.service";

@@ -102,12 +102,14 @@ export async function deletePendingChallenges(trx: Trx, userId: string): Promise
 }
 
 /** Qué protege la cuenta del actor (`contract.core.me.security`). Nunca devuelve secretos. */
-export async function getAccountSecurity(actor: Actor, options: { ssoIssuer: string | null }): Promise<AccountSecurity> {
+export async function getAccountSecurity(actor: Actor, options: { ssoIssuer: string | null; now: Date }): Promise<AccountSecurity> {
   const userId = webUserId(actor);
   const { ssoIssuer } = options;
   const root = getRootDb();
   const accounts = await root.selectFrom("core_account").select(["providerId", "accountId", "password"]).where("userId", "=", userId).execute();
   const factor = await root.selectFrom("core_two_factor").select("backupCodes").where("userId", "=", userId).where("verified", "=", true).executeTakeFirst();
+  const user = await root.selectFrom("core_user").select(["email", "emailVerified"]).where("id", "=", userId).executeTakeFirst();
+  const change = await root.selectFrom("core_account_email").select("address").where("userId", "=", userId).where("kind", "=", "CHANGE").where("expiresAt", ">", options.now).executeTakeFirst();
   return {
     hasPassword: accounts.some((account) => account.providerId === "credential" && account.password !== null),
     twoFactor: { enabled: factor !== undefined, recoveryCodesLeft: factor ? (JSON.parse(factor.backupCodes) as string[]).length : 0 },
@@ -116,6 +118,7 @@ export async function getAccountSecurity(actor: Actor, options: { ssoIssuer: str
       // Un vínculo con un emisor anterior no cuenta: con él ya no se puede entrar.
       linked: ssoIssuer !== null && accounts.some((account) => account.providerId === SSO_PROVIDER_ID && account.accountId.startsWith(accountIdOf(ssoIssuer, ""))),
     },
+    email: { address: user?.email ?? null, verified: user?.email != null && user.emailVerified, pendingAddress: change?.address ?? null },
   };
 }
 

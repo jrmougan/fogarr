@@ -20,6 +20,8 @@ export interface CleanupResult {
   rateLimitWindows: number;
   sessions: number;
   verifications: number;
+  /** Enlaces y avisos de correo de una cuenta, caducados (RF-NUC-176 y RF-NUC-177). */
+  accountEmails: number;
   idempotencyKeys: number;
   /** Códigos de emparejamiento vencidos. */
   pairings: number;
@@ -40,7 +42,7 @@ export interface CleanupResult {
 /**
  * Limpieza horaria de filas caducadas de TODA la instancia (docs/spec/01-nucleo.md, apartado
  * 9.3, trabajo `core.maintenance.cleanup`): ventanas viejas del límite de peticiones,
- * sesiones y verificaciones vencidas y claves de idempotencia de más de 30 días. Es
+ * sesiones, verificaciones y enlaces de correo vencidos y claves de idempotencia de más de 30 días. Es
  * mantenimiento de la instancia, sin contexto de hogar: usa el Kysely sin acotar. Solo borra
  * filas que ya no tienen ningún efecto (una sesión vencida no autentica; un enlace vencido
  * se rechaza igual que uno inexistente), así que repetirla o interrumpirla es inocuo.
@@ -65,6 +67,14 @@ export async function runCleanup(now: Date): Promise<CleanupResult> {
   );
   const sessions = count(await root.deleteFrom("core_session").where("expiresAt", "<", now).returning("id").execute());
   const verifications = count(await root.deleteFrom("core_verification").where("expiresAt", "<", now).returning("id").execute());
+  // Lo bloqueado se deja para la próxima: borrar varias filas de una cuenta se cruzaría con quien la cambia.
+  const accountEmails = count(
+    await root
+      .deleteFrom("core_account_email")
+      .where("id", "in", (eb) => eb.selectFrom("core_account_email").select("id").where("expiresAt", "<", now).forUpdate().skipLocked())
+      .returning("id")
+      .execute(),
+  );
   const idempotencyKeys = count(
     await root
       .deleteFrom("core_idempotency_key")
@@ -75,7 +85,7 @@ export async function runCleanup(now: Date): Promise<CleanupResult> {
   const notifications = await pruneNotifications(now);
   const apiKeys = await cleanupApiKeys(now);
   const twoFactorFailures = await pruneTwoFactorFailures(now);
-  return { twoFactorFailures, rateLimitWindows, sessions, verifications, idempotencyKeys, notifications, apiKeys, ...(await cleanupDevices(now)), ...(await cleanupExports(now)) };
+  return { twoFactorFailures, rateLimitWindows, sessions, verifications, accountEmails, idempotencyKeys, notifications, apiKeys, ...(await cleanupDevices(now)), ...(await cleanupExports(now)) };
 }
 
 /** Trabajo `core.maintenance.cleanup`: cada hora, en el minuto 17. */

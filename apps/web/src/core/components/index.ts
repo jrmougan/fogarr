@@ -24,6 +24,7 @@ export { ActivityPage } from "./activity-page";
 export { ActivityTimeline, type ActivityTimelineProps } from "./activity-timeline";
 export { parseActivitySearch, type ActivitySearch } from "./activity-view";
 export { ActivityWidget } from "./activity-widget";
+export { ConfirmEmailPage } from "./confirm-email-page";
 export { ContactDetailPage } from "./contact-detail-page";
 export { ContactForm, type ContactFormProps } from "./contact-form";
 export { ContactPicker, type ContactPickerProps } from "./contact-picker";

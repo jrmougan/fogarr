@@ -6,6 +6,7 @@ import { getRootDb } from "@/core/db/root";
 import { revokeUserDevices } from "@/core/devices";
 import { isWebSession, type Actor } from "@/core/kernel";
 import { consumeRateLimit, PASSWORD_CHANGE_RULE } from "@/core/rate-limit";
+import { cancelEmailLinks } from "./email-links";
 import { lockUser } from "./lock-user";
 import { deletePasswordResets } from "./password-reset.service";
 import { deletePendingChallenges } from "./two-factor.service";
@@ -37,6 +38,9 @@ let fillerHash: Promise<string> | null = null;
  *    transacción: o las dos cosas o ninguna. La sesión que hace el cambio sigue viva.
  *  - Anula los enlaces de restablecimiento pendientes de la cuenta: tras un cambio hecho con
  *    la contraseña actual, un enlace anterior ya no debe poder pisarla.
+ *
+ *  - Anula también los enlaces de correo pendientes: quien pidió cambiarlo sabía la contraseña
+ *    anterior (RF-NUC-177).
  *
  *  - «Desvincular también todos los dispositivos» (`revokeDevices`, marcado por defecto: si
  *    no viene, vale `true`): en la misma transacción, todos quedan revocados
@@ -87,6 +91,7 @@ export async function changePassword(actor: Actor, input: ChangePasswordInput, o
       .execute();
     await trx.insertInto("core_security_event").values({ id: createId(), userId, kind: "password.changed", ip: options.clientIp, createdAt: now }).execute();
     await deletePasswordResets(trx, userId);
+    await cancelEmailLinks(trx, userId);
     await deletePendingChallenges(trx, userId);
     const revokedDevices = input.revokeDevices === false ? 0 : await revokeUserDevices(trx, userId, { reason: "PASSWORD_CHANGED", now, ip: options.clientIp });
     const revokedApiKeys = await revokeUserApiKeys(trx, userId, { reason: "PASSWORD_CHANGED", now, ip: options.clientIp });

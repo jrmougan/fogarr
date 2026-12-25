@@ -6,14 +6,15 @@ import { useAccountSecurity, useChangePassword } from "@fogarr/core/client";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, type SsoError } from "@fogarr/core/contract";
 import { api, errorCode, errorStatus, errorText, failureText } from "@/core/api";
 import { Button, Card, CheckboxField, TextField } from "@/ui";
+import { EmailCard } from "./email-card";
 import { SessionsCard } from "./sessions-card";
 import { SsoCard } from "./sso-card";
 import { TwoFactorCard } from "./two-factor-card";
 
 /**
- * Seguridad de la cuenta (`/account/security`): la contraseña (RF-NUC-13), la verificación en
- * dos pasos (RF-NUC-15), si la instalación tiene proveedor el SSO (RF-NUC-16), las sesiones abiertas
- * (RF-NUC-14) y la entrada para borrar la cuenta (RF-NUC-17).
+ * Seguridad de la cuenta (`/account/security`): el correo (RF-NUC-176 y RF-NUC-177), la contraseña
+ * (RF-NUC-13), la verificación en dos pasos (RF-NUC-15), si la instalación tiene proveedor el SSO
+ * (RF-NUC-16), las sesiones abiertas (RF-NUC-14) y la entrada para borrar la cuenta (RF-NUC-17).
  */
 export function AccountSecurityPage({ ssoError }: { ssoError: SsoError | null }) {
   const t = useTranslations();
@@ -28,6 +29,7 @@ export function AccountSecurityPage({ ssoError }: { ssoError: SsoError | null })
   }, [queryClient, twoFactorOn]);
   return (
     <div className="flex flex-col gap-4">
+      {data?.email ? <EmailCard email={data.email} /> : null}
       {/* Una cuenta creada con SSO no tiene contraseña que cambiar. */}
       {data?.hasPassword === false ? null : <PasswordCard />}
       {isPending ? <p className="text-sm text-muted">{t("common.loading")}</p> : null}

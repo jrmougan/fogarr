@@ -336,7 +336,7 @@ const COLUMNS = ["id", "type", "titleKey", "bodyKey", "params", "refModule", "re
 /** Destino de los avisos del núcleo, relativo a `/h/{householdId}`. */
 const CORE_PATHS: Record<string, string> = { member: "/settings/members", household: "/settings", reminder: "/reminders", export: "/settings/export", document: "/documents", contact: "/contacts" };
 /** Destino de los avisos de la CUENTA (`ref.entityType = "account"`), por `ref.entityId`: no son de ningún hogar. */
-const ACCOUNT_PATHS: Record<string, string> = { security: "/account/security" };
+const ACCOUNT_PATHS: Record<string, string> = { security: "/account/security", backups: "/admin/backups" };
 
 export function pathOf(householdId: string, ref: EntityRef | null): string | null {
   if (!ref) return null;

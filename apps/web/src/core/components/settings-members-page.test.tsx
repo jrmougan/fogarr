@@ -33,13 +33,14 @@ const person = (id: string, displayName: string, change: object = {}) => ({ id, 
 const members = [person("m1", "Ana", { isSelf: true, hasAccount: true, role: "OWNER" }), person("m2", "Leo", { hasAccount: true }), person("m3", "Abuela"), person("m4", "Tío", { status: "LEFT" })];
 const invite = { id: "i1", tokenPrefix: "abcdefgh", kind: "MEMBER", role: "MEMBER", maxUses: 1, usedCount: 0, expiresAt: "2026-12-30T00:00:00.000Z", status: "VALID", createdBy: null, createdAt: "2026-12-23T00:00:00.000Z", revokedAt: null, claimMember: { memberId: "m3", displayName: "Abuela" } };
 
-async function showMembers(change: Partial<HouseholdView> = {}): Promise<Array<Record<string, unknown>>> {
+async function showMembers(change: Partial<HouseholdView> = {}, mail = false, answer: () => Response = () => Response.json({ ...invite, token: "TOKEN" }, { status: 201 })): Promise<Array<Record<string, unknown>>> {
   const sent: Array<Record<string, unknown>> = [];
   await renderWithApp(<SettingsMembersPage household={{ ...base, ...change }} />, {
     fetch: async (request) => {
+      if (new URL(request.url).pathname === "/api/v1/meta") return Response.json({ features: { mail } });
       if (request.method === "GET") return Response.json({ items: members, nextCursor: null });
       sent.push((await request.json()) as Record<string, unknown>);
-      return Response.json({ ...invite, token: "TOKEN" }, { status: 201 });
+      return answer();
     },
   });
   await screen.findByText("Abuela");
@@ -126,6 +127,57 @@ describe("dar una cuenta a un miembro que no la tiene", () => {
     await userEvent.click(dialog.getByRole("button", { name: "Ya lo he copiado" }));
     await userEvent.click(screen.getByRole("button", { name: "Dar acceso con una cuenta a Abuela" }));
     expect(screen.queryByTestId("invite-link")).toBeNull();
+  });
+
+  const openClaim = async () => {
+    await userEvent.click(screen.getByRole("button", { name: "Dar acceso con una cuenta a Abuela" }));
+    return within(screen.getByRole("dialog"));
+  };
+  const EMAIL_LABEL = "Enviar por correo a (opcional)";
+  const answered = (emailSent: boolean) => () => Response.json({ ...invite, token: "TOKEN", emailSent }, { status: 201 });
+
+  it("RF-NUC-33, RF-NUC-49: con correo se puede enviar el enlace, que se enseña igualmente, y al volver a abrir no queda nada", async () => {
+    const sent = await showMembers({}, true, answered(true));
+    const dialog = await openClaim();
+    await userEvent.type(await dialog.findByLabelText(EMAIL_LABEL), "abuela@fogarr.test");
+    await userEvent.click(dialog.getByRole("button", { name: "Crear enlace" }));
+    expect((await dialog.findByTestId("invite-email")).textContent).toBe("Enviada a abuela@fogarr.test");
+    expect((dialog.getByTestId("invite-link") as HTMLInputElement).value).toContain("/i/TOKEN");
+    expect(sent).toEqual([{ claimMemberId: "m3", expiresAt: expect.any(String), email: "abuela@fogarr.test" }]);
+    await userEvent.click(dialog.getByRole("button", { name: "Ya lo he copiado" }));
+    expect(((await openClaim()).getByLabelText(EMAIL_LABEL) as HTMLInputElement).value).toBe("");
+  });
+
+  it("RF-NUC-33, RF-NUC-49: si el correo no sale, lo dice y el enlace sigue ahí para copiarlo", async () => {
+    await showMembers({}, true, answered(false));
+    const dialog = await openClaim();
+    await userEvent.type(await dialog.findByLabelText(EMAIL_LABEL), "abuela@fogarr.test");
+    await userEvent.click(dialog.getByRole("button", { name: "Crear enlace" }));
+    expect((await dialog.findByRole("alert")).textContent).toBe("No sabemos si el correo ha salido: copia el enlace y mándalo tú");
+    expect(dialog.getByTestId("invite-link")).toBeDefined();
+  });
+
+  it("RF-NUC-33, RF-NUC-49: el correo es opcional, uno mal escrito no se envía y el límite de envíos dice cuánto esperar", async () => {
+    const sent = await showMembers({}, true, () => Response.json({ defined: true, code: "RATE_LIMITED", status: 429, message: "Demasiadas", data: { retryAfterSeconds: 600 } }, { status: 429 }));
+    const dialog = await openClaim();
+    const field = await dialog.findByLabelText(EMAIL_LABEL);
+    await userEvent.type(field, "esto-no-es-un-correo");
+    await userEvent.click(dialog.getByRole("button", { name: "Crear enlace" }));
+    expect(sent).toEqual([]);
+    await userEvent.clear(field);
+    await userEvent.type(field, "abuela@fogarr.test");
+    await userEvent.click(dialog.getByRole("button", { name: "Crear enlace" }));
+    expect((await dialog.findByTestId("claim-member-error")).textContent).toContain("Vuelve a probar en 10 minutos, o crea el enlace sin correo");
+    await userEvent.clear(field);
+    await userEvent.click(dialog.getByRole("button", { name: "Crear enlace" }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).not.toHaveProperty("email");
+  });
+
+  it("RF-NUC-33, RF-NUC-49: sin correo en la instancia no se ofrece", async () => {
+    await showMembers();
+    const dialog = await openClaim();
+    expect(dialog.queryByLabelText(EMAIL_LABEL)).toBeNull();
   });
 
   it("RF-NUC-33 (web): sin permiso para invitar no se ofrece", async () => {

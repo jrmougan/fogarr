@@ -12,7 +12,8 @@ export const isProtected = (table: string): table is ProtectedTable => (PROTECTE
 
 /** Campo → columnas que forman su valor: las que van juntas son un solo cambio (estado y su fecha, cantidad y unidad). */
 const FIELDS: Readonly<Record<ProtectedTable, Readonly<Record<string, readonly string[]>>>> = {
-  core_user: { name: ["name"] },
+  // Cambiar el correo lo deja verificado; lo importado también lo está, así que verificar no es un cambio.
+  core_user: { name: ["name"], email: ["email", "emailVerified"] },
   core_household: { name: ["name"], type: ["type"], status: ["status", "archivedAt"], timezone: ["timezone"], locale: ["locale"] },
   core_member: { displayName: ["displayName"], avatar: ["avatar"], role: ["role"], status: ["status", "leftAt"] },
   expenses_category: { name: ["name"], emoji: ["emoji"], icon: ["icon"], hex: ["hex"], sortOrder: ["sortOrder"] },
@@ -117,6 +118,23 @@ export function changedInFogarr(table: ProtectedTable, field: string, current: R
   return last === undefined || last === OWN || last === UNSURE || last !== fingerprint(id, FIELDS[table][field] ?? [], current);
 }
 
+/** ¿De quién es el campo? `null`: de killbill. `incoming`: la huella de lo que trae. */
+function ownerMark(table: ProtectedTable, field: string, incoming: string, current: Record<string, unknown>, previous: ImportState | null): string | null {
+  const id = String(current["id"]);
+  const actual = fingerprint(id, FIELDS[table][field] ?? [], current);
+  const last = previous?.baseline?.[table]?.[id]?.[field];
+  if (last === OWN || last === UNSURE) return last;
+  if (last !== undefined) return actual === last ? null : OWN;
+  // En fogarr un correo se cambia, pero no se quita: sin ninguno, nadie lo ha tocado y hace falta para entrar.
+  if (table === "core_user" && field === "email" && (current["email"] ?? null) === null) return null;
+  return actual !== incoming && (SILENT.has(`${table}.${field}`) || !untouchedSince(previous, table, current)) ? UNSURE : null;
+}
+
+/** ¿Conserva esa cuenta el correo que tiene en fogarr? `planned`: lo que trae killbill. */
+export function keepsEmail(planned: { email: string; emailVerified: boolean }, current: Record<string, unknown>, previous: ImportState | null): boolean {
+  return ownerMark("core_user", "email", fingerprint(String(current["id"]), FIELDS.core_user["email"] ?? [], planned), current, previous) !== null;
+}
+
 /** La fila que se escribe: la planificada, con lo que es de fogarr tal como está allí. */
 export function mergeRow(table: ProtectedTable, planned: Row, current: Record<string, unknown> | undefined, previous: ImportState | null): Merged {
   const row: Row = { ...planned };
@@ -124,17 +142,12 @@ export function mergeRow(table: ProtectedTable, planned: Row, current: Record<st
   const kept: KeptField[] = [];
   const householdId = table === "core_user" ? null : table === "core_household" ? planned.id : String(planned["householdId"]);
   const where = { table, id: planned.id, householdId, ...(table === "lists_item" ? { listId: String(planned["listId"]) } : {}) };
-  const before = previous?.baseline?.[table]?.[planned.id];
   for (const [field, columns] of Object.entries(FIELDS[table])) {
     const incoming = fingerprint(planned.id, columns, planned);
     baseline[field] = incoming;
     if (!current) continue;
     const actual = fingerprint(planned.id, columns, current);
-    const last = before?.[field];
-    let mark: string | null = null;
-    if (last === OWN || last === UNSURE) mark = last;
-    else if (last !== undefined) mark = actual === last ? null : OWN;
-    else if (actual !== incoming && (SILENT.has(`${table}.${field}`) || !untouchedSince(previous, table, current))) mark = UNSURE;
+    const mark = ownerMark(table, field, incoming, current, previous);
     if (mark === null) continue;
     baseline[field] = mark;
     for (const column of [...columns, ...(CARRIED[`${table}.${field}`] ?? [])]) row[column] = current[column];

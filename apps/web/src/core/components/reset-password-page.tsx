@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState, type FormEvent } from "react";
+import { Link } from "@tanstack/react-router";
+import { useState, type FormEvent } from "react";
 import { useTranslations } from "use-intl";
 import { useCompletePasswordReset, useServerMeta } from "@fogarr/core/client";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@fogarr/core/contract";
@@ -8,12 +8,7 @@ import { api, errorCode, errorStatus, failureText } from "@/core/api";
 import { resetSession } from "@/core/auth";
 import { Button, Card, TextField } from "@/ui";
 import { PasswordHelp } from "./password-help";
-
-/** Token del enlace `…/reset-password#token=…`, o `null` si el fragmento no lo lleva. */
-function tokenOf(hash: string): string | null {
-  const token = new URLSearchParams(hash.replace(/^#/, "")).get("token");
-  return token && token.length <= 200 ? token : null;
-}
+import { useLinkToken } from "./use-link-token";
 
 function AskAgain() {
   const t = useTranslations();
@@ -35,17 +30,7 @@ export function ResetPasswordPage() {
   const reset = useCompletePasswordReset();
   const meta = useServerMeta();
   const mail = meta.data?.features.mail === true;
-  const navigate = useNavigate();
-  const hash = useLocation({ select: (location) => location.hash });
-  // El token va en el FRAGMENTO, que el navegador no envía al servidor. Se guarda en memoria
-  // y se quita de la barra de direcciones (sin dejar entrada en el historial), también si el
-  // enlace se pega con esta página ya abierta.
-  const incoming = tokenOf(hash);
-  const [token, setToken] = useState(incoming);
-  if (incoming && incoming !== token) setToken(incoming);
-  useEffect(() => {
-    if (incoming) void navigate({ to: "/reset-password", replace: true });
-  }, [incoming, navigate]);
+  const { token } = useLinkToken("/reset-password");
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
   const [mismatch, setMismatch] = useState(false);

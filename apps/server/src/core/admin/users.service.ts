@@ -10,7 +10,7 @@ import { insertOwnedHousehold } from "@/core/households";
 import { recordAdminEvent, requireInstanceAdmin, type AdminEventKind } from "@/core/instance";
 import { revokeUserInvites } from "@/core/invites";
 import { ADMIN_PASSWORD_LINK_RULE, consumeRateLimit } from "@/core/rate-limit";
-import { deletePasswordResets, deletePendingChallenges, insertUser, issuePasswordReset, lockUser, PASSWORD_RESET_TTL_MS, passwordResetLink, removeTwoFactor } from "@/core/users";
+import { cancelEmailLinks, deletePasswordResets, deletePendingChallenges, insertUser, issuePasswordReset, lockUser, PASSWORD_RESET_TTL_MS, passwordResetLink, removeTwoFactor } from "@/core/users";
 import { adminConfig, type AdminCall, type ConfirmableCall } from "./config";
 import { confirmedTransaction, requireConfirmedAdmin } from "./confirmation.service";
 import { canSignIn, readAdminUser, readAdminUsers, userNotFound } from "./users-read";
@@ -116,6 +116,7 @@ async function cutAccess(trx: Trx, userId: string, call: AdminCall): Promise<Rev
   const options = { reason: "USER_DISABLED", now: call.now, ip: call.clientIp } as const;
   const sessions = await trx.deleteFrom("core_session").where("userId", "=", userId).returning("id").execute();
   await deletePasswordResets(trx, userId);
+  await cancelEmailLinks(trx, userId);
   await deletePendingChallenges(trx, userId);
   await deletePendingPairings(trx, userId);
   await revokeUserInvites(trx, userId, call.now);

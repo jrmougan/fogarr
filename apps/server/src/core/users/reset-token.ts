@@ -18,9 +18,12 @@ export function resetIdentifierOf(token: string): string {
   return `${IDENTIFIER_PREFIX}${createHash("sha256").update(token, "utf8").digest("hex")}`;
 }
 
+/** ¿Tiene forma de token? Los enlaces de correo (`./email-links`) usan la misma. */
+export const hasTokenShape = (token: string): boolean => TOKEN_PATTERN.test(token);
+
 /** Como `resetIdentifierOf`, o `null` si el texto no tiene forma de token (no se consulta la base de datos). */
 export function lookupResetIdentifier(token: string): string | null {
-  return TOKEN_PATTERN.test(token) ? resetIdentifierOf(token) : null;
+  return hasTokenShape(token) ? resetIdentifierOf(token) : null;
 }
 
 /** Patrón `LIKE` de todos los enlaces de restablecimiento. */
