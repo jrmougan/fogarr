@@ -53,6 +53,10 @@ import {
   calendarListOutputSchema,
   changePasswordInputSchema,
   changePasswordOutputSchema,
+  emailChangeInputSchema,
+  emailConfirmInputSchema,
+  emailConfirmOutputSchema,
+  emailLinkRequestOutputSchema,
   costAllocateInputSchema,
   costDeallocateInputSchema,
   costLinkInputSchema,
@@ -263,6 +267,26 @@ export const coreContract = {
       .route({ method: "GET", path: "/me/security", summary: "Estado de la seguridad de mi cuenta: contraseña, segundo factor y SSO" })
       .input(z.object({}))
       .output(accountSecuritySchema),
+    // Las tres exigen SESIÓN WEB (RF-NUC-176 y RF-NUC-177). Los enlaces solo salen por correo.
+    sendEmailVerification: base
+      .meta({ since: 57 })
+      .errors({ FEATURE_DISABLED })
+      .route({ method: "POST", path: "/me/email/verification", successStatus: 202, summary: "Envía a mi correo un enlace para verificarlo" })
+      .input(z.object({}))
+      .output(emailLinkRequestOutputSchema),
+    changeEmail: base
+      .meta({ since: 57 })
+      .errors({ FEATURE_DISABLED, PASSWORD_INCORRECT, CONFIRMATION_REQUIRED, EMAIL_UNCHANGED: { status: 409, message: "Ese ya es el correo de tu cuenta" } })
+      .route({ method: "POST", path: "/me/email", successStatus: 202, summary: "Pide cambiar mi correo: no cambia hasta abrir el enlace que llega al nuevo; la respuesta no dice si es de otra cuenta" })
+      .input(emailChangeInputSchema)
+      .output(emailLinkRequestOutputSchema),
+    // El enlace solo vale con la sesión de SU cuenta; cualquier otro caso responde lo mismo.
+    confirmEmail: base
+      .meta({ since: 57 })
+      .errors({ EMAIL_LINK_INVALID: { status: 403, message: "El enlace no es válido o ha caducado" } })
+      .route({ method: "POST", path: "/me/email/confirm", summary: "Usa el enlace de un solo uso que verifica o cambia mi correo" })
+      .input(emailConfirmInputSchema)
+      .output(emailConfirmOutputSchema),
     // Exige SESIÓN WEB. Historial de seguridad de mi cuenta, lo más reciente primero (RF-NUC-156).
     securityEvents: base
       .meta({ since: 47 })

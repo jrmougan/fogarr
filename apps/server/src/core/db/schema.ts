@@ -205,6 +205,19 @@ export interface CoreAccount {
   userId: string;
 }
 
+export interface CoreAccountEmail {
+  address: string;
+  attempts: Generated<number>;
+  createdAt: Generated<Timestamp>;
+  expiresAt: Timestamp;
+  id: string;
+  kind: string;
+  nextAttemptAt: Timestamp | null;
+  tokenHash: string | null;
+  updatedAt: Timestamp;
+  userId: string;
+}
+
 export interface CoreActivity {
   actorKind: string;
   actorMemberId: string | null;
@@ -1960,6 +1973,7 @@ export interface VehiclesVehicle {
 
 export interface DB {
   core_account: CoreAccount;
+  core_account_email: CoreAccountEmail;
   core_activity: CoreActivity;
   core_api_key: CoreApiKey;
   core_attachment: CoreAttachment;

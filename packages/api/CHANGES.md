@@ -6,6 +6,14 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 57 (sin publicar)
+
+Verificar y cambiar el correo de la cuenta (`docs/cambios/2026-12-25-flecos-del-correo.md`; RF-NUC-176 y RF-NUC-177).
+
+- Nuevos `me.sendEmailVerification`, `me.changeEmail` (409 `EMAIL_UNCHANGED`) y `me.confirmEmail` (403 `EMAIL_LINK_INVALID`). Los tres exigen sesión web.
+- `me.security` gana `email`: dirección, si está verificada y la que espera confirmación.
+- El historial de seguridad gana `email.verificationRequested`, `email.verified`, `email.changeRequested` y `email.changed`.
+
 ## Revisión 56 (sin publicar)
 
 Listas: organizar (`docs/cambios/2026-12-24-listas-organizar.md`; RF-LIS-20 a 23, 26 y 29).

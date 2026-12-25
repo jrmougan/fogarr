@@ -510,7 +510,7 @@
       "security": "Seguridad",
       "name": "Nombre",
       "email": "Correo electrónico",
-      "emailHint": "El correo no se puede cambiar todavía",
+      "emailHint": "Se cambia en «Seguridad»",
       "avatar": "Avatar (un emoji)",
       "avatarHint": "Déjalo vacío para no usar ninguno",
       "avatarInvalid": "El avatar tiene que ser un único emoji",
@@ -578,6 +578,10 @@
           "password_changed": "Contraseña cambiada",
           "password_reset": "Contraseña nueva fijada con un enlace",
           "identity_confirmationFailed": "Contraseña incorrecta al confirmar quién eres",
+          "email_verificationRequested": "Enlace para verificar el correo pedido",
+          "email_verified": "Correo verificado",
+          "email_changeRequested": "Cambio de correo pedido",
+          "email_changed": "Correo de la cuenta cambiado",
           "household_removalRequested": "Borrado de un hogar pedido",
           "household_restored": "Hogar recuperado antes de borrarse",
           "household_deleted": "Hogar borrado",
@@ -675,6 +679,38 @@
         "signInBody": "Tu cuenta no tiene contraseña: entra con SSO. Para confirmar que eres tú, vuelve a entrar. Regresarás a esta página y tendrás 10 minutos para terminar",
         "signIn": "Volver a entrar",
         "signInFailed": "No se ha podido llegar al proveedor de SSO. Tu sesión sigue abierta: inténtalo dentro de un momento"
+      },
+      "emailSection": {
+        "title": "Correo electrónico",
+        "none": "Tu cuenta no tiene correo",
+        "verified": "Verificado",
+        "unverified": "Sin verificar",
+        "unverifiedHint": "Puedes seguir usando todo igual. Verificarlo confirma que los enlaces para recuperar la cuenta te llegarán a ti",
+        "verify": "Enviar enlace de verificación",
+        "verifySent": "Enlace enviado a {email}. Ábrelo en un navegador en el que hayas entrado con tu cuenta. Vale 24 horas",
+        "change": "Cambiar el correo",
+        "changeIntro": "Enviaremos un enlace al correo nuevo. Hasta que lo abras, tu correo sigue siendo el de ahora. Avisaremos también al actual",
+        "newEmail": "Correo nuevo",
+        "submit": "Enviar el enlace",
+        "sending": "Enviando…",
+        "cancel": "Cancelar",
+        "changeSent": "Si {email} se puede usar, le llegará un enlace en unos minutos. Ábrelo en un navegador en el que hayas entrado con tu cuenta. Vale una hora",
+        "pending": "Falta abrir el enlace enviado a {email}. Hasta entonces, tu correo no cambia",
+        "noMail": "Para cambiar el correo, este servidor tiene que poder enviar mensajes, y ahora no puede. Habla con quien lo administra",
+        "wait": "Demasiados intentos. Vuelve a probar en {minutes, plural, one {# minuto} other {# minutos}}"
+      },
+      "confirmEmail": {
+        "title": "Confirmar el correo",
+        "intro": "Pulsa el botón para confirmar que este correo es tuyo",
+        "submit": "Confirmar el correo",
+        "submitting": "Confirmando…",
+        "verified": "Listo: {email} está verificado",
+        "changed": "Listo: el correo de tu cuenta es ahora {email}. Úsalo a partir de hoy para entrar",
+        "signIn": "Para confirmar el correo hay que haber entrado con tu cuenta en este navegador. Entra y vuelve a abrir el enlace del mensaje: sigue valiendo",
+        "signInAction": "Iniciar sesión",
+        "invalid": "El enlace no vale: ha caducado, ya se ha usado, es de otra cuenta o ese correo ya no se puede usar. Puedes pedir otro en «Seguridad»",
+        "missing": "Aquí se confirma el correo de una cuenta con el enlace que llega en un mensaje. Si lo has copiado a mano, comprueba que está completo",
+        "toSecurity": "Ir a Seguridad"
       }
     },
     "devices": {
@@ -814,6 +850,14 @@
       "householdRestored": {
         "title": "Se ha recuperado el hogar «{household}»",
         "body": "Ya no se va a borrar. Puedes volver a entrar y todo está como estaba"
+      },
+      "emailChanged": {
+        "title": "Tu correo ha cambiado",
+        "body": "El correo de tu cuenta es otro. Si no has sido tú, cambia la contraseña y avisa a quien administra esta instalación"
+      },
+      "backupFailed": {
+        "title": "La copia de seguridad ha fallado",
+        "body": "La copia automática no se ha podido hacer. Las anteriores siguen ahí. Mira el motivo en «Administración → Copias». No volveremos a avisar hasta que una salga bien y otra falle"
       }
     },
     "activity": {
@@ -2105,6 +2149,49 @@
         "subject": "Prueba de correo de {instance}",
         "title": "El correo funciona",
         "body": "Este es el correo de prueba que has pedido desde la administración de {instance}"
+      },
+      "emailVerify": {
+        "subject": "Verificar tu correo de {instance}",
+        "title": "Verifica tu correo",
+        "body": "Has pedido verificar que este es el correo de tu cuenta de {instance}",
+        "action": "Verificar el correo",
+        "expires": "El enlace vale 24 horas y solo sirve una vez. Ábrelo en un navegador en el que hayas entrado con tu cuenta",
+        "footer": "Si no lo has pedido, no hagas nada"
+      },
+      "emailChange": {
+        "subject": "Confirmar tu correo nuevo de {instance}",
+        "title": "Confirma tu correo nuevo",
+        "body": "Alguien, esperamos que tú, quiere usar este correo en su cuenta de {instance}",
+        "action": "Usar este correo",
+        "expires": "El enlace vale una hora y solo sirve una vez. Ábrelo en un navegador en el que hayas entrado con tu cuenta. Hasta entonces no cambia nada",
+        "footer": "Si no lo has pedido, no hagas nada: no se usará tu correo"
+      },
+      "emailChangeRequested": {
+        "subject": "Han pedido cambiar el correo de tu cuenta de {instance}",
+        "title": "Se ha pedido cambiar tu correo",
+        "body": "Alguien, esperamos que tú, ha pedido que tu cuenta de {instance} use otro correo. Todavía no ha cambiado: falta abrir el enlace enviado al correo nuevo",
+        "warning": "Si no has sido tú, alguien conoce tu contraseña: cámbiala ya y el cambio de correo quedará anulado",
+        "action": "Ir a Seguridad",
+        "footer": "Este correo trata de la seguridad de tu cuenta de {instance}: se envía siempre"
+      },
+      "emailChanged": {
+        "subject": "El correo de tu cuenta de {instance} ha cambiado",
+        "title": "Tu cuenta usa ahora otro correo",
+        "body": "Tu cuenta de {instance} ya no usa este correo: no sirve para entrar ni para recuperar la contraseña",
+        "warning": "Si no has sido tú, avisa cuanto antes a quien administra {instance}",
+        "footer": "Este es el último correo que recibirás aquí sobre esa cuenta"
+      },
+      "claim": {
+        "subject": "Tu acceso a un hogar de {instance}",
+        "title": "Entra con tu propia cuenta",
+        "body": "{name} te invita a entrar con tu propia cuenta en «{household}», en {instance}, donde ya figuras",
+        "bodyUnnamed": "Te invitan a entrar con tu propia cuenta en un hogar de {instance}, donde ya figuras",
+        "warning": "Quien use el enlace ocupará tu ficha, con tus gastos y saldos: no se lo pases a nadie",
+        "action": "Ver la invitación"
+      },
+      "instance": {
+        "footer": "Recibes este correo porque administras {instance}: se envía siempre",
+        "open": "Ver las copias"
       }
     }
   },
@@ -2191,6 +2278,8 @@
     "CONFIRM_NAME_MISMATCH": "El nombre no coincide con el del hogar",
     "MEMBER_ALREADY_CLAIMED": "Ese miembro ya tiene cuenta o ya no está en el hogar",
     "CLAIM_HAS_MEMBERSHIP": "Ya tuviste tu propia ficha en este hogar, así que no puedes ocupar otra. Pide una invitación normal",
+    "EMAIL_LINK_INVALID": "El enlace no es válido o ha caducado. Puedes pedir otro",
+    "EMAIL_UNCHANGED": "Ese ya es el correo de tu cuenta",
     "unknown": "Ha ocurrido un error inesperado"
   }
 }

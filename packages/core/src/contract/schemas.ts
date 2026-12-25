@@ -541,6 +541,24 @@ export const passwordResetCompleteOutputSchema = z.object({ reset: z.literal(tru
 export type PasswordResetCompleteOutput = z.infer<typeof passwordResetCompleteOutputSchema>;
 
 // ---------------------------------------------------------------------------------------
+// Verificar y cambiar mi correo (revisión 57; docs/spec/01-nucleo.md, RF-NUC-176 y RF-NUC-177)
+
+/** `password`: la actual. Sin ella solo en una cuenta que no tiene. */
+export const emailChangeInputSchema = z.object({ email: emailSchema, password: z.string().min(1).max(PASSWORD_MAX_LENGTH).optional() });
+export type EmailChangeInput = z.infer<typeof emailChangeInputSchema>;
+
+/** Siempre lo mismo: no dice si la dirección es ya de otra cuenta. */
+export const emailLinkRequestOutputSchema = z.object({ accepted: z.literal(true) });
+export type EmailLinkRequestOutput = z.infer<typeof emailLinkRequestOutputSchema>;
+
+export const emailConfirmInputSchema = z.object({ token: z.string().min(1).max(200) });
+export type EmailConfirmInput = z.infer<typeof emailConfirmInputSchema>;
+
+/** `changed`: el enlace era el de un cambio; si no, solo verificaba el correo que ya tenía. */
+export const emailConfirmOutputSchema = z.object({ email: z.string(), changed: z.boolean() });
+export type EmailConfirmOutput = z.infer<typeof emailConfirmOutputSchema>;
+
+// ---------------------------------------------------------------------------------------
 // Segundo factor y SSO (revisión 28; docs/spec/01-nucleo.md, RF-NUC-15 y RF-NUC-16)
 
 /** `me.security`: qué protege mi cuenta. Nunca el secreto ni los códigos. */
@@ -558,6 +576,15 @@ export const accountSecuritySchema = z.object({
     /** Mi cuenta está vinculada a ese proveedor. */
     linked: z.boolean(),
   }),
+  /** @since 57 Mi correo (RF-NUC-176 y RF-NUC-177). Sin verificar no se pierde nada: solo se indica. */
+  email: z
+    .object({
+      address: z.string().nullable(),
+      verified: z.boolean(),
+      /** Dirección nueva que espera a que se abra su enlace; `null` si no hay ninguna. */
+      pendingAddress: z.string().nullable(),
+    })
+    .optional(),
 });
 export type AccountSecurity = z.infer<typeof accountSecuritySchema>;
 

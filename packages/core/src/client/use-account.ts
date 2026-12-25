@@ -30,6 +30,25 @@ export function useRequestPasswordReset() {
   return useMutation(api.passwordReset.request.mutationOptions({ gcTime: 0 }));
 }
 
+/** Pide un enlace que verifica mi correo (`contract.core.me.sendEmailVerification`). */
+export function useSendEmailVerification() {
+  const api = useCoreApi();
+  return useMutation(api.me.sendEmailVerification.mutationOptions());
+}
+
+/** Pide cambiar mi correo (`contract.core.me.changeEmail`). La entrada lleva la contraseña: no se queda en la caché. */
+export function useChangeEmail() {
+  const api = useCoreApi();
+  return useMutation(api.me.changeEmail.mutationOptions({ gcTime: 0, onSuccess: useRefreshSecurity() }));
+}
+
+/** Usa el enlace que verifica o cambia mi correo (`contract.core.me.confirmEmail`). */
+export function useConfirmEmail() {
+  const api = useCoreApi();
+  const queryClient = useQueryClient();
+  return useMutation(api.me.confirmEmail.mutationOptions({ gcTime: 0, onSuccess: () => queryClient.invalidateQueries({ queryKey: api.me.key() }) }));
+}
+
 /** Qué protege mi cuenta (`contract.core.me.security`). Solo con sesión web. */
 export function useAccountSecurity() {
   const api = useCoreApi();
