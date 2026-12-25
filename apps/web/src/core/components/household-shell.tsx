@@ -36,8 +36,8 @@ declare module "@tanstack/react-router" {
  * - escritorio (≥ 1024 px): barra lateral con «Inicio», los módulos (y, debajo del que está abierto,
  *   sus apartados), «Calendario», «Recordatorios», «Contactos», «Documentos», «Actividad» y «Ajustes»;
  * - por debajo: barra inferior con «Inicio», hasta tres módulos (los que elija el miembro) y «Más», que abre una hoja
- *   con el resto de módulos, los apartados del módulo abierto, «Calendario», «Recordatorios»,
- *   «Contactos», «Documentos», «Actividad» y «Ajustes».
+ *   con el resto de módulos, los apartados de TODOS (bajo el nombre de su módulo, también si este
+ *   está en la barra), «Calendario», «Recordatorios», «Contactos», «Documentos», «Actividad» y «Ajustes».
  *
  * El botón «+» (RF-NUC-66) encabeza la barra lateral y, en móvil, va DENTRO de la barra inferior,
  * antes de «Más»: así nunca tapa el contenido.
@@ -66,6 +66,12 @@ export function HouseholdShell({
   // módulo solo lo haría si la ruta fuera exactamente la suya, así que queda marcado uno.
   const onlyCurrent = (item: ModuleNavItem) => ({ exact: item.id !== current?.id });
   const params = { householdId: household.id };
+  const sheetLink = (item: ModuleNavItem, className: string, id?: string) => (
+    <Link id={id} to={item.to} params={params} activeOptions={onlyCurrent(item)} className={className} onClick={closeMore} data-module={item.moduleId} data-nav={item.id} data-placement={item.placement}>
+      <Icon name={item.icon} />
+      {t(item.labelKey)}
+    </Link>
+  );
   const seesReminders = can(household, "core.calendar.read");
   const seesContacts = can(household, "core.contact.read");
   const seesDocuments = can(household, "core.document.read");
@@ -243,12 +249,23 @@ export function HouseholdShell({
       <QuickActionsSheet householdId={household.id} actions={quickActions} open={quickOpen} onClose={() => setQuickOpenAt(null)} linkClass={sheetLinkClass} />
       <MoreSheet open={moreOpen} onClose={closeMore}>
         <ul className="flex flex-col gap-1">
-          {more.map((item) => (
-            <li key={item.id}>
-              <Link to={item.to} params={params} activeOptions={onlyCurrent(item)} className={sheetLinkClass} onClick={closeMore} data-module={item.moduleId} data-nav={item.id} data-placement={item.placement}>
-                <Icon name={item.icon} />
-                {t(item.labelKey)}
-              </Link>
+          {more.map(({ moduleId, link, sections }) => (
+            <li key={moduleId}>
+              {link ? (
+                sheetLink(link, sheetLinkClass, `more-module-${moduleId}`)
+              ) : (
+                // Su enlace está en la barra: aquí solo dice de quién son los apartados.
+                <p id={`more-module-${moduleId}`} className="px-3 pt-2 pb-1 text-sm font-medium text-muted">
+                  {t(registry.get(moduleId)?.descriptor.nameKey ?? moduleId)}
+                </p>
+              )}
+              {sections.length > 0 ? (
+                <ul aria-labelledby={`more-module-${moduleId}`} className="ml-3 flex flex-col gap-1">
+                  {sections.map((item) => (
+                    <li key={item.id}>{sheetLink(item, sheetLinkClass)}</li>
+                  ))}
+                </ul>
+              ) : null}
             </li>
           ))}
           {seesReminders ? (

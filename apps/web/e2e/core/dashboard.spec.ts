@@ -57,9 +57,12 @@ test("RF-NUC-62 (web), RF-NUC-64 (sin «Primeros pasos»): la navegación y el p
       await expect(page.getByTestId("nav-bottom").getByRole("link", { name: "Inicio" })).toBeVisible();
       const sheet = await openMore(page);
       expect(await modulesIn(page, "nav-more-sheet")).toEqual(["vehicles", "maintenance"]);
-      // Sin ningún módulo abierto no hay apartados, ni en la barra ni en «Más».
+      // «Más» lleva los apartados de todos los módulos, sin abrir ninguno; la barra, ninguno.
       expect(await secondaryIn(page, "nav-bottom")).toEqual([]);
-      expect(await secondaryIn(page, "nav-more-sheet")).toEqual([]);
+      expect(await secondaryIn(page, "nav-more-sheet")).toEqual(Object.values(SECTIONS).flat());
+      // Los de un módulo que está en la barra van bajo su nombre.
+      await expect(sheet.getByRole("list", { name: "Gastos" }).getByRole("link")).toHaveCount(SECTIONS.expenses.length);
+      await expect(sheet.getByRole("list", { name: "Vehículos" }).getByRole("link")).toHaveCount(SECTIONS.vehicles.length);
       await expect(sheet.getByRole("link", { name: "Ajustes", exact: true })).toBeVisible();
       // Un módulo de «Más» se abre desde la hoja, que se cierra al navegar.
       await sheet.locator(`a[href="${home}/vehicles"]`).click();
@@ -155,6 +158,18 @@ test("RF-NUC-62 (web): cada apartado se alcanza desde su módulo y solo una entr
   const home = await createHome(page, `Apartados ${testInfo.project.name} ${testInfo.retry}`);
   const mobile = await hasBottomBar(page);
   const nav = mobile ? "nav-more-sheet" : "nav-sidebar";
+  const allSections = Object.values(SECTIONS).flat();
+
+  await test.step("desde «Inicio»: en móvil se llega a «Saldos» por «Más»; en escritorio no sale hasta abrir Gastos", async () => {
+    if (mobile) {
+      await (await openMore(page)).getByRole("link", { name: "Saldos", exact: true }).click();
+      await expect(page).toHaveURL(new RegExp(`${home}/expenses/balances(\\?.*)?$`));
+      await expect(page.getByTestId("nav-more-sheet")).toBeHidden();
+    } else {
+      await expect(await navLink(page, `${home}/expenses`)).toBeVisible();
+      await expectNoNavLink(page, `${home}/expenses/balances`);
+    }
+  });
 
   for (const module of MODULES) {
     await test.step(module, async () => {
@@ -163,7 +178,7 @@ test("RF-NUC-62 (web): cada apartado se alcanza desde su módulo y solo una entr
         await (await navLink(page, `${home}/${module}`)).click();
         await expect(page).toHaveURL(new RegExp(`${home}/${module}(\\?.*)?$`));
         if (mobile) await openMore(page);
-        await expect.poll(() => secondaryIn(page, nav)).toEqual(SECTIONS[module]);
+        await expect.poll(() => secondaryIn(page, nav)).toEqual(mobile ? allSections : SECTIONS[module]);
         const link = page.getByTestId(nav).locator(`a[data-nav="${section}"]`);
         const href = (await link.getAttribute("href")) ?? "";
         await link.click();
@@ -176,11 +191,11 @@ test("RF-NUC-62 (web): cada apartado se alcanza desde su módulo y solo una entr
     });
   }
 
-  await test.step("fuera de los módulos no queda ningún apartado y la entrada del núcleo es la única actual", async () => {
+  await test.step("fuera de los módulos la barra lateral no enseña apartados, «Más» sí, y la entrada del núcleo es la única actual", async () => {
     await page.goto(`${home}/calendar`);
     if (mobile) await openMore(page);
     await expect.poll(() => currentIn(page, nav)).toEqual(["Calendario"]);
-    expect(await secondaryIn(page, nav)).toEqual([]);
+    expect(await secondaryIn(page, nav)).toEqual(mobile ? allSections : []);
   });
 });
 

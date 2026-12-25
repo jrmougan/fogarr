@@ -879,7 +879,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   unos 740 kB (221 kB con gzip) sin trocear por biblioteca.
 - **Navegación, panel y tema de la web** (`docs/cambios/2026-12-09-panel-y-navegacion-web.md`):
   existen la navegación generada (barra lateral desde 1024 px; por debajo, barra inferior
-  con «Inicio», hasta 3 módulos y la hoja «Más»; los apartados de un módulo solo salen con él abierto), el panel con un límite de error por
+  con «Inicio», hasta 3 módulos y la hoja «Más»; los apartados de un módulo salen en la lateral solo con él abierto y en «Más» siempre, bajo su nombre), el panel con un límite de error por
   widget y el widget del núcleo «Actividad reciente», y el tema (sistema, claro u oscuro;
   `fogarr_theme` en el navegador, aplicado por `public/theme.js`). Faltan: las entradas
   `secondary` de las pantallas que aún no existen (se pintan solas cuando su ruta se añade a

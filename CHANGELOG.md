@@ -21,7 +21,7 @@ sección **Migración**.
 - Dos cambios de contraseña a la vez ya no se pisan: vale uno.
 - Listas: se asigna un elemento a alguien en dos toques desde su fila, sin abrir la edición.
 - Gastos: los filtros van plegados tras un botón que dice cuántos hay puestos, y cada uno se quita con un toque.
-- El menú lateral y la hoja «Más» enseñan solo los apartados del módulo abierto.
+- El menú lateral enseña solo los apartados del módulo abierto. En el móvil, «Más» los enseña todos, agrupados por módulo.
 - Listas, para organizarse: plantillas; listas que se repiten solas cada cierto tiempo; tareas con fecha, que avisan
   y salen en la agenda; listas compartidas solo con algunas personas, y un aviso cuando alguien te asigna algo. Los
   artículos que ya no se sugieren se pueden recuperar. Lo de una lista privada o compartida con algunas personas no

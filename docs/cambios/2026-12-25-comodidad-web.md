@@ -12,7 +12,7 @@ ser condición para apagar killbill.
 ## RF afectados
 
 - `RF-GAS-07`: cambia cómo presenta la web los filtros (CA5, nuevo).
-- `RF-NUC-62`: cambia; los apartados de un módulo solo salen con ese módulo abierto.
+- `RF-NUC-62`: cambia; en el menú lateral, los apartados de un módulo solo salen con ese módulo abierto.
 - `RF-LIS-15`: se implementa su CA4 en la web.
 - `RF-NUC-161` y `RF-LIS-17`: siguen pendientes, pero ya no condicionan el corte con killbill.
 
@@ -20,8 +20,9 @@ ser condición para apagar killbill.
 
 - **Gastos**: la búsqueda y un botón «Filtros» con el número de filtros activos; el resto se
   despliega. Cada filtro activo se ve sin abrirlo y se quita con un toque.
-- **Menú lateral y hoja «Más»**: los módulos y las entradas del núcleo, y solo los apartados
-  del módulo abierto. Una única entrada con `aria-current`.
+- **Menú lateral**: los módulos y las entradas del núcleo, y solo los apartados del módulo
+  abierto. Una única entrada con `aria-current`, también en «Más».
+- **Hoja «Más»**: sigue enseñándolo todo, con los apartados agrupados bajo su módulo.
 - **Listas**: un botón por fila abre la hoja «¿Quién se encarga?»; elegir a alguien asigna y cierra.
 - **Documentos**: condiciones para apagar killbill y nota del ensayo con datos reales.
 
@@ -31,12 +32,13 @@ ser condición para apagar killbill.
 - El modo compra, que no cambia.
 - Cualquier otra condición para apagar killbill.
 
-## Decisiones conservadoras (por confirmar)
+## Decisiones (confirmadas el 2026-12-26; la 3, con cambios)
 
 1. En el ordenador, categoría, pagador y periodo quedan siempre a la vista; etiqueta, origen,
    fechas y «con ticket», tras «Más filtros».
 2. Los filtros empiezan plegados cada vez que se entra, también con alguno activo.
-3. «Más» sigue el mismo criterio que el menú lateral: para ir a «Saldos» se entra antes en Gastos.
+3. «Más» enseña siempre los apartados de todos los módulos: desde «Inicio», «Más» → «Saldos». Se
+   había propuesto que siguiera el criterio del menú lateral.
 4. El botón de asignar no sale en lo ya marcado, ni en listas en las que solo cabe una persona,
    ni en el modo compra.
 

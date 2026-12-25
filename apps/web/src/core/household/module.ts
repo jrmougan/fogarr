@@ -161,28 +161,44 @@ export function moduleNavigation(
   });
 }
 
+/** Un módulo dentro de «Más», con todos sus apartados. */
+export interface MoreGroup {
+  moduleId: ModuleId;
+  /** Su entrada principal; `null` si ya está en la barra inferior o el miembro no la ve. */
+  link: ModuleNavItem | null;
+  sections: ModuleNavItem[];
+}
+
 export interface NavigationLayout {
   /** Escritorio (≥ 1024 px): barra lateral con los módulos y los apartados del que está abierto. */
   sidebar: ModuleNavItem[];
   /** Móvil: módulos de la barra inferior, entre «Inicio» y «Más». */
   bar: ModuleNavItem[];
-  /** Móvil: lo que va en la hoja «Más» (el resto de módulos y los apartados del que está abierto). */
-  more: ModuleNavItem[];
+  /** Móvil: la hoja «Más», con el resto de módulos y los apartados de todos, agrupados por módulo. */
+  more: MoreGroup[];
 }
 
 /**
  * Reparte las entradas YA filtradas (`visibleNavigation`) entre la barra lateral, la barra
  * inferior y «Más» (RF-NUC-62): en la barra caben `MAX_BAR_MODULES` módulos, los que haya elegido
  * el miembro (`chosen`, RF-NUC-65) o los primeros; el resto va a «Más». Las entradas secundarias
- * solo salen con su módulo abierto (`openModule`), nunca en la barra; si el miembro no ve la
- * principal de su módulo, salen siempre, porque no habría otra forma de llegar a ellas.
+ * nunca van en la barra: «Más» las lleva todas, bajo su módulo, y la barra lateral solo las del
+ * módulo abierto (`openModule`); si el miembro no ve la principal de su módulo, también salen
+ * siempre en la lateral, porque no habría otra forma de llegar a ellas.
  */
 export function navigationLayout(items: readonly ModuleNavItem[], { chosen = null, openModule = null }: { chosen?: readonly string[] | null | undefined; openModule?: ModuleId | null } = {}): NavigationLayout {
   const primary = items.filter((item) => item.placement === "primary");
   const bar = barModules(primary.map((item) => item.moduleId), chosen).flatMap((id) => primary.filter((item) => item.moduleId === id));
   const reachable = new Set(primary.map((item) => item.moduleId));
-  const shown = items.filter((item) => item.placement === "primary" || item.moduleId === openModule || !reachable.has(item.moduleId));
-  return { sidebar: shown, bar, more: shown.filter((item) => !bar.includes(item)) };
+  const sidebar = items.filter((item) => item.placement === "primary" || item.moduleId === openModule || !reachable.has(item.moduleId));
+  const more = [...new Set(items.map((item) => item.moduleId))]
+    .map((moduleId) => ({
+      moduleId,
+      link: primary.find((item) => item.moduleId === moduleId && !bar.includes(item)) ?? null,
+      sections: items.filter((item) => item.moduleId === moduleId && item.placement === "secondary"),
+    }))
+    .filter((group) => group.link || group.sections.length > 0);
+  return { sidebar, bar, more };
 }
 
 /**

@@ -26,6 +26,7 @@ export {
   webWidgetIds,
   type HouseholdRoute,
   type ModuleNavItem,
+  type MoreGroup,
   type NavigationLayout,
   type QuickActionTarget,
   type WebModuleManifest,

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MAX_BAR_MODULES } from "@fogarr/core/kernel";
 import { makeDescriptor } from "@fogarr/core/testing";
 import { webRegistry } from "@/modules/registry";
-import { currentNavItem, moduleNavigation, navigationLayout, visibleNavigation, type HouseholdView, type ModuleNavItem } from ".";
+import { currentNavItem, moduleNavigation, navigationLayout, visibleNavigation, type HouseholdView, type ModuleNavItem, type MoreGroup } from ".";
 
 const allPermissions = webRegistry.descriptors.flatMap((descriptor) => descriptor.permissions.map((permission) => permission.key));
 
@@ -34,6 +34,8 @@ const SECTIONS = {
 };
 const secondaryOf = (items: readonly ModuleNavItem[]) => items.filter((item) => item.placement === "secondary").map((item) => item.id);
 const modulesOf = (items: readonly ModuleNavItem[]) => items.map((item) => item.moduleId);
+/** «Más» en una línea por módulo: su enlace (o `null`) y sus apartados. */
+const moreOf = (groups: readonly MoreGroup[]) => groups.map((group) => [group.moduleId, group.link?.id ?? null, group.sections.map((item) => item.id)]);
 
 describe("RF-NUC-62 (web): navegación construida desde los módulos activos", () => {
   it("sale de `navigation` de los descriptores, por `order`", () => {
@@ -68,17 +70,17 @@ describe("RF-NUC-62 (web): navegación construida desde los módulos activos", (
     const layout = navigationLayout(visibleNavigation(household(), navigation));
     expect(MAX_BAR_MODULES).toBe(3);
     expect(modulesOf(layout.bar)).toEqual(["expenses", "lists", "pets"]);
-    expect(modulesOf(layout.more)).toEqual(["vehicles", "maintenance"]);
+    expect(layout.more.map((group) => group.moduleId)).toEqual(["vehicles", "maintenance"]);
     // Sin Gastos, los tres siguientes ocupan la barra.
     const without = navigationLayout(visibleNavigation(household({ modules: ["lists", "pets", "vehicles", "maintenance"] }), navigation));
     expect(modulesOf(without.bar)).toEqual(["lists", "pets", "vehicles"]);
-    expect(modulesOf(without.more)).toEqual(["maintenance"]);
+    expect(without.more.map((group) => group.moduleId)).toEqual(["maintenance"]);
   });
 
   it("RF-NUC-65 (barra inferior): lleva los módulos que elige el miembro, en su orden; el resto va a «Más»", () => {
     const layout = navigationLayout(visibleNavigation(household(), navigation), { chosen: ["maintenance", "lists", "vehicles"] });
     expect(modulesOf(layout.bar)).toEqual(["maintenance", "lists", "vehicles"]);
-    expect(modulesOf(layout.more)).toEqual(["expenses", "pets"]);
+    expect(layout.more.map((group) => group.moduleId)).toEqual(["expenses", "pets"]);
     expect(modulesOf(layout.sidebar)).toEqual(["expenses", "lists", "pets", "vehicles", "maintenance"]);
   });
 
@@ -93,21 +95,31 @@ describe("RF-NUC-62 (web): navegación construida desde los módulos activos", (
     expect(secondaryOf(real)).toEqual(Object.values(SECTIONS).flat());
   });
 
-  it("los apartados de un módulo solo salen con ese módulo abierto, debajo de él; sin ninguno abierto, solo los módulos", () => {
+  it("en la barra lateral, los apartados de un módulo solo salen con ese módulo abierto, debajo de él; sin ninguno abierto, solo los módulos", () => {
     const items = visibleNavigation(household(), real);
     const closed = navigationLayout(items);
     expect(modulesOf(closed.sidebar)).toEqual(["expenses", "lists", "pets", "vehicles", "maintenance"]);
     expect(secondaryOf(closed.sidebar)).toEqual([]);
-    expect(closed.more.map((item) => item.id)).toEqual(["vehicles.list", "maintenance.home"]);
-
-    // El módulo abierto está en la barra: «Más» lleva sus apartados y el resto de módulos.
+    
     const expenses = navigationLayout(items, { openModule: "expenses" });
     expect(expenses.sidebar.map((item) => item.id)).toEqual(["expenses.home", ...SECTIONS.expenses, "lists.index", "pets.home", "vehicles.list", "maintenance.home"]);
-    expect(expenses.more.map((item) => item.id)).toEqual([...SECTIONS.expenses, "vehicles.list", "maintenance.home"]);
     expect(modulesOf(expenses.bar)).toEqual(["expenses", "lists", "pets"]);
+  });
 
-    // Y si está en «Más», van detrás de él.
-    expect(navigationLayout(items, { openModule: "vehicles" }).more.map((item) => item.id)).toEqual(["vehicles.list", ...SECTIONS.vehicles, "maintenance.home"]);
+  it("«Más» lleva los apartados de todos los módulos, bajo el suyo, esté abierto o no", () => {
+    const items = visibleNavigation(household(), real);
+    const everything = [
+      // En la barra: sin enlace, solo sus apartados. «Listas» no tiene ninguno y no sale.
+      ["expenses", null, SECTIONS.expenses],
+      ["pets", null, SECTIONS.pets],
+      ["vehicles", "vehicles.list", SECTIONS.vehicles],
+      ["maintenance", "maintenance.home", SECTIONS.maintenance],
+    ];
+    expect(moreOf(navigationLayout(items).more)).toEqual(everything);
+    expect(moreOf(navigationLayout(items, { openModule: "vehicles" }).more)).toEqual(everything);
+    // Un módulo desactivado se lleva sus apartados.
+    const without = visibleNavigation(household({ modules: ["lists", "vehicles"] }), real);
+    expect(moreOf(navigationLayout(without).more)).toEqual([["vehicles", null, SECTIONS.vehicles]]);
   });
 
   it("toda entrada secundaria se alcanza desde su módulo, en escritorio y en móvil, y sigue sujeta a su permiso", () => {
@@ -115,16 +127,19 @@ describe("RF-NUC-62 (web): navegación construida desde los módulos activos", (
     for (const item of items.filter((entry) => entry.placement === "secondary")) {
       const layout = navigationLayout(items, { openModule: item.moduleId });
       expect(layout.sidebar, item.id).toContain(item);
-      expect(layout.more, item.id).toContain(item);
+      expect(layout.more.flatMap((group) => group.sections), item.id).toContain(item);
     }
     const noBalances = household({ permissions: allPermissions.filter((permission) => permission !== "expenses.balance.read") });
-    expect(secondaryOf(navigationLayout(visibleNavigation(noBalances, real), { openModule: "expenses" }).sidebar)).toEqual(SECTIONS.expenses.filter((id) => id !== "expenses.balances"));
+    const limited = navigationLayout(visibleNavigation(noBalances, real), { openModule: "expenses" });
+    const allowed = SECTIONS.expenses.filter((id) => id !== "expenses.balances");
+    expect(secondaryOf(limited.sidebar)).toEqual(allowed);
+    expect(moreOf(limited.more)[0]).toEqual(["expenses", null, allowed]);
   });
 
   it("sin la entrada principal de un módulo, sus apartados salen siempre: no habría otra forma de llegar", () => {
     const orphan = visibleNavigation(household(), real).filter((item) => item.id !== "vehicles.list");
     expect(secondaryOf(navigationLayout(orphan).sidebar)).toEqual(SECTIONS.vehicles);
-    expect(secondaryOf(navigationLayout(orphan).more)).toEqual(SECTIONS.vehicles);
+    expect(moreOf(navigationLayout(orphan).more)).toContainEqual(["vehicles", null, SECTIONS.vehicles]);
   });
 
   it("la entrada actual es la más concreta de las que contienen la ruta", () => {
