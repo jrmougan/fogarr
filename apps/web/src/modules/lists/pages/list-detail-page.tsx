@@ -8,6 +8,7 @@ import {
   newItemId,
   useAddItem,
   useArchiveList,
+  useAssignItem,
   useClearChecked,
   useDeleteItem,
   useDeleteList,
@@ -28,10 +29,11 @@ import type { List, ListItem, ListSection } from "@fogarr/module-lists/domain/ty
 import { canAssignTo, canDeleteList, canManageMembers, SELECTABLE_VISIBILITIES } from "@fogarr/module-lists/domain/visibility";
 import { estimatedTotalCents } from "@fogarr/module-lists/domain/wish";
 import { errorCode, errorStatus, errorText, failureText } from "@/core/api";
-import { ActivityTimeline, useToday } from "@/core/components";
+import { ActivityTimeline, MoreSheet, useToday } from "@/core/components";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, ConfirmDialog, Icon, TextField } from "@/ui";
 import { cn } from "@/ui/cn";
+import { AssigneeOptions } from "../components/assignee-sheet";
 import { ItemRow, type ItemChanges, type ItemRowContext } from "../components/item-row";
 import { ListForm } from "../components/list-form";
 import { ListNotFound } from "../components/list-not-found";
@@ -58,10 +60,11 @@ export function ListDetailPage({ household, listId, highlightedItemId }: { house
   const snapshot = useListSnapshot(household.id, listId);
   // Aquí y no en el detalle: tras borrarla, la lista da 404 y el detalle desaparece antes de poder navegar.
   const removeList = useDeleteList();
+  const assignment = useAssignItem(household.id, listId);
 
   if (snapshot.isPending || (snapshot.isError && (removeList.isPending || removeList.isSuccess))) return <p className="text-sm text-muted">{t("common.loading")}</p>;
   if (snapshot.isError) return <ListNotFound householdId={household.id} error={snapshot.error} />;
-  return <ListDetail household={household} list={snapshot.data.list} items={snapshot.data.items} sections={snapshot.data.sections} removeList={removeList} highlightedItemId={highlightedItemId} />;
+  return <ListDetail household={household} list={snapshot.data.list} items={assignment.applyPending(snapshot.data.items)} sections={snapshot.data.sections} removeList={removeList} assign={assignment.assign} highlightedItemId={highlightedItemId} />;
 }
 
 /** Un grupo de la vista: un pasillo, una sección o lo que no tiene ninguno. */
@@ -79,6 +82,7 @@ function ListDetail({
   items,
   sections,
   removeList,
+  assign,
   highlightedItemId,
 }: {
   household: HouseholdView;
@@ -86,6 +90,7 @@ function ListDetail({
   items: ListItem[];
   sections: ListSection[];
   removeList: ReturnType<typeof useDeleteList>;
+  assign: ReturnType<typeof useAssignItem>["assign"];
   highlightedItemId: string | undefined;
 }) {
   const t = useTranslations();
@@ -136,12 +141,16 @@ function ListDetail({
   const [confirm, setConfirm] = useState<"delete" | "clear" | "reset" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  // Aparte: puede llegar con la edición de otro elemento abierta, y no es suyo.
+  const [assignFailure, setAssignFailure] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"members" | "saveTemplate" | "applyTemplate" | "recurrence" | null>(null);
   const [byDate, setByDate] = useState(false);
   // La fecha de lo que se añada; `null`, sin fecha y sin el campo a la vista.
   const [newDue, setNewDue] = useState<string | null>(null);
   const [targetId, setTargetId] = useState<string | null>(null);
   const quickAddInput = useRef<HTMLInputElement>(null);
+  const [assigningId, setAssigningId] = useState<string | null>(null);
+  const itemsRegion = useRef<HTMLElement>(null);
 
   // Borrado con «Deshacer»: el elemento se oculta y la petición sale a los 5 s (o al salir).
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
@@ -191,6 +200,25 @@ function ListDetail({
   const memberNames = useMemo(() => new Map((members.data?.items ?? []).map((member) => [member.id, member.displayName])), [members.data]);
   const memberName = (memberId: string | null) => (memberId === null ? null : memberId === me ? household.member.displayName : (memberNames.get(memberId) ?? null));
   const assignees = people.filter((person) => canAssignTo(list, person.id));
+  // En lo ya marcado, o si no hay entre quién elegir, asignar desde la fila sobra (RF-LIS-15 CA4).
+  const canQuickAssign = (item: ListItem) => perm.edit && members.data !== undefined && !item.isChecked && (assignees.length > 1 || item.assignedToMemberId !== null);
+  const assigning = items.find((item) => item.id === assigningId && canQuickAssign(item)) ?? null;
+  // Borrado o marcado por otra persona con la hoja abierta: se cierra, y no se reabre sola si vuelve.
+  if (assigningId !== null && !assigning) setAssigningId(null);
+  const sheetOpen = assigning !== null;
+  // Al cerrar, el diálogo devuelve el foco al botón de la fila. Si ese botón desaparece, entonces o al refrescarse lo
+  // asignado (con «Solo asignado a mí» la fila se va), el foco se queda en los elementos y no en la nada.
+  const watchedFocus = useRef<Element | "open" | null>(null);
+  useEffect(() => {
+    if (sheetOpen) watchedFocus.current = "open";
+    if (sheetOpen || watchedFocus.current === null) return;
+    const active = document.activeElement;
+    if (active === null || active === document.body) {
+      watchedFocus.current = null;
+      itemsRegion.current?.focus({ preventScroll: true });
+    } else if (watchedFocus.current === "open") watchedFocus.current = active;
+    else if (watchedFocus.current !== active) watchedFocus.current = null;
+  });
   const showMineFilter = household.type !== "PERSONAL" && items.some((item) => item.assignedToMemberId !== null);
 
   const visible = filterMine(
@@ -233,13 +261,24 @@ function ListDetail({
 
   function onToggle(item: ListItem): void {
     setFailure(null);
+    setAssignFailure(null);
     setChecked.mutate({ itemId: item.id, checked: !item.isChecked }, { onError: (error) => setFailure(errorText(error) ?? t("lists.detail.error")) });
   }
 
-  function onSave(item: ListItem, changes: ItemChanges): void {
+  async function onAssign(item: ListItem, memberId: string | null): Promise<void> {
+    setAssigningId(null);
+    if (memberId === item.assignedToMemberId) return;
+    setAssignFailure(null);
+    try {
+      await assign({ itemId: item.id, assignedToMemberId: memberId });
+    } catch (error) {
+      setAssignFailure(t("lists.assign.failed", { name: item.name, reason: errorText(error) ?? t("lists.detail.error") }));
+    }
+  }
+
+  /** Solo llega lo que cambió: la edición es campo a campo (RF-LIS-09 CA1). */
+  function onSave(item: ListItem, patch: Partial<ItemChanges>): void {
     setFailure(null);
-    // Solo se envía lo que cambió: la edición es campo a campo (RF-LIS-09 CA1).
-    const patch = Object.fromEntries(Object.entries(changes).filter(([key, value]) => (item[key as keyof ItemChanges] ?? null) !== value));
     if (Object.keys(patch).length === 0) {
       setEditingItem(null);
       return;
@@ -478,6 +517,11 @@ function ListDetail({
         </fieldset>
       ) : null}
 
+      {assignFailure ? (
+        <p role="alert" className="text-sm break-words text-danger">
+          {assignFailure}
+        </p>
+      ) : null}
       {failure && editingItem === null ? (
         <p role="alert" className="text-sm text-danger">
           {failure}
@@ -492,7 +536,7 @@ function ListDetail({
       {items.length === 0 ? <p className="text-sm text-muted">{t("lists.detail.empty")}</p> : null}
       {items.length > 0 && visible.length === 0 ? <p className="text-sm text-muted">{t("lists.detail.emptyFiltered")}</p> : null}
 
-      <div className="flex flex-col gap-3" data-testid="list-items">
+      <section ref={itemsRegion} tabIndex={-1} aria-label={t("lists.detail.items")} className="flex flex-col gap-3" data-testid="list-items">
         {groups.map((group) => (
           <section key={group.key} aria-label={group.heading ?? undefined}>
             {group.section ? (
@@ -530,6 +574,7 @@ function ListDetail({
                     setEditingItem((current) => (current === item.id ? null : item.id));
                   }}
                   onToggle={() => onToggle(item)}
+                  onAssign={canQuickAssign(item) ? () => setAssigningId(item.id) : undefined}
                   onSave={(changes) => onSave(item, changes)}
                   onCancel={() => setEditingItem(null)}
                   onDelete={() => scheduleDelete(item)}
@@ -546,7 +591,11 @@ function ListDetail({
           </section>
         ))}
         {manageSections && !sortedByDate ? <NewSection householdId={household.id} listId={list.id} /> : null}
-      </div>
+      </section>
+
+      <MoreSheet open={sheetOpen} onClose={() => setAssigningId(null)} title={assigning ? t("lists.assign.title", { name: assigning.name }) : ""} testId="assign-sheet">
+        {assigning ? <AssigneeOptions people={assignees} current={assigning.assignedToMemberId} onChoose={(memberId) => void onAssign(assigning, memberId)} /> : null}
+      </MoreSheet>
 
       <ActivityTimeline household={household} entity={{ moduleId: "lists", entityType: "list", entityId: list.id }} />
 

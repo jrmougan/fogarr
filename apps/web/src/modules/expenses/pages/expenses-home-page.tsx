@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { useHousehold, useMembers } from "@fogarr/core/client";
 import { todayIn } from "@fogarr/core/lib/dates";
@@ -7,11 +7,11 @@ import { useCategories } from "@fogarr/module-expenses/client/use-categories";
 import { useExpenseList } from "@fogarr/module-expenses/client/use-expenses";
 import { useTags } from "@fogarr/module-expenses/client/use-tags";
 import { expenseFiltersFromSearch, isFilteredSearch } from "@fogarr/module-expenses/domain/expense-search";
-import { EXPENSE_PERIODS, periodOf, periodRange, type ExpensePeriod } from "@fogarr/module-expenses/domain/periods";
 import type { Category, Expense, ExpenseSearch, Settlement } from "@fogarr/module-expenses/domain/types";
 import { can, type HouseholdView, type WebRegistry } from "@/core/household";
-import { Button, Card, CheckboxField, SelectField, TextField } from "@/ui";
+import { Button, Card } from "@/ui";
 import { ColorDot } from "../components/color-dot";
+import { ExpenseFilters } from "../components/expense-filters";
 import { ExpensesTabs } from "../components/expenses-tabs";
 import { SettlementRow, useSettlementSentence } from "../components/settlement-row";
 import { useMoney } from "../components/use-money";
@@ -54,25 +54,6 @@ function ExpenseRow({ householdId, expense, category, payer }: { householdId: st
   );
 }
 
-function SearchBox({ initial, onSearch }: { initial: string; onSearch(q: string | undefined): void }) {
-  const t = useTranslations();
-  const [text, setText] = useState(initial);
-  function submit(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
-    onSearch(text.trim() || undefined);
-  }
-  return (
-    <form className="flex flex-wrap items-end gap-2" onSubmit={submit} data-testid="expenses-search">
-      <div className="min-w-40 flex-1">
-        <TextField label={t("expenses.home.search")} type="search" value={text} onChange={(event) => setText(event.target.value)} maxLength={200} />
-      </div>
-      <Button type="submit" variant="secondary">
-        {t("expenses.home.searchAction")}
-      </Button>
-    </form>
-  );
-}
-
 type TimelineEntry = { kind: "expense"; expense: Expense } | { kind: "settlement"; settlement: Settlement };
 
 /**
@@ -110,26 +91,19 @@ export function ExpensesHomePage({ household, registry, search, onSearch }: { ho
     { includeSettlements: household.type !== "PERSONAL" && can(household, "expenses.settlement.read") },
   );
 
+  const info = useHousehold(household.id);
   const pages = list.data?.pages ?? [];
   const expenses = pages.flatMap((page) => page.items);
   const timeline = timelineOf(pages);
   const summary = pages[0]?.summary;
-  const currency = expenses[0]?.currency;
+  const currency = expenses[0]?.currency ?? info.data?.currency;
   const categoryById = new Map((categories.data?.items ?? []).map((category) => [category.id, category]));
   const nameById = new Map((members.data?.items ?? []).map((member) => [member.id, member.displayName]));
   const filtered = isFilteredSearch(search);
   const writable = household.status === "ACTIVE" && can(household, "expenses.expense.create");
-  const set = (patch: Partial<ExpenseSearch>) => onSearch({ ...search, ...patch });
-  // Periodos rápidos (semana móvil, mes, año): rellenan el rango con «hoy» en la zona del hogar.
-  const info = useHousehold(household.id);
   const [openedAt] = useState(() => new Date());
-  const today = info.data ? todayIn(info.data.timezone, openedAt) : null;
-  const period = today ? periodOf(search, today) : null;
-  const periodValue = period ?? (search.from || search.to ? "range" : "");
-  // Origen (RF-GAS-07): los módulos activos que pueden originar costes, más el ya elegido
-  // aunque se haya desactivado (si no, no se vería qué filtro está puesto).
+  // Origen (RF-GAS-07): los módulos activos que pueden originar costes.
   const originIds = registry.descriptors.filter((descriptor) => descriptor.costs && household.modules.includes(descriptor.id)).map((descriptor): string => descriptor.id);
-  if (search.origin && !originIds.includes(search.origin)) originIds.push(search.origin);
   const moduleName = (moduleId: string) => info.data?.modules.find((module) => module.id === moduleId)?.name ?? moduleId;
   const sentence = useSettlementSentence(household.member.id, (memberId) => nameById.get(memberId) ?? "—");
 
@@ -147,70 +121,22 @@ export function ExpensesHomePage({ household, registry, search, onSearch }: { ho
       </header>
       <ExpensesTabs household={household} />
 
-      <Card>
-        {/* `key`: si la búsqueda cambia desde fuera (atrás, «Quitar filtros»), la caja parte del valor nuevo. */}
-        <SearchBox key={search.q ?? ""} initial={search.q ?? ""} onSearch={(q) => set({ q })} />
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          <SelectField
-            label={t("expenses.home.category")}
-            value={search.category ?? ""}
-            onChange={(event) => set({ category: event.target.value || undefined })}
-            options={[{ value: "", label: t("expenses.home.all") }, ...(categories.data?.items ?? []).map((category) => ({ value: category.id, label: `${category.emoji} ${category.name}` }))]}
-          />
-          <SelectField
-            label={t("expenses.home.payer")}
-            value={search.payer ?? ""}
-            onChange={(event) => set({ payer: event.target.value || undefined })}
-            options={[{ value: "", label: t("expenses.home.all") }, ...(members.data?.items ?? []).map((member) => ({ value: member.id, label: member.displayName }))]}
-          />
-          {(tags.data?.items.length ?? 0) > 0 ? (
-            <SelectField
-              label={t("expenses.home.tag")}
-              value={search.tag ?? ""}
-              onChange={(event) => set({ tag: event.target.value || undefined })}
-              options={[{ value: "", label: t("expenses.home.all") }, ...(tags.data?.items ?? []).map((tag) => ({ value: tag.id, label: tag.name }))]}
-            />
-          ) : null}
-          {originIds.length > 0 ? (
-            <SelectField
-              label={t("expenses.home.origin")}
-              value={search.origin ?? ""}
-              onChange={(event) => set({ origin: event.target.value || undefined })}
-              options={[{ value: "", label: t("expenses.home.originAll") }, ...originIds.map((id) => ({ value: id, label: moduleName(id) }))]}
-            />
-          ) : null}
-          {today ? (
-            <SelectField
-              label={t("expenses.home.period")}
-              value={periodValue}
-              onChange={(event) => {
-                const value = event.target.value;
-                if (value === "") set({ from: undefined, to: undefined });
-                else if (value !== "range") set(periodRange(value as ExpensePeriod, today));
-              }}
-              options={[
-                { value: "", label: t("expenses.home.all") },
-                ...EXPENSE_PERIODS.map((value) => ({ value, label: t(`expenses.home.periods.${value}`) })),
-                ...(periodValue === "range" ? [{ value: "range", label: t("expenses.home.periods.range") }] : []),
-              ]}
-            />
-          ) : null}
-          <TextField label={t("expenses.home.from")} type="date" value={search.from ?? ""} onChange={(event) => set({ from: event.target.value || undefined })} />
-          <TextField label={t("expenses.home.to")} type="date" value={search.to ?? ""} onChange={(event) => set({ to: event.target.value || undefined })} />
-        </div>
-        <CheckboxField label={t("expenses.home.withReceipt")} checked={search.receipt === "yes"} onChange={(event) => set({ receipt: event.target.checked ? "yes" : undefined })} data-testid="filter-receipt" />
-        {filtered ? (
-          <Button variant="ghost" className="self-start" onClick={() => onSearch({})}>
-            {t("expenses.home.clear")}
-          </Button>
-        ) : null}
-      </Card>
+      <ExpenseFilters
+        search={search}
+        onSearch={onSearch}
+        today={todayIn(household.timezone, openedAt)}
+        categories={{ items: categories.data?.items ?? [], ready: categories.isSuccess }}
+        members={{ items: members.data?.items ?? [], ready: members.isSuccess }}
+        tags={{ items: tags.data?.items ?? [], ready: tags.isSuccess }}
+        originIds={originIds}
+        moduleName={moduleName}
+      />
 
-      {summary && currency ? (
-        <p className="text-sm text-muted" data-testid="expenses-summary">
-          {t("expenses.home.summary", { count: summary.count, total: money(summary.totalCents, currency) })}
-        </p>
-      ) : null}
+      {/* Siempre montado: un lector de pantalla solo anuncia lo que cambia dentro de una región que ya existía. */}
+      <output className="block text-sm text-muted">
+        {summary && currency && timeline.length > 0 ? <span data-testid="expenses-summary">{t("expenses.home.summary", { count: summary.count, total: money(summary.totalCents, currency) })}</span> : null}
+        {list.isSuccess && timeline.length === 0 ? <span data-testid="expenses-empty">{filtered ? t("expenses.home.emptyFiltered") : t("expenses.home.empty")}</span> : null}
+      </output>
 
       {list.isPending ? <p className="text-sm text-muted">{t("common.loading")}</p> : null}
       {list.isError ? (
@@ -222,11 +148,6 @@ export function ExpensesHomePage({ household, registry, search, onSearch }: { ho
             {t("common.retry")}
           </Button>
         </Card>
-      ) : null}
-      {list.isSuccess && timeline.length === 0 ? (
-        <p className="text-sm text-muted" data-testid="expenses-empty">
-          {filtered ? t("expenses.home.emptyFiltered") : t("expenses.home.empty")}
-        </p>
       ) : null}
       <ul className="flex flex-col gap-2" data-testid="expenses-list">
         {timeline.map((entry) =>

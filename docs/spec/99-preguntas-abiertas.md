@@ -126,7 +126,7 @@ Respuestas del usuario, con su fecha. El detalle y las consecuencias de cada una
 | V-6 | Orden entre la aplicación, las tiendas y los módulos | **(cambia)** Las tiendas (fase 5) van después de la fase 6 (`00` §8) |
 | V-7 | Nombre e identificador en las tiendas | «fogarr» y `app.fogarr.mobile` |
 | V-10 | Instancia pública de demostración para Apple | Sí, al llegar a la fase 5 |
-| V-11 | ¿Basta el uso sin conexión en la aplicación, y sin réplica? | **(cambia)** Solo en la aplicación, pero con la réplica completa de Listas antes del corte (RF-NUC-161, RF-LIS-17) |
+| V-11 | ¿Basta el uso sin conexión en la aplicación, y sin réplica? | **(cambia)** Solo en la aplicación, con réplica completa de Listas (RF-NUC-161, RF-LIS-17), que desde el 2026-12-25 ya no es condición del corte |
 | V-12 | Qué queda solo en la web | Administración, importaciones, exportación e informes |
 | V-14 | Widgets de pantalla de inicio y atajos del icono | Fuera de alcance, también para el repostaje |
 | rollback-export | Marcha atrás de las primeras 48 h sin exportación por hogar | **(cambia)** RF-NUC-134 se adelanta a antes del corte (`07` §9.6) |

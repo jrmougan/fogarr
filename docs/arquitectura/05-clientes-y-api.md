@@ -494,7 +494,7 @@ Cada módulo declara su nivel en el descriptor (`offline`), y cada especificaci�
 | `queue` | Además, **encolar acciones concretas** que se enviarán al recuperar la conexión | Cola de escrituras local + procedimientos marcados `offline: true` en el contrato | Gastos (capturar un ticket, crear un gasto rápido); Mascotas, Vehículos y Mantenimiento (tabla de abajo); núcleo (subir adjuntos, completar un recordatorio) |
 | `replica` | Además, **leer y escribir con normalidad sin conexión** sobre una copia local completa | Réplica local en SQLite + sincronización incremental + cola de escrituras | Listas |
 
-**Hoy** la aplicación implementa `cache` (caché persistida en `query_cache`) y `queue`; `replica` NO existe todavía en la aplicación (faltan las tablas `r_*` y los ciclos; el servidor ya sirve `GET …/sync`, RF-NUC-161). Es v1 y debe estar **antes del corte con killbill** (apartado 8.1). Listas, que declara `replica`, funciona de momento como `queue` con precarga: el índice y el widget dejan en la caché la instantánea de cada lista activa (máximo 30), para abrirlas sin conexión aunque no se hubieran abierto (`docs/cambios/2026-12-10-app-listas.md`).
+**Hoy** la aplicación implementa `cache` (caché persistida en `query_cache`) y `queue`; `replica` NO existe todavía en la aplicación (faltan las tablas `r_*` y los ciclos; el servidor ya sirve `GET …/sync`, RF-NUC-161). Es v1 y no condiciona el corte con killbill (apartado 8.1). Listas, que declara `replica`, funciona de momento como `queue` con precarga: el índice y el widget dejan en la caché la instantánea de cada lista activa (máximo 30), para abrirlas sin conexión aunque no se hubieran abierto (`docs/cambios/2026-12-10-app-listas.md`).
 
 Mascotas, Vehículos y Mantenimiento nacen en `queue` (decisión del 2026-12-20; `0014`). Solo encolan estas operaciones; todo lo demás exige conexión:
 
@@ -601,16 +601,17 @@ La tabla sigue el **orden de ejecución**, que no es el de los números: 0 → 1
 | **6b a 6d. Mantenimiento, Vehículos, Mascotas** | Cada módulo se entrega completo; en la web, sobre los componentes genéricos de tabla, formulario y detalle. El orden entre ellos sigue abierto (V-13); este es el propuesto | Véase la definición de «terminado» |
 | **5. Publicación en tiendas** | Instancia de demostración, fichas, política de privacidad, revisión | Aplicación pública en App Store y Google Play |
 
-En la fase 4, la aplicación tiene hoy caché, precarga y cola de escrituras; **falta la réplica**. El 2026-12-10 se había dejado para después del corte; desde el 2026-12-20 es condición para apagar killbill.
+En la fase 4, la aplicación tiene hoy caché, precarga y cola de escrituras; **falta la réplica**. El 2026-12-10 se había dejado para después del corte; entre el 2026-12-20 y el 2026-12-25 fue condición para apagar killbill, y ya no lo es.
 
 **Corte con killbill: un hito propio, sin fecha ni fase.** killbill no se apaga hasta que haya una versión final que satisfaga a quien lo usa. Condiciones mínimas, todas necesarias:
 
-1. La fase 4 está terminada.
-2. La réplica de Listas con `/sync` funciona (RF-NUC-161 y RF-LIS-17).
-3. Existe la exportación por hogar (RF-NUC-134).
-4. Pasan las pruebas con Maestro de las pantallas de Listas y Gastos de la aplicación.
-5. La migración definitiva cumple CE-01 y CE-02.
-6. El usuario da su visto bueno expreso.
+1. La fase 4 está terminada, sin contar la réplica de Listas.
+2. Existe la exportación por hogar (RF-NUC-134).
+3. Pasan las pruebas con Maestro de las pantallas de Listas y Gastos de la aplicación.
+4. La migración definitiva cumple CE-01 y CE-02.
+5. El usuario da su visto bueno expreso.
+
+La réplica de Listas con `/sync` (RF-NUC-161 y RF-LIS-17) **ya no es condición** (decidido el 2026-12-25). Sigue pendiente, sin bloquear el corte, y tampoco lo bloquea la parte de CE-19 que la necesita.
 
 El corte no espera a las tiendas: la aplicación se instala por TestFlight y por la prueba interna de Google Play, lo que pone las cuentas de desarrollador en el camino del corte. Hasta entonces fogarr se prueba con migraciones de ensayo, que se pueden repetir; la definitiva se hace una sola vez (`docs/spec/07-migracion-desde-killbill.md`, apartado 9).
 

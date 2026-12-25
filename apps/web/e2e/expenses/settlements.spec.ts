@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { SIGNED_OUT } from "../support/account";
 import { createHome } from "../support/nav";
+import { openFilters } from "./filters";
 
 // Liquidaciones de extremo a extremo en la web: dos personas con saldo, una salda, el saldo
 // queda a cero y el pago se ve en el historial y en la cronología; después se anula. Hogar
@@ -301,11 +302,12 @@ test("RF-GAS-03, RF-GAS-06, RF-GAS-07 (web): `?household=personal` lleva al hoga
 
   await test.step("RF-GAS-07: el periodo «Este mes» rellena el rango en la URL y «Todos» lo quita", async () => {
     await page.goto(`${personal}/expenses`);
-    await page.getByLabel("Periodo").selectOption("month");
+    await openFilters(page);
+    await page.getByLabel("Periodo", { exact: true }).selectOption("month");
     await expect(page).toHaveURL(/from=\d{4}-\d{2}-01/);
     await expect(page).toHaveURL(/to=\d{4}-\d{2}-(28|29|30|31)/);
-    await expect(page.getByLabel("Periodo")).toHaveValue("month");
-    await page.getByLabel("Periodo").selectOption("");
+    await expect(page.getByLabel("Periodo", { exact: true })).toHaveValue("month");
+    await page.getByLabel("Periodo", { exact: true }).selectOption("");
     await expect(page).not.toHaveURL(/from=/);
   });
 

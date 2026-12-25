@@ -9,6 +9,7 @@ import { formatMoney } from "@fogarr/core/lib/money";
 import { AttachmentImage, AttachmentUploader, ImageViewer } from "@/core/components";
 import { Button, Icon, SelectField, TextField } from "@/ui";
 import { cn } from "@/ui/cn";
+import { Initials } from "./assignee-sheet";
 import { useDueText } from "./due-text";
 import { itemLink } from "./item-link";
 import { parsePrice, priceText } from "./price-text";
@@ -64,7 +65,8 @@ export interface ItemChanges {
  * tachados y atenuados. Con permiso de edición, tocar el nombre abre la edición en línea. La foto
  * (RF-LIS-28) se amplía al tocar su miniatura y el enlace de un deseo se abre en otra pestaña. Una tarea
  * con fecha la enseña, y si está vencida lo dice (RF-LIS-23 CA4). `highlighted`: se ha llegado a ella desde
- * un aviso; se desplaza a la vista y se señala.
+ * un aviso; se desplaza a la vista y se señala. `onAssign`: abre «¿Quién se encarga?» (RF-LIS-15 CA4);
+ * sin él no hay botón, y tampoco con la edición abierta, que ya tiene su campo «Para».
  */
 export function ItemRow({
   item,
@@ -74,6 +76,7 @@ export function ItemRow({
   editing,
   onEdit,
   onToggle,
+  onAssign,
   onSave,
   onCancel,
   onDelete,
@@ -92,7 +95,9 @@ export function ItemRow({
   editing: boolean;
   onEdit(): void;
   onToggle(): void;
-  onSave(changes: ItemChanges): void;
+  onAssign?: (() => void) | undefined;
+  /** Recibe solo lo cambiado en el formulario. */
+  onSave(changes: Partial<ItemChanges>): void;
   onCancel(): void;
   onDelete(): void;
   /** Cambia la foto al momento, sin esperar a «Guardar»; `null` la quita. */
@@ -107,6 +112,7 @@ export function ItemRow({
   const t = useTranslations();
   const locale = useLocale();
   const metaId = useId();
+  const noteId = useId();
   const row = useRef<HTMLLIElement>(null);
   useEffect(() => {
     if (highlighted) row.current?.scrollIntoView?.({ block: "center" });
@@ -121,6 +127,10 @@ export function ItemRow({
   const due = useDueText(context.today)(context.caps.dueDate ? item : { dueDate: null, isChecked: item.isChecked });
   const assignee = memberName(item.assignedToMemberId);
   const checkedBy = item.isChecked ? memberName(item.checkedByMemberId) : null;
+  // El asignado va delante: una nota larga se recorta y se lo llevaría.
+  const noteLine = [assignee ? t("lists.detail.assignedTo", { name: assignee }) : null, item.note, checkedBy ? t("lists.detail.checkedBy", { name: checkedBy }) : null].filter(Boolean).join(" · ");
+  // El nombre accesible del botón tapa su contenido: la fecha, la nota y el asignado van en su descripción.
+  const describedBy = [due || highlighted ? metaId : null, noteLine ? noteId : null].filter(Boolean).join(" ");
 
   return (
     <li
@@ -146,11 +156,11 @@ export function ItemRow({
           disabled={!permissions.edit}
           onClick={onEdit}
           aria-label={permissions.edit ? t("lists.detail.edit", { name: item.name }) : undefined}
-          aria-describedby={permissions.edit && (due || highlighted) ? metaId : undefined}
+          aria-describedby={permissions.edit && describedBy ? describedBy : undefined}
           className={cn("flex min-h-11 min-w-0 flex-1 flex-col items-start justify-center text-left disabled:cursor-default", item.isChecked && "text-muted line-through")}
         >
-          <span className="flex w-full items-baseline gap-2">
-            <span className="min-w-0 truncate">{item.name}</span>
+          <span className="flex w-full flex-wrap items-baseline gap-x-2">
+            <span className="line-clamp-2 min-w-0 break-words">{item.name}</span>
             {quantityLabel ? <span className="shrink-0 text-sm text-muted tabular-nums">{quantityLabel}</span> : null}
             {price ? <span className="ml-auto shrink-0 pr-2 text-sm tabular-nums">{price}</span> : null}
           </span>
@@ -170,15 +180,27 @@ export function ItemRow({
               ) : null}
             </span>
           ) : null}
-          {item.note || assignee || checkedBy ? (
-            <span className="w-full truncate text-xs text-muted no-underline">
-              {[item.note, assignee ? t("lists.detail.assignedTo", { name: assignee }) : null, checkedBy ? t("lists.detail.checkedBy", { name: checkedBy }) : null].filter(Boolean).join(" · ")}
+          {noteLine ? (
+            <span id={noteId} className="w-full truncate text-xs text-muted no-underline">
+              {noteLine}
             </span>
           ) : null}
         </button>
         {photoId ? (
           <button type="button" onClick={() => setViewing(true)} aria-label={t("lists.detail.openPhoto", { name: item.name })} className="shrink-0 rounded-card focus-visible:outline-2 focus-visible:outline-primary" data-testid="item-photo">
             <AttachmentImage householdId={context.householdId} attachmentId={photoId} alt="" className="size-11" onError={() => setBrokenPhoto(photoId)} />
+          </button>
+        ) : null}
+        {onAssign && !editing ? (
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-label={assignee ? t("lists.assign.change", { name: item.name, member: assignee }) : t("lists.assign.open", { name: item.name })}
+            onClick={onAssign}
+            className="flex size-11 shrink-0 items-center justify-center rounded-full text-muted hover:text-text"
+            data-testid="item-assign"
+          >
+            {assignee ? <Initials name={assignee} /> : <Icon name="UserPlus" size={20} />}
           </button>
         ) : null}
       </div>
@@ -243,7 +265,7 @@ function ItemEditor({
   canRemove: boolean;
   canMoveUp: boolean;
   canMoveDown: boolean;
-  onSave(changes: ItemChanges): void;
+  onSave(changes: Partial<ItemChanges>): void;
   onCancel(): void;
   onDelete(): void;
   onPhoto(attachmentId: string | null): void | Promise<void>;
@@ -252,6 +274,8 @@ function ItemEditor({
   const t = useTranslations();
   const locale = useLocale();
   const { caps, aisles, sections, assignees, currency } = context;
+  // Se compara con lo que había al abrir: lo que otro cambie entretanto (el asignado, desde la fila) no se deshace.
+  const [initial] = useState(item);
   const [name, setName] = useState(item.name);
   const [quantity, setQuantity] = useState(item.quantity === null ? "" : new Intl.NumberFormat(locale, { maximumFractionDigits: 3, useGrouping: false }).format(Number(item.quantity)));
   const [unit, setUnit] = useState(item.unit ?? "");
@@ -273,7 +297,7 @@ function ItemEditor({
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     if (saving || invalid) return;
-    onSave({
+    const values: ItemChanges = {
       name: name.trim(),
       quantity: caps.quantity ? quantityValue : null,
       unit: caps.unit ? unit.trim() || null : null,
@@ -284,7 +308,8 @@ function ItemEditor({
       url: caps.wish && link.kind === "set" ? link.url : null,
       estimatedPriceCents: caps.wish && cents.kind === "set" ? cents.cents : null,
       dueDate: caps.dueDate ? dueDate || null : null,
-    });
+    };
+    onSave(Object.fromEntries(Object.entries(values).filter(([key, value]) => (initial[key as keyof ItemChanges] ?? null) !== value)));
   }
 
   return (

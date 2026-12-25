@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCoreApi } from "@fogarr/core/client";
 import { createId } from "@fogarr/core/lib/ids";
 import type { AisleUpsertInput, ItemUpdateInput, ListItem, ListSnapshot } from "../domain/types";
@@ -272,6 +272,39 @@ export function useUpdateItem(householdId: string, listId: string) {
       api.items.update.call({ householdId, listId, ...input }),
     onSettled: invalidate,
   });
+}
+
+interface AssignInput {
+  itemId: string;
+  assignedToMemberId: string | null;
+}
+
+/**
+ * Asigna un elemento desde su fila (RF-LIS-15 CA4). Lo elegido se ve al instante con `applyPending`, que
+ * superpone TODO lo que sigue en camino: un sondeo no lo borra y un rechazo lo quita solo. Las peticiones
+ * de una lista van en serie (`scope`): si alguien se corrige, gana lo último que eligió.
+ */
+export function useAssignItem(householdId: string, listId: string) {
+  const api = useListsApi();
+  const invalidate = useInvalidateLists();
+  const snapshot = usePatchSnapshot(householdId, listId);
+  const queryClient = useQueryClient();
+  const mutationKey = ["lists", "assignItem", householdId, listId];
+  const apply = (items: ListItem[], { itemId, assignedToMemberId }: AssignInput) => items.map((item) => (item.id === itemId ? { ...item, assignedToMemberId } : item));
+  const pending = useMutationState({ filters: { mutationKey, status: "pending" }, select: (mutation) => mutation.state.variables as AssignInput });
+  const mutation = useMutation({
+    mutationKey,
+    scope: { id: mutationKey.join(":") },
+    mutationFn: (input: AssignInput) => api.items.update.call({ householdId, listId, ...input }),
+    onSuccess: async (_data, input) => {
+      await snapshot.patch((items) => apply(items, input));
+    },
+    // Como al marcar: relee solo la última, y sin esperarla, para que un fallo se diga enseguida.
+    onSettled: () => {
+      if (queryClient.isMutating({ mutationKey }) === 1) void invalidate();
+    },
+  });
+  return { assign: mutation.mutateAsync, applyPending: (items: ListItem[]) => pending.reduce(apply, items) };
 }
 
 /** Borra un elemento; la página lo oculta antes, durante los 5 s de «Deshacer» (RF-LIS-09 CA2). */

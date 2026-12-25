@@ -1,8 +1,9 @@
 import { Link, useLocation, useMatches } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
-import { can, moduleNavigation, navigationLayout, visibleNavigation, type HouseholdView, type WebRegistry } from "@/core/household";
+import { can, currentNavItem, moduleNavigation, navigationLayout, visibleNavigation, type HouseholdView, type ModuleNavItem, type WebRegistry } from "@/core/household";
 import { Button, Icon } from "@/ui";
+import { cn } from "@/ui/cn";
 import { AppHeader } from "./app-header";
 import { HouseholdSearch } from "./household-search";
 import { MoreSheet } from "./more-sheet";
@@ -32,10 +33,10 @@ declare module "@tanstack/react-router" {
  * desde el registro de módulos (RF-NUC-62; un módulo nuevo aparece aquí sin tocar este
  * fichero), en dos formas que elige la hoja de estilos, sin JavaScript:
  *
- * - escritorio (≥ 1024 px): barra lateral con «Inicio», todas las entradas, «Calendario»,
- *   «Recordatorios», «Contactos», «Documentos», «Actividad» y «Ajustes»;
+ * - escritorio (≥ 1024 px): barra lateral con «Inicio», los módulos (y, debajo del que está abierto,
+ *   sus apartados), «Calendario», «Recordatorios», «Contactos», «Documentos», «Actividad» y «Ajustes»;
  * - por debajo: barra inferior con «Inicio», hasta tres módulos (los que elija el miembro) y «Más», que abre una hoja
- *   con el resto de módulos, las entradas secundarias, «Calendario», «Recordatorios»,
+ *   con el resto de módulos, los apartados del módulo abierto, «Calendario», «Recordatorios»,
  *   «Contactos», «Documentos», «Actividad» y «Ajustes».
  *
  * El botón «+» (RF-NUC-66) encabeza la barra lateral y, en móvil, va DENTRO de la barra inferior,
@@ -57,13 +58,18 @@ export function HouseholdShell({
   children: ReactNode;
 }) {
   const t = useTranslations();
-  const { sidebar, bar, more } = navigationLayout(visibleNavigation(household, moduleNavigation(registry.descriptors)), household.preferences?.bar);
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const items = visibleNavigation(household, moduleNavigation(registry.descriptors));
+  const current = currentNavItem(items, household.id, pathname);
+  const { sidebar, bar, more } = navigationLayout(items, { chosen: household.preferences?.bar, openModule: current?.moduleId ?? null });
+  // El enrutador marca con `aria-current` todo enlace que contiene la ruta: en un apartado, su
+  // módulo solo lo haría si la ruta fuera exactamente la suya, así que queda marcado uno.
+  const onlyCurrent = (item: ModuleNavItem) => ({ exact: item.id !== current?.id });
   const params = { householdId: household.id };
   const seesReminders = can(household, "core.calendar.read");
   const seesContacts = can(household, "core.contact.read");
   const seesDocuments = can(household, "core.document.read");
   const seesActivity = can(household, "core.activity.read");
-  const pathname = useLocation({ select: (location) => location.pathname });
   // Cada hoja recuerda en qué ruta se abrió: al navegar (también con «atrás») deja de
   // estar abierta sin necesidad de un efecto.
   const [moreOpenAt, setMoreOpenAt] = useState<string | null>(null);
@@ -131,7 +137,7 @@ export function HouseholdShell({
             </li>
             {sidebar.map((item) => (
               <li key={item.id}>
-                <Link to={item.to} params={params} className={sideLinkClass} data-module={item.moduleId} data-nav={item.id} data-placement={item.placement}>
+                <Link to={item.to} params={params} activeOptions={onlyCurrent(item)} className={cn(sideLinkClass, item.placement === "secondary" && "ml-3 px-2")} data-module={item.moduleId} data-nav={item.id} data-placement={item.placement}>
                   <Icon name={item.icon} />
                   {t(item.labelKey)}
                 </Link>
@@ -239,7 +245,7 @@ export function HouseholdShell({
         <ul className="flex flex-col gap-1">
           {more.map((item) => (
             <li key={item.id}>
-              <Link to={item.to} params={params} className={sheetLinkClass} onClick={closeMore} data-module={item.moduleId} data-nav={item.id} data-placement={item.placement}>
+              <Link to={item.to} params={params} activeOptions={onlyCurrent(item)} className={sheetLinkClass} onClick={closeMore} data-module={item.moduleId} data-nav={item.id} data-placement={item.placement}>
                 <Icon name={item.icon} />
                 {t(item.labelKey)}
               </Link>

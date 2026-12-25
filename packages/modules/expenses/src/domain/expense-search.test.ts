@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { expenseSearchSchema } from "./types";
-import { expenseFiltersFromSearch, isFilteredSearch, searchDateInput } from "./expense-search";
+import { activeExpenseFilters, expenseFiltersFromSearch, isFilteredSearch, searchDateInput, withoutExpenseFilter } from "./expense-search";
 
 describe("filtros del inicio de Gastos", () => {
   it("RF-GAS-07: el filtro de la pantalla se convierte en los parámetros del listado que usan la web y la aplicación", () => {
@@ -28,6 +28,19 @@ describe("filtros del inicio de Gastos", () => {
     for (const bad of ["", 7, "x".repeat(65)]) expect(expenseSearchSchema.parse({ origin: bad }).origin).toBeUndefined();
     expect(isFilteredSearch({ origin: "vehicles" })).toBe(true);
     expect(isFilteredSearch(expenseSearchSchema.parse({ origin: "" }))).toBe(false);
+  });
+
+  it("RF-GAS-07 (CA5): la búsqueda no cuenta como filtro activo y las fechas cuentan como uno", () => {
+    expect(activeExpenseFilters({})).toEqual([]);
+    expect(activeExpenseFilters({ q: "pan" })).toEqual([]);
+    expect(activeExpenseFilters({ from: "2026-12-01" })).toEqual(["dates"]);
+    expect(activeExpenseFilters({ q: "pan", receipt: "yes", from: "2026-12-01", to: "2026-12-31", category: "cat-1" })).toEqual(["category", "dates", "receipt"]);
+  });
+
+  it("RF-GAS-07 (CA5): quitar un filtro conserva los demás y la búsqueda; quitar las fechas quita los dos extremos", () => {
+    const search = { q: "pan", category: "cat-1", from: "2026-12-01", to: "2026-12-31" };
+    expect(withoutExpenseFilter(search, "category")).toEqual({ q: "pan", category: undefined, from: "2026-12-01", to: "2026-12-31" });
+    expect(withoutExpenseFilter(search, "dates")).toEqual({ q: "pan", category: "cat-1", from: undefined, to: undefined });
   });
 
   it("RF-GAS-07 (aplicación): una fecha a medio teclear no se aplica; vacía quita el extremo", () => {

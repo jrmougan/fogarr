@@ -17,13 +17,19 @@ async function secondaryIn(page: Page, testId: string): Promise<string[]> {
   return page.getByTestId(testId).locator('a[data-placement="secondary"]').evaluateAll((links) => links.map((link) => link.getAttribute("data-nav") ?? ""));
 }
 
-/** Las pantallas secundarias de Gastos (saldos, presupuestos, recurrentes, categorías y ajustes). */
-const EXPENSES_SECONDARY = ["expenses.balances", "expenses.budgets", "expenses.recurring", "expenses.categories", "expenses.settings"];
+/** Los apartados con pantalla de cada módulo (`data-nav`), en su orden. */
+const SECTIONS: Record<(typeof MODULES)[number], string[]> = {
+  expenses: ["expenses.balances", "expenses.budgets", "expenses.recurring", "expenses.categories", "expenses.settings"],
+  lists: [],
+  pets: ["pets.care", "pets.supplies", "pets.insurance", "pets.settings"],
+  vehicles: ["vehicles.settings"],
+  maintenance: ["maintenance.assets", "maintenance.issues", "maintenance.contracts", "maintenance.tasks", "maintenance.chores"],
+};
 
-/** Las de Mantenimiento con pantalla: inventario, tareas y tareas del hogar. */
-const PETS_SECONDARY = ["pets.care", "pets.supplies", "pets.insurance", "pets.settings"];
-const VEHICLES_SECONDARY = ["vehicles.settings"];
-const MAINTENANCE_SECONDARY = ["maintenance.assets", "maintenance.issues", "maintenance.contracts", "maintenance.tasks", "maintenance.chores"];
+/** Lo marcado como página actual dentro de un contenedor de navegación. */
+async function currentIn(page: Page, testId: string): Promise<string[]> {
+  return page.getByTestId(testId).locator("[aria-current]").evaluateAll((links) => links.map((link) => link.getAttribute("data-nav") ?? link.textContent?.trim() ?? ""));
+}
 
 /** Identificadores de los widgets del panel, en el orden en que se pintan. */
 async function widgetIds(page: Page): Promise<string[]> {
@@ -44,16 +50,16 @@ test("RF-NUC-62 (web), RF-NUC-64 (sin «Primeros pasos»): la navegación y el p
   const home = await createHome(page, `Panel ${testInfo.project.name} ${testInfo.retry}`);
   const mobile = await hasBottomBar(page);
 
-  await test.step("RF-NUC-62 (web): escritorio, barra lateral con todas las entradas; móvil, barra inferior con «Inicio», 3 módulos y «Más»", async () => {
+  await test.step("RF-NUC-62 (web): escritorio, barra lateral con los módulos; móvil, barra inferior con «Inicio», 3 módulos y «Más»", async () => {
     if (mobile) {
       await expect(page.getByTestId("nav-sidebar")).toBeHidden();
       expect(await modulesIn(page, "nav-bottom")).toEqual(["expenses", "lists", "pets"]);
       await expect(page.getByTestId("nav-bottom").getByRole("link", { name: "Inicio" })).toBeVisible();
       const sheet = await openMore(page);
       expect(await modulesIn(page, "nav-more-sheet")).toEqual(["vehicles", "maintenance"]);
-      // Las entradas secundarias van siempre a «Más», nunca a la barra.
+      // Sin ningún módulo abierto no hay apartados, ni en la barra ni en «Más».
       expect(await secondaryIn(page, "nav-bottom")).toEqual([]);
-      expect(await secondaryIn(page, "nav-more-sheet")).toEqual([...EXPENSES_SECONDARY, ...PETS_SECONDARY, ...VEHICLES_SECONDARY, ...MAINTENANCE_SECONDARY]);
+      expect(await secondaryIn(page, "nav-more-sheet")).toEqual([]);
       await expect(sheet.getByRole("link", { name: "Ajustes", exact: true })).toBeVisible();
       // Un módulo de «Más» se abre desde la hoja, que se cierra al navegar.
       await sheet.locator(`a[href="${home}/vehicles"]`).click();
@@ -64,7 +70,7 @@ test("RF-NUC-62 (web), RF-NUC-64 (sin «Primeros pasos»): la navegación y el p
       await expect(page.getByTestId("nav-bottom")).toBeHidden();
       await expect(page.getByTestId("nav-more")).toBeHidden();
       expect(await modulesIn(page, "nav-sidebar")).toEqual([...MODULES]);
-      expect(await secondaryIn(page, "nav-sidebar")).toEqual([...EXPENSES_SECONDARY, ...PETS_SECONDARY, ...VEHICLES_SECONDARY, ...MAINTENANCE_SECONDARY]);
+      expect(await secondaryIn(page, "nav-sidebar")).toEqual([]);
       await expect(page.getByTestId("nav-sidebar").getByRole("link", { name: "Inicio" })).toBeVisible();
       await expect(page.getByTestId("nav-sidebar").getByRole("link", { name: "Ajustes", exact: true })).toBeVisible();
     }
@@ -103,8 +109,7 @@ test("RF-NUC-62 (web), RF-NUC-64 (sin «Primeros pasos»): la navegación y el p
       await closeMore(page);
     } else {
       expect(await modulesIn(page, "nav-sidebar")).toEqual(["lists", "pets", "vehicles", "maintenance"]);
-      // Con el módulo desactivado desaparecen también sus entradas secundarias.
-      expect(await secondaryIn(page, "nav-sidebar")).toEqual([...PETS_SECONDARY, ...VEHICLES_SECONDARY, ...MAINTENANCE_SECONDARY]);
+      expect(await secondaryIn(page, "nav-sidebar")).toEqual([]);
     }
     await moduleNav(page).getByRole("link", { name: "Inicio" }).click();
     const ids = await widgetIds(page);
@@ -144,6 +149,39 @@ test("RF-NUC-62 (web), RF-NUC-64 (sin «Primeros pasos»): la navegación y el p
   });
 
   expect(problems).toEqual([]);
+});
+
+test("RF-NUC-62 (web): cada apartado se alcanza desde su módulo y solo una entrada está marcada como actual", async ({ page }, testInfo) => {
+  const home = await createHome(page, `Apartados ${testInfo.project.name} ${testInfo.retry}`);
+  const mobile = await hasBottomBar(page);
+  const nav = mobile ? "nav-more-sheet" : "nav-sidebar";
+
+  for (const module of MODULES) {
+    await test.step(module, async () => {
+      for (const section of SECTIONS[module]) {
+        // Siempre desde la portada del módulo, por la navegación que se ve.
+        await (await navLink(page, `${home}/${module}`)).click();
+        await expect(page).toHaveURL(new RegExp(`${home}/${module}(\\?.*)?$`));
+        if (mobile) await openMore(page);
+        await expect.poll(() => secondaryIn(page, nav)).toEqual(SECTIONS[module]);
+        const link = page.getByTestId(nav).locator(`a[data-nav="${section}"]`);
+        const href = (await link.getAttribute("href")) ?? "";
+        await link.click();
+        await expect(page).toHaveURL(new RegExp(`${href}(\\?.*)?$`));
+        await expect(page.getByRole("main").getByRole("heading").first()).toBeVisible();
+        if (mobile) await openMore(page);
+        await expect.poll(() => currentIn(page, nav)).toEqual([section]);
+        if (mobile) await closeMore(page);
+      }
+    });
+  }
+
+  await test.step("fuera de los módulos no queda ningún apartado y la entrada del núcleo es la única actual", async () => {
+    await page.goto(`${home}/calendar`);
+    if (mobile) await openMore(page);
+    await expect.poll(() => currentIn(page, nav)).toEqual(["Calendario"]);
+    expect(await secondaryIn(page, nav)).toEqual([]);
+  });
 });
 
 test("RF-NUC-62 (web), RF-NUC-64 (c): sin los permisos de un módulo, el miembro no ve su entrada ni sus widgets", async ({ page }, testInfo) => {

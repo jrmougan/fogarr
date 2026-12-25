@@ -37,6 +37,20 @@ export function isFilteredSearch(search: ExpenseSearch): boolean {
   return Object.values(search).some((value) => value !== undefined);
 }
 
+/** Filtros que la web cuenta y deja quitar uno a uno. La búsqueda no está: ya se ve en su campo. */
+export const EXPENSE_FILTER_KINDS = ["category", "payer", "dates", "tag", "origin", "receipt"] as const;
+export type ExpenseFilterKind = (typeof EXPENSE_FILTER_KINDS)[number];
+
+/** Los filtros puestos. «Desde» y «Hasta» (o un periodo rápido) son uno solo: `dates`. */
+export function activeExpenseFilters(search: ExpenseSearch): ExpenseFilterKind[] {
+  return EXPENSE_FILTER_KINDS.filter((kind) => (kind === "dates" ? search.from !== undefined || search.to !== undefined : search[kind] !== undefined));
+}
+
+/** La misma búsqueda sin uno de sus filtros. */
+export function withoutExpenseFilter(search: ExpenseSearch, kind: ExpenseFilterKind): ExpenseSearch {
+  return { ...search, ...(kind === "dates" ? { from: undefined, to: undefined } : { [kind]: undefined }) };
+}
+
 /**
  * Lo que se teclea en «Desde» o «Hasta» en la aplicación (sin selector de fecha nativo):
  * vacío quita el extremo; una fecha civil válida lo fija; cualquier otra cosa no se aplica

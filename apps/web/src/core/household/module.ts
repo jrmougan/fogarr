@@ -162,21 +162,39 @@ export function moduleNavigation(
 }
 
 export interface NavigationLayout {
-  /** Escritorio (≥ 1024 px): barra lateral con todas las entradas. */
+  /** Escritorio (≥ 1024 px): barra lateral con los módulos y los apartados del que está abierto. */
   sidebar: ModuleNavItem[];
   /** Móvil: módulos de la barra inferior, entre «Inicio» y «Más». */
   bar: ModuleNavItem[];
-  /** Móvil: lo que va en la hoja «Más» (el resto de módulos y las entradas secundarias). */
+  /** Móvil: lo que va en la hoja «Más» (el resto de módulos y los apartados del que está abierto). */
   more: ModuleNavItem[];
 }
 
 /**
  * Reparte las entradas YA filtradas (`visibleNavigation`) entre la barra lateral, la barra
  * inferior y «Más» (RF-NUC-62): en la barra caben `MAX_BAR_MODULES` módulos, los que haya elegido
- * el miembro (`chosen`, RF-NUC-65) o los primeros; el resto, y toda entrada secundaria, va a «Más».
+ * el miembro (`chosen`, RF-NUC-65) o los primeros; el resto va a «Más». Las entradas secundarias
+ * solo salen con su módulo abierto (`openModule`), nunca en la barra; si el miembro no ve la
+ * principal de su módulo, salen siempre, porque no habría otra forma de llegar a ellas.
  */
-export function navigationLayout(items: readonly ModuleNavItem[], chosen: readonly string[] | null = null): NavigationLayout {
+export function navigationLayout(items: readonly ModuleNavItem[], { chosen = null, openModule = null }: { chosen?: readonly string[] | null | undefined; openModule?: ModuleId | null } = {}): NavigationLayout {
   const primary = items.filter((item) => item.placement === "primary");
   const bar = barModules(primary.map((item) => item.moduleId), chosen).flatMap((id) => primary.filter((item) => item.moduleId === id));
-  return { sidebar: [...items], bar, more: items.filter((item) => !bar.includes(item)) };
+  const reachable = new Set(primary.map((item) => item.moduleId));
+  const shown = items.filter((item) => item.placement === "primary" || item.moduleId === openModule || !reachable.has(item.moduleId));
+  return { sidebar: shown, bar, more: shown.filter((item) => !bar.includes(item)) };
+}
+
+/**
+ * Entrada de la navegación en la que se está: la de ruta más larga que contiene a `pathname`
+ * (en `/expenses/balances`, «Saldos» y no «Gastos»). `null` fuera de los módulos.
+ */
+export function currentNavItem(items: readonly ModuleNavItem[], householdId: string, pathname: string): ModuleNavItem | null {
+  let current: ModuleNavItem | null = null;
+  for (const item of items) {
+    const href = item.to.replace("$householdId", householdId);
+    if (pathname !== href && !pathname.startsWith(`${href}/`)) continue;
+    if (!current || item.to.length > current.to.length) current = item;
+  }
+  return current;
 }
