@@ -119,7 +119,7 @@ jobs:
       # servidor ya compilado: emparejamiento, renovación y revocación de verdad.
       - name: La aplicación contra el servidor real
         run: pnpm --filter @fogarr/mobile test:int
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-traces
