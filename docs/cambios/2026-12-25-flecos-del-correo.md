@@ -1,6 +1,6 @@
 # Flecos del correo: verificar y cambiar el de la cuenta, enlace para un miembro y aviso de copia fallida
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #118)
 
 ## Por qué
 
