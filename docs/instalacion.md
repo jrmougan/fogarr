@@ -198,7 +198,9 @@ la web, por `fogarr-web-`.
 
 **Comprueba de vez en cuando que se hacen.** «Administración → Estado», que solo ve quien administra la
 instalación, dice si la última copia ha fallado, si es demasiado antigua o si queda poco disco, y qué
-hacer en cada caso. fogarr no te avisa por su cuenta: hay que entrar a mirarlo.
+hacer en cada caso. Si la copia automática falla, fogarr avisa una vez a quien administra, en su hogar
+personal y por correo si está configurado (apartado 11). Míralo igualmente: con el servidor apagado o
+bloqueado no hay copia ni tampoco aviso.
 
 ## 7. Actualizar
 
@@ -356,8 +358,9 @@ están explicadas en [`.env.example`](../.env.example). Tras cambiar `.env`, rep
 ## 11. Enviar correo (opcional)
 
 fogarr funciona entero sin correo: los avisos llegan a la bandeja y al móvil. Si le das uno, además
-permite pedir una contraseña nueva desde la pantalla de entrada, enviar las invitaciones y recibir por
-correo los recordatorios vencidos. Cada persona elige qué recibe en «Mi cuenta → Notificaciones».
+permite pedir una contraseña nueva desde la pantalla de entrada, verificar o cambiar el correo de tu
+cuenta, enviar las invitaciones y recibir por correo los recordatorios vencidos. Quien administra recibe
+también un correo si la copia automática falla. Cada persona elige qué recibe en «Mi cuenta → Notificaciones».
 
 1. Busca en la ayuda de tu proveedor de correo el servidor SMTP, el puerto, el usuario y la contraseña.
    Muchos no aceptan tu contraseña de siempre y te hacen crear una «contraseña de aplicación».

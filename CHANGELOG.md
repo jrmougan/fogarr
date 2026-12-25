@@ -12,6 +12,10 @@ sección **Migración**.
 
 ### Añadido
 
+- Con el correo configurado, cada persona puede verificar y cambiar el correo de su cuenta en «Seguridad». El cambio
+  vale al abrir, con la sesión iniciada, el enlace que llega al nuevo, y se avisa al anterior. El enlace que da
+  cuenta a alguien que ya figura en el hogar también se puede enviar por correo. Requiere la API revisión 57.
+- Si la copia automática falla, quien administra la instalación recibe un aviso, uno por racha de fallos.
 - Listas, para organizarse: plantillas; listas que se repiten solas cada cierto tiempo; tareas con fecha, que avisan
   y salen en la agenda; listas compartidas solo con algunas personas, y un aviso cuando alguien te asigna algo. Los
   artículos que ya no se sugieren se pueden recuperar. Lo de una lista privada o compartida con algunas personas no

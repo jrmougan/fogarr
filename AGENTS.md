@@ -207,8 +207,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   usa el de Better Auth: crea el usuario por el mismo camino que el asistente
   (`core/users/accounts.ts`), responde igual exista o no el correo y no abre sesión; con una
   invitación, une la cuenta nueva al hogar en la misma transacción y consume el uso, con los
-  mismos pasos que el canje (`core/invites/claim.service.ts`). Falta
-  verificar el correo. `resolveActor` acepta `Authorization: Bearer` con un *token* de acceso de
+  mismos pasos que el canje (`core/invites/claim.service.ts`). `resolveActor` acepta `Authorization: Bearer` con un *token* de acceso de
   dispositivo (`fgd_a_…`) o con una clave de API (`fgr_…`); cualquier otro, 401.
 - **Instalación** (RF-NUC-01, 03 y 04, API revisión 45; `docs/instalacion.md`,
   `docs/cambios/2026-12-20-instalar-sin-conocer-al-autor.md`): la guía es para quien no programa; quien
@@ -298,8 +297,14 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   (`core.passwordReset.complete`), todo en `core/users/` y sin abrir rutas de Better Auth
   (API revisión 5; web: `/account`, `/account/security`, `/reset-password`). El enlace lo
   generan `/admin/users` o `fogarr user reset-password <correo>`, o quien lo ha olvidado si hay correo (apartado «Correo»). Su token va en el fragmento de la URL y la
-  base de datos guarda el sha256 en `core_verification`. Faltan también: cambiar el correo
-  y el idioma de las notificaciones.
+  base de datos guarda el sha256 en `core_verification`. Falta el idioma de las notificaciones.
+  **Verificar y cambiar el correo** (RF-NUC-176 y 177, API revisión 57, migración `core/0032`;
+  `docs/cambios/2026-12-25-flecos-del-correo.md`), solo con SMTP: `core/users/email*.ts` y la tabla
+  `core_account_email`, único sitio con direcciones pendientes. El enlace (`/confirm-email#token=…`) solo vale con
+  la sesión de SU cuenta, y todo fallo responde 403 `EMAIL_LINK_INVALID`. El token nace al enviar, en
+  `core.mail.accountEmail`. Una vía nueva que corte el acceso o cambie la contraseña llama a `cancelEmailLinks`. Sin
+  verificar no se pierde nada. A la dirección anterior se le escribe con una fila `NOTICE_*`, no con `notify`, que
+  lee la actual. Falta la aplicación. Decisiones por confirmar en la propuesta.
 - **Sesiones, historial, borrar la cuenta o un hogar** (API revisión 47, migración `core/0025`;
   `docs/cambios/2026-12-20-cuenta-y-ciclo-de-vida-del-hogar.md`): `@/core/account` (sesiones web,
   historial de seguridad propio, `me.remove`) y `@/core/household-removal` (`households.remove`). Lo que no se
@@ -335,7 +340,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   (`/h/preview`) ya no existe ni en la web ni en la aplicación.
 - **Invitaciones y registro**: existen (API revisión 4; web: `/h/{id}/settings/invites`,
   `/i/{token}`, `/register` y «Tengo una invitación»). El token solo se guarda como sha256
-  y el enlace se copia a mano o, con SMTP, se envía por correo al crearlo (RF-NUC-49). Una con
+  y el enlace se copia a mano o, con SMTP, se envía por correo al crearlo (RF-NUC-49), también el de dar cuenta a un miembro. Una con
   `claimMemberId` (RF-NUC-33) da la ficha de un miembro ACTIVO sin cuenta a quien la canjee, con el rol que tenga
   la ficha; nunca la de quien salió o borró su cuenta. Faltan también: la clase `GUEST` y
   aceptar invitaciones desde la aplicación. `/i/{token}` lleva el token en la URL de la web:
@@ -398,7 +403,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   60 s y al volver a la ventana, sin tiempo real), bandeja en `/h/{id}/notifications` y
   punto en el selector de hogares. Retención de 90 días en `core.maintenance.cleanup`.
   Avisos del núcleo que se emiten: «nuevo miembro» a `OWNER` y `ADMIN` al unirse alguien por
-  invitación (RF-NUC-48), los de los recordatorios (`core.reminder.due`), los de la cuenta (`core.account.…`) y, a quien
+  invitación (RF-NUC-48), los de los recordatorios (`core.reminder.due`), los de la cuenta (`core.account.…`) (también la copia fallida, a quien administra) y, a quien
   pidió una exportación, que está lista o ha fallado (RF-NUC-134). De los módulos, Gastos (liquidaciones y «Ticket listo para
   revisar» / «No se ha podido leer el ticket», éstos también por push, y «Gasto recurrente sin
   crear») y Listas (asignación, lista compartida contigo y lista que se repite y está llena). Correo y preferencias: apartado siguiente. Faltan: horas de
@@ -416,8 +421,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   avisado llama a `cancelPendingEmail` en su transacción. «He olvidado la contraseña» no espera a nada que dependa de la
   cuenta, y su token se crea al enviar (`users/password-reset-request.service.ts`). Las pruebas usan un SMTP FALSO
   (`core/testing/smtp.ts`, `apps/web/e2e/support/fake-smtp-server.mjs`): NADIE ha probado uno real. Faltan: las preferencias en
-  la aplicación (los *hooks* existen), enviar por correo el enlace que vincula a un miembro sin cuenta (la API lo admite),
-  verificar el correo y avisar por correo de una copia fallida. Decisiones por confirmar en la propuesta.
+  la aplicación (los *hooks* existen). Sus decisiones están confirmadas (2026-12-24) en la propuesta.
 - **Push** (RF-NUC-91; `@/core/notifications/push`, API revisión 18;
   `docs/cambios/2026-12-10-app-notificaciones-y-push.md`): `devices.setPushToken` y
   `.clearPushToken` (solo credencial de dispositivo) y `devices.testPush`; `notify()` deja
@@ -592,7 +596,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
 - **Copias** (`@/core/backup`): copia automática con retención, `fogarr backup
   [--with-attachments]`, `fogarr restore <fichero> [--yes] [--overwrite]` y volcado previo
   a migrar (se conservan 3). `/admin/backups` las lista y pide una (`core.backup.manual`, en la
-  cola; clase `web`, se conservan 5); si falla o está desactivada lo dice `/admin/status`. Falta el aviso por correo. Las pruebas de
+  cola; clase `web`, se conservan 5); si falla o está desactivada lo dice `/admin/status`. Si falla la automática en su último
+  intento, avisa UNA vez por racha a cada administrador (`core/backup/failure-notice.ts`, `core.account.backupFailed`); cualquier copia correcta la cierra. Las pruebas de
   integración de copias necesitan `pg_dump` y `psql` 18 en el `PATH`: sin ellos se saltan
   en local y fallan en CI.
 - **Exportación de un hogar** (`@/core/export`, API revisión 30; web: `/h/{id}/settings/export`;
@@ -965,7 +970,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
   (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y si el widget de Listas de la aplicación
   se iguala al de la web.
-- Trazabilidad: `pnpm spec:check` da 395 de 453, con Listas para comprar mejor y organizar (RF-LIS-19 a 30), el correo y las preferencias de avisos (RF-NUC-49, 92 y 94), la cuenta y el ciclo de vida del hogar (RF-NUC-14, 17, 26, 28, 33, 141 y 172), con «Primeros pasos» y el código de instalación, «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (62 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (132 del núcleo, con la actividad y la búsqueda, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 397 de 455, con Verificar y cambiar el correo (RF-NUC-176 y 177), Listas para comprar mejor y organizar (RF-LIS-19 a 30), el correo y las preferencias de avisos (RF-NUC-49, 92 y 94), la cuenta y el ciclo de vida del hogar (RF-NUC-14, 17, 26, 28, 33, 141 y 172), con «Primeros pasos» y el código de instalación, «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (62 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (134 del núcleo, con la actividad y la búsqueda, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»).

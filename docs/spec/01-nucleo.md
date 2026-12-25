@@ -633,6 +633,9 @@ Fuera del contrato (no pasan por la cadena de guardas; las monta directamente `a
 | `invites.claim` | `POST /api/v1/invites/claim` | actor autenticado, o `public` si el enlace es `GUEST` | Entrada `{ token, displayName? }`. Devuelve `{ householdId, alreadyMember, guestRecoveryUrl? }`. Solo lo usa la web |
 | `me.get` · `me.update` | `GET /api/v1/me` · `PATCH /api/v1/me` | actor autenticado | Perfil; incluye `households[]` con rol, estado y no leídas. `me.update` recibe `{ name?, image?, imageAttachmentId?, locale?, applyNameToHouseholds? }` (RF-NUC-12) y devuelve el perfil; `image` es un único emoji o `null`, e `imageAttachmentId`, un adjunto de imagen propio del hogar personal o `null`; el perfil lo devuelve en `imageAttachment` |
 | `me.changePassword` | `POST /api/v1/me/password` | sesión web, con límite de peticiones | Entrada `{ currentPassword, newPassword, revokeDevices? }` (omitido equivale a `true`). Devuelve `{ revokedSessions, revokedDevices, revokedApiKeys }` (RF-NUC-13). Errores: 403 `PASSWORD_INCORRECT`. Solo lo usa la web, y exige el origen propio |
+| `me.sendEmailVerification` | `POST /api/v1/me/email/verification` | sesión web, con límite de peticiones | Devuelve 202 `{ accepted: true }` (RF-NUC-176). Sin SMTP, 403 `FEATURE_DISABLED` |
+| `me.changeEmail` | `POST /api/v1/me/email` | sesión web, con límite de peticiones | Entrada `{ email, password? }`. Devuelve 202 `{ accepted: true }`, sea o no de otra cuenta (RF-NUC-177). Errores: 403 `PASSWORD_INCORRECT`, `CONFIRMATION_REQUIRED` y `FEATURE_DISABLED`; 409 `EMAIL_UNCHANGED` |
+| `me.confirmEmail` | `POST /api/v1/me/email/confirm` | sesión web, con límite de peticiones | Entrada `{ token }`. Devuelve `{ email, changed }`. 403 `EMAIL_LINK_INVALID` por cualquier motivo |
 | `passwordReset.complete` | `POST /api/v1/password-reset` | `public`, con límite de peticiones | Entrada `{ token, password }`. Devuelve `{ reset: true }`; no abre sesión (RF-NUC-13). Errores: 403 `RESET_LINK_INVALID`. Solo lo usa la web, y exige el origen propio |
 | `me.removalCheck` | `GET /api/v1/me/removal-check` | sesión web | Qué pasaría al borrar mi cuenta y qué lo impide; no cambia nada (RF-NUC-17) |
 | `me.remove` | `DELETE /api/v1/me` | sesión web + contraseña | Entrada `{ password?, memberName: "keep" \| "anonymize" }`. Borrar cuenta (RF-NUC-17). Errores: 403 `PASSWORD_INCORRECT`, `CONFIRMATION_REQUIRED`; 409 `SOLE_OWNER`, `LAST_ADMIN` |
@@ -794,7 +797,7 @@ La web es completa; la aplicación cubre el uso diario. Las rutas son **idéntic
 | Pantalla | Ruta | Clientes | Contenido |
 |---|---|---|---|
 | Asistente | `/setup` | solo web | 4 pasos con barra de progreso (RF-NUC-02) |
-| Acceso | `/login`, `/register`, `/forgot-password`, `/reset-password` | solo web | Formularios mínimos; «Entrar con SSO» si procede |
+| Acceso | `/login`, `/register`, `/forgot-password`, `/reset-password`, `/confirm-email` | solo web | Formularios mínimos; «Entrar con SSO» si procede |
 | Invitación | `/i/{token}` | solo web | Consentimiento (RF-NUC-47); entrada de invitado con nombre. La aplicación abre el enlace en el navegador del sistema |
 | Vincular dispositivo | `/pair` | solo web | Consentimiento del emparejamiento iniciado desde el móvil (RF-NUC-153) |
 | Conexión con el servidor | grupo `(connect)`: `server`, `scan`, `pair`, `incompatible` | solo app | Dirección o QR, confirmación de la instancia, destino de `fogarr://pair`, bloqueo por incompatibilidad de versiones (RF-NUC-152 a RF-NUC-158) |
@@ -1016,6 +1019,7 @@ El núcleo **no** se suscribe por nombre a ningún evento de módulo (no puede c
 | `core.notifications.deliver` | por evento y, de respaldo, cada minuto | Push (servicio de Expo, por lotes de 100), con reintentos. Solo existe con `FOGARR_PUSH=expo` |
 | `core.notifications.email` | cada minuto; enseguida, si es de seguridad de la cuenta | Correo de los avisos, agrupado por persona y hogar, con reintentos. Solo existe con `FOGARR_SMTP_URL` |
 | `core.mail.passwordReset` | al pedirlo | Crea y envía el enlace de «he olvidado la contraseña». Solo existe con `FOGARR_SMTP_URL` |
+| `core.mail.accountEmail` | cada minuto y al pedirlo | Envía los enlaces de verificar y cambiar el correo y los avisos a la dirección anterior (RF-NUC-176 y RF-NUC-177); crea el token al enviar. Solo existe con `FOGARR_SMTP_URL` |
 | `core.notifications.receipts` | cada 15 min | Consulta los recibos de entrega de Expo y borra los *tokens* que devuelven `DeviceNotRegistered`. Solo con `FOGARR_PUSH=expo` |
 | `core.notifications.testPush` | a petición | Envía el aviso de prueba de `devices.testPush` (RF-NUC-91 e). Solo con `FOGARR_PUSH=expo` |
 | `core.household.removeDue` | cada hora (minuto 7) | Borra los hogares cuyo plazo de 7 días ha vencido y pide el borrado de sus ficheros (RF-NUC-28) |
