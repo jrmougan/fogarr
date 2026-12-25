@@ -2,11 +2,48 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useTranslations } from "use-intl";
-import { useConfirmEmail } from "@fogarr/core/client";
+import { useAccountSecurity, useConfirmEmail } from "@fogarr/core/client";
 import { api, errorCode, errorStatus, failureText, retryAfterMinutes } from "@/core/api";
 import { resetSession } from "@/core/auth";
 import { Button, Card } from "@/ui";
+import { QueryNote } from "./admin-parts";
 import { useLinkToken } from "./use-link-token";
+
+/**
+ * Qué se está confirmando, con las direcciones a la vista, y el botón. El enlace puede habérselo pasado otra
+ * persona: sin decir a dónde va la cuenta, quien lo abre no podría darse cuenta. Hasta saberlo no hay botón.
+ */
+function ConfirmStep({ isPending, onConfirm }: { isPending: boolean; onConfirm(): void }) {
+  const t = useTranslations();
+  const security = useAccountSecurity();
+  const email = security.data?.email;
+  if (!email) return <QueryNote query={security} />;
+  return (
+    <>
+      {email.pendingAddress ? (
+        <div className="flex flex-col gap-3 text-sm" data-testid="confirm-email-change">
+          <p>{t("core.account.confirmEmail.introChange")}</p>
+          <dl className="flex flex-col gap-2 wrap-anywhere">
+            <div>
+              <dt className="text-muted">{t("core.account.confirmEmail.from")}</dt>
+              <dd className="font-medium">{email.address ?? t("core.account.confirmEmail.none")}</dd>
+            </div>
+            <div>
+              <dt className="text-muted">{t("core.account.confirmEmail.to")}</dt>
+              <dd className="font-medium">{email.pendingAddress}</dd>
+            </div>
+          </dl>
+          <p>{t("core.account.confirmEmail.warning")}</p>
+        </div>
+      ) : (
+        <p className="text-sm wrap-anywhere text-muted">{t("core.account.confirmEmail.intro", { email: email.address ?? "" })}</p>
+      )}
+      <Button className="self-start" disabled={isPending} onClick={onConfirm} data-testid="confirm-email-submit">
+        {t(isPending ? "core.account.confirmEmail.submitting" : "core.account.confirmEmail.submit")}
+      </Button>
+    </>
+  );
+}
 
 /**
  * Confirmar el correo (RF-NUC-176 y RF-NUC-177) con el enlace que llega en un mensaje. Hace falta pulsar
@@ -69,15 +106,12 @@ export function ConfirmEmailPage({ signedIn }: { signedIn: boolean }) {
         ) : null}
         {step === "ready" ? (
           <>
-            <p className="text-sm text-muted">{t("core.account.confirmEmail.intro")}</p>
             {error ? (
               <p role="alert" className="text-sm text-danger" data-testid="confirm-email-error">
                 {wait !== null ? t("core.account.emailSection.wait", { minutes: wait }) : failureText(error, t)}
               </p>
             ) : null}
-            <Button className="self-start" disabled={isPending} onClick={confirm} data-testid="confirm-email-submit">
-              {t(isPending ? "core.account.confirmEmail.submitting" : "core.account.confirmEmail.submit")}
-            </Button>
+            <ConfirmStep isPending={isPending} onConfirm={confirm} />
           </>
         ) : null}
         {signedIn && (step === "done" || step === "invalid") ? (

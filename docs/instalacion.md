@@ -348,6 +348,15 @@ docker compose exec app fogarr user reset-password ana@ejemplo.org
 docker compose exec app fogarr user disable-2fa ana@ejemplo.org
 ```
 
+**A alguien le han cambiado el correo sin permiso**, o hay que corregirlo y tu instalación no envía
+correo. Se cambia desde la terminal (primero el que tiene ahora, después el bueno); cierra todos los
+accesos de esa cuenta. Asegúrate antes de que quien te lo pide es esa persona. Después genera un enlace para
+que fije otra contraseña, como arriba, y mira si alguien ha activado la verificación en dos pasos.
+
+```bash
+docker compose exec app fogarr user set-email otro@ejemplo.org ana@ejemplo.org
+```
+
 **Quitar fogarr.** Con esto se para, sin perder nada: `docker compose down`. Si añades `-v`, se
 **borran también todos los datos y las copias** que no hayas sacado.
 

@@ -20,22 +20,29 @@ const TOKEN = "token-largo-y-único-de-esta-prueba-0123456789";
 beforeEach(() => {
   router.hash = `#token=${TOKEN}`;
   router.navigate.mockClear();
+  pendingAddress = null;
 });
 
 const EMAIL = "ana-nueva@fogarr.test";
 const failed = (status: number, code: string, data?: object) => () => Response.json({ defined: true, code, status, message: "Texto del servidor", data }, { status });
 
+const ADDRESS = "ana-actual@fogarr.test";
+let pendingAddress: string | null = null;
+
 async function show(answer: () => Response = () => Response.json({ email: EMAIL, changed: true }), signedIn = true) {
   const bodies: unknown[] = [];
   const view = await renderWithApp(<ConfirmEmailPage signedIn={signedIn} />, {
     fetch: async (request) => {
+      if (request.url.endsWith("/me/security")) {
+        return Response.json({ hasPassword: true, twoFactor: { enabled: false, recoveryCodesLeft: 0 }, sso: { available: false, linked: false }, email: { address: ADDRESS, verified: false, pendingAddress } });
+      }
       bodies.push(await request.json());
       return answer();
     },
   });
   return { bodies, view };
 }
-const submit = () => userEvent.click(screen.getByTestId("confirm-email-submit"));
+const submit = async () => userEvent.click(await screen.findByTestId("confirm-email-submit"));
 const done = () => screen.getByTestId("confirm-email-done").textContent;
 
 describe("la página que confirma el correo", () => {
@@ -45,6 +52,8 @@ describe("la página que confirma el correo", () => {
     expect(view.container.innerHTML).not.toContain(TOKEN);
     expect(window.localStorage.length + window.sessionStorage.length).toBe(0);
     expect(bodies).toEqual([]);
+    expect(await screen.findByText(`Pulsa el botón para confirmar que ${ADDRESS} es tuyo`)).toBeDefined();
+    expect(screen.queryByTestId("confirm-email-change")).toBeNull();
     await submit();
     await waitFor(() => expect(done()).toBe(`Listo: ${EMAIL} está verificado`));
     expect(bodies).toEqual([{ token: TOKEN }]);
@@ -52,8 +61,13 @@ describe("la página que confirma el correo", () => {
     expect(screen.getByRole("link", { name: "Ir a Seguridad" }).getAttribute("href")).toBe("/account/security");
   });
 
-  it("RF-NUC-177: al completar un cambio dice cuál es ahora el correo de la cuenta", async () => {
+  it("RF-NUC-177: antes de cambiar enseña los dos correos y avisa; después dice cuál es ahora el de la cuenta", async () => {
+    pendingAddress = EMAIL;
     await show();
+    const text = (await screen.findByTestId("confirm-email-change")).textContent;
+    expect(text).toContain(ADDRESS);
+    expect(text).toContain(EMAIL);
+    expect(text).toContain("no pulses el botón y cambia la contraseña");
     await submit();
     await waitFor(() => expect(done()).toContain(`el correo de tu cuenta es ahora ${EMAIL}`));
   });

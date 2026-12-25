@@ -102,6 +102,8 @@ test("RF-NUC-177 (web): pedir el cambio → sin sesión el enlace pide entrar �
     await fillSignIn(visitor, person.email, person.password);
     await expect(visitor.getByTestId("dashboard")).toBeVisible();
     await visitor.goto(link);
+    await expect(visitor.getByTestId("confirm-email-change")).toContainText(person.email);
+    await expect(visitor.getByTestId("confirm-email-change")).toContainText(next);
     await visitor.getByTestId("confirm-email-submit").click();
     await expect(visitor.getByTestId("confirm-email-done")).toContainText(`el correo de tu cuenta es ahora ${next}`);
     await visitor.getByRole("link", { name: "Ir a Seguridad" }).click();

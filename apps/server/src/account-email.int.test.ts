@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createId } from "@fogarr/core/lib/ids";
 import { createAccountHarness, NEW_PASSWORD, ORIGIN, PASSWORD, tracesOf, withFailingNotifications, type Person, type Reply } from "@/core/account/testing";
+import { setEmailByAddress } from "@/core/admin";
 import { settleLastSeen } from "@/core/auth";
 import { loadEnv } from "@/core/config";
 import { logger } from "@/core/kernel";
@@ -13,6 +14,7 @@ import { runCleanup } from "@/core/maintenance";
 import { holdInTransaction, integrationDatabaseAvailable, integrationDb, jobStates, useFreshDatabase, waitForLockWaiters, type FreshDatabase } from "@/core/testing/integration";
 import { queuedJobRows } from "@/core/testing/password-reset";
 import { startFakeSmtp, type FakeSmtp, type ReceivedMail } from "@/core/testing/smtp";
+import { userCommand } from "../scripts/user";
 import { ACCOUNT_EMAIL_JOB, ACCOUNT_EMAIL_MAX_ATTEMPTS, accountEmailRetryDelayMs, createPasswordReset, deliverAccountEmail, lockUser } from "@/core/users";
 import { registry } from "@/modules/registry";
 import { createApp } from "./app";
@@ -438,6 +440,78 @@ describe.skipIf(!integrationDatabaseAvailable())("verificar y cambiar el correo 
       expect(keys).not.toContain(address);
     });
 
+    it("RF-NUC-177 (a, límite): lo que se sustituye antes de salir no gasta el tope de la dirección, y el de los avisos va aparte", async () => {
+      const [ana, eva, nil] = [await h.createPerson("Ana"), await h.createPerson("Eva"), await h.createPerson("Nil")];
+      const address = freshAddress();
+      // Eva insiste con la dirección que quiere Ana: solo sale su último enlace.
+      for (let index = 0; index < 4; index += 1) accepted(await change(eva, address));
+      await deliver();
+      expect(mailsTo(address)).toHaveLength(1);
+      expect((await confirm(ana, await changeToken(ana, address))).status).toBe(200);
+      // Agotar los enlaces hacia una dirección no deja a su dueño sin avisos.
+      for (const name of ["Leo", "Mar", "Sol"]) accepted(await change(await h.createPerson(name), nil.email));
+      await deliver();
+      smtp.mails.length = 0;
+      accepted(await change(nil, freshAddress()));
+      await deliver();
+      onlyMail(nil.email);
+    });
+
+    it("RF-NUC-176, RF-NUC-177 (límite): soltar y volver a registrar una dirección no permite mandarle más correos", async () => {
+      const target = freshAddress("ajena");
+      for (let round = 0; round < 5; round += 1) {
+        const person = await h.createPerson("Eva");
+        await db().updateTable("core_user").set({ email: target }).where("id", "=", person.id).execute();
+        for (let index = 0; index < 3; index += 1) {
+          accepted(await verify(person));
+          await deliver();
+        }
+        const token = await changeToken(person, freshAddress());
+        expect((await confirm(person, token)).status).toBe(200);
+        await deliver();
+      }
+      const subjects = mailsTo(target).map((mail) => mail.headers.get("subject"));
+      expect(subjects).toHaveLength(9);
+      expect(new Set(subjects).size).toBe(3);
+    });
+
+    it("RF-NUC-177 (e): cerrar otra sesión, o las demás aunque no haya, anula el cambio pendiente; salir de la propia, no", async () => {
+      const ana = await h.createPerson("Ana");
+      const thief = { cookie: await h.openSession(ana.email) };
+      const address = freshAddress("ladron");
+      accepted(await change(thief, address));
+      await deliver();
+      const stolen = tokenIn(onlyMail(address));
+      const other = (await h.as(ana).ok("GET", "/api/v1/me/sessions")).json.items.find((item: { current: boolean }) => !item.current);
+      expect((await h.as(ana).send("DELETE", `/api/v1/me/sessions/${other.id}`)).status).toBe(200);
+      invalid(await confirm(ana, stolen));
+      expect((await userRow(ana)).email).toBe(ana.email);
+
+      const again = await changeToken(ana, freshAddress());
+      expect((await h.as(ana).send("POST", "/api/v1/me/sessions/revoke-others")).json).toEqual({ revoked: 0 });
+      expect((await security(ana)).pendingAddress).toBeNull();
+      invalid(await confirm(ana, again));
+    });
+
+    it("RF-NUC-177 (recuperar): quien administra el servidor devuelve el correo: corta todos los accesos y ningún enlace anterior vale", async () => {
+      const [ana, eva] = [await h.createPerson("Ana"), await h.createPerson("Eva")];
+      const taken = freshAddress("ladron");
+      expect((await confirm(ana, await changeToken(ana, taken))).status).toBe(200);
+      const pending = await changeToken(ana, freshAddress("otra"));
+      const reset = await createPasswordReset(taken, { now: new Date() });
+      await expect(setEmailByAddress(taken, eva.email, { now: new Date() })).rejects.toMatchObject({ code: "EMAIL_TAKEN" });
+      expect(await setEmailByAddress(freshAddress("nadie"), ana.email, { now: new Date() })).toBeNull();
+      expect((await h.as(ana).get("/api/v1/me")).status).toBe(200);
+
+      expect(await setEmailByAddress(taken, ana.email, { now: new Date() })).toMatchObject({ disabled: false, revoked: { sessions: 1 } });
+      expect(await userRow(ana)).toMatchObject({ email: ana.email, emailVerified: false });
+      expect((await h.as(ana).get("/api/v1/me")).status).toBe(401);
+      expect((await h.call("POST", "/api/v1/password-reset", { token: reset?.token, password: NEW_PASSWORD })).json).toMatchObject({ code: "RESET_LINK_INVALID" });
+      const back = { cookie: await h.openSession(ana.email) };
+      invalid(await confirm(back, pending));
+      expect((await h.eventsOf(ana.id)).filter((event) => event.kind === "email.changed")).toHaveLength(2);
+    });
+
     it("RF-NUC-177 (b): de dos peticiones seguidas solo vale la última, también si la primera no había salido", async () => {
       const ana = await h.createPerson("Ana");
       const [first, second, third] = [freshAddress("primera"), freshAddress("segunda"), freshAddress("tercera")];
@@ -792,6 +866,27 @@ describe.skipIf(!integrationDatabaseAvailable())("verificar y cambiar el correo 
       expect(await runCleanup(new Date())).toMatchObject({ accountEmails: 2 });
       expect(await rowsOf(ana)).toEqual([]);
       expect(await kindsOf(eva)).toEqual(["CHANGE"]);
+    });
+
+    // La orden cierra la conexión con la base de datos: va la última.
+    it("RF-NUC-177 (consola): `user set-email` cambia el correo, dice cuál es el paso siguiente y rechaza lo que no entiende", async () => {
+      const [ana, eva] = [await h.createPerson("Ana"), await h.createPerson("Eva")];
+      const next = freshAddress();
+      const run = async (...argv: string[]) => {
+        const out: string[] = [];
+        const spies = (["log", "error"] as const).map((level) => vi.spyOn(console, level).mockImplementation((...args: unknown[]) => void out.push(args.join(" "))));
+        try {
+          return { code: await userCommand(["set-email", ...argv]), text: out.join("\n") };
+        } finally {
+          for (const spy of spies) spy.mockRestore();
+        }
+      };
+      expect(await run(ana.email, eva.email)).toMatchObject({ code: 1, text: expect.stringContaining("Ya hay otra cuenta") as string });
+      expect((await run(freshAddress("nadie"), next)).code).toBe(1);
+      for (const argv of [[], [ana.email], [ana.email, "no-es-un-correo"], [ana.email, ana.email.toUpperCase()], [ana.email, next, "de-mas"]]) expect((await run(...argv)).code).toBe(3);
+      expect((await userRow(ana)).email).toBe(ana.email);
+      expect(await run(` ${ana.email.toUpperCase()} `, next.toUpperCase())).toMatchObject({ code: 0, text: expect.stringContaining(`fogarr user reset-password ${next}`) as string });
+      expect(await userRow(ana)).toMatchObject({ email: next, emailVerified: false });
     });
   });
 });

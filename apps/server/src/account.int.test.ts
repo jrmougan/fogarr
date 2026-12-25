@@ -338,6 +338,23 @@ describe.skipIf(!integrationDatabaseAvailable())("cuenta: perfil y contraseña (
       expect((await signIn(ana.email, NEW_PASSWORD)).status).toBe(401);
     });
 
+    it("RF-NUC-13 (cambiar, carrera): de dos cambios a la vez desde dos sesiones vale uno; el otro no lo pisa", async () => {
+      for (let round = 0; round < 4; round += 1) {
+        const ana = await createUser("Ana");
+        const second = await openSession(ana.email);
+        const wanted = [`primera-contraseña-${round}`, `segunda-contraseña-${round}`] as const;
+        const replies = await Promise.all([
+          change(ana, { currentPassword: PASSWORD, newPassword: wanted[0] }),
+          call("POST", "/api/v1/me/password", { currentPassword: PASSWORD, newPassword: wanted[1] }, { cookie: second }),
+        ]);
+        expect(replies.map((reply) => reply.status).sort()).toEqual([200, 401]);
+        const winner = replies[0].status === 200 ? 0 : 1;
+        expect((await me(winner === 0 ? ana.cookie : second)).status).toBe(200);
+        expect(await sessionCount(ana.id)).toBe(1);
+        expect((await signIn(ana.email, wanted[winner])).status).toBe(200);
+      }
+    });
+
     it("RF-NUC-13 (cambiar; sin dispositivos): la contraseña actual no se puede buscar por fuerza bruta: el sexto intento de un usuario en 15 minutos recibe 429, también con la contraseña correcta y desde otra IP", async () => {
       const ana = await createUser("Ana");
       const otra = await createUser("Otra");

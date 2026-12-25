@@ -302,7 +302,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `docs/cambios/2026-12-25-flecos-del-correo.md`), solo con SMTP: `core/users/email*.ts` y la tabla
   `core_account_email`, único sitio con direcciones pendientes. El enlace (`/confirm-email#token=…`) solo vale con
   la sesión de SU cuenta, y todo fallo responde 403 `EMAIL_LINK_INVALID`. El token nace al enviar, en
-  `core.mail.accountEmail`. Una vía nueva que corte el acceso o cambie la contraseña llama a `cancelEmailLinks`. Sin
+  `core.mail.accountEmail`. Una vía nueva que corte el acceso o cambie la contraseña llama a `cancelEmailLinks`. El tope por dirección se cuenta al ENVIAR (`hasAddressQuota`). `fogarr user set-email` devuelve la cuenta a quien se lo han cambiado. Sin
   verificar no se pierde nada. A la dirección anterior se le escribe con una fila `NOTICE_*`, no con `notify`, que
   lee la actual. Falta la aplicación. Decisiones por confirmar en la propuesta.
 - **Sesiones, historial, borrar la cuenta o un hogar** (API revisión 47, migración `core/0025`;
@@ -650,7 +650,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
 - Las decisiones conservadoras de `0009` (apartado 3) están confirmadas; la sexta la
   sustituyó `0012`.
 - Órdenes de la CLI pendientes: `user create`, `user set-admin`, `household` (de `user`
-  existen `reset-password` y `disable-2fa`).
+  existen `reset-password`, `disable-2fa` y `set-email`).
 - Las migraciones de los módulos son mínimas (de una a tres tablas por módulo; Gastos
   tiene veintitrés y Listas, ocho, todas las de su especificación); el resto de tablas de cada especificación está pendiente.
 - **Gastos** (`expenses`, API revisión 16, `setReceipt` 19, lectura en segundo plano 20, liquidaciones idempotentes 21 y aviso tras liquidar 22; `docs/cambios/2026-12-09-gastos-base.md`,

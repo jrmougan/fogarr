@@ -16,6 +16,9 @@ sección **Migración**.
   vale al abrir, con la sesión iniciada, el enlace que llega al nuevo, y se avisa al anterior. El enlace que da
   cuenta a alguien que ya figura en el hogar también se puede enviar por correo. Requiere la API revisión 57.
 - Si la copia automática falla, quien administra la instalación recibe un aviso, uno por racha de fallos.
+- `fogarr user set-email <correo> <nuevo>` cambia desde el servidor el correo de una cuenta y corta todos sus accesos: sirve
+  para devolvérsela a quien se lo han cambiado.
+- Dos cambios de contraseña a la vez ya no se pisan: vale uno.
 - Listas, para organizarse: plantillas; listas que se repiten solas cada cierto tiempo; tareas con fecha, que avisan
   y salen en la agenda; listas compartidas solo con algunas personas, y un aviso cuando alguien te asigna algo. Los
   artículos que ya no se sugieren se pueden recuperar. Lo de una lista privada o compartida con algunas personas no

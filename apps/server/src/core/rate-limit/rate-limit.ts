@@ -50,7 +50,7 @@ export const PASSWORD_RESET_REQUEST_RULE: RateLimitRule = { limit: 5, windowMs: 
 export const PASSWORD_RESET_ACCOUNT_RULE: RateLimitRule = { limit: 3, windowMs: 60 * 60_000, capRejected: true };
 /** Enlaces para verificar o cambiar el correo: 5 por USUARIO y hora, entre los dos (RF-NUC-176 y RF-NUC-177). */
 export const EMAIL_LINK_RULE: RateLimitRule = { limit: 5, windowMs: 60 * 60_000, capRejected: true };
-/** Enlaces de cambio a una misma DIRECCIÓN: 3 por hora, los pida quien los pida. Al superarlo no se envía y la respuesta no cambia. */
+/** Correos sobre el correo de una cuenta a una misma DIRECCIÓN: 3 enlaces y 3 avisos de cada clase por hora, sean de quien sean. Al superarlo no se envía y no se dice. */
 export const EMAIL_ADDRESS_RULE: RateLimitRule = { limit: 3, windowMs: 60 * 60_000, capRejected: true };
 /** Usar un enlace de correo: 10 por USUARIO en 10 minutos (RF-NUC-176). */
 export const EMAIL_CONFIRM_RULE: RateLimitRule = { limit: 10, windowMs: 10 * 60_000, capRejected: true };

@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import type { Transaction } from "kysely";
 import type { EmailChangeInput, EmailConfirmInput, EmailConfirmOutput, EmailLinkRequestOutput } from "@fogarr/core/contract";
 import { DeniedError, FeatureDisabledError, ForbiddenError, PolicyError, RateLimitedError, UnauthorizedError, type SecurityEventKind } from "@fogarr/core/kernel";
@@ -9,7 +8,7 @@ import { confirmIdentity, requireWebActor, type IdentityCall } from "@/core/iden
 import { logger } from "@/core/kernel";
 import { isMailActive, mailSettings } from "@/core/mail";
 import { notifyFrom } from "@/core/notifications";
-import { consumeRateLimit, EMAIL_ADDRESS_RULE, EMAIL_CONFIRM_RULE, EMAIL_LINK_RULE, type RateLimitRule } from "@/core/rate-limit";
+import { consumeRateLimit, EMAIL_CONFIRM_RULE, EMAIL_LINK_RULE, type RateLimitRule } from "@/core/rate-limit";
 import { cancelEmailLinks, EMAIL_CHANGE_TTL_MS, EMAIL_NOTICE_TTL_MS, EMAIL_VERIFY_TTL_MS, lookupEmailTokenHash } from "./email-links";
 import { ACCOUNT_EMAIL_JOB } from "./email-mail.service";
 import { lockUser } from "./lock-user";
@@ -56,11 +55,11 @@ async function lockRequester(trx: Trx, call: IdentityCall, userId: string) {
   return user;
 }
 
-async function insertMail(trx: Trx, mail: { userId: string; kind: "VERIFY" | "CHANGE" | "NOTICE_REQUESTED" | "NOTICE_CHANGED"; address: string; ttlMs: number; now: Date; silent?: boolean }): Promise<void> {
+async function insertMail(trx: Trx, mail: { userId: string; kind: "VERIFY" | "CHANGE" | "NOTICE_REQUESTED" | "NOTICE_CHANGED"; address: string; ttlMs: number; now: Date }): Promise<void> {
   const { userId, kind, address, now } = mail;
   await trx
     .insertInto("core_account_email")
-    .values({ id: createId(), userId, kind, address, expiresAt: new Date(now.getTime() + mail.ttlMs), nextAttemptAt: mail.silent ? null : now, createdAt: now, updatedAt: now })
+    .values({ id: createId(), userId, kind, address, expiresAt: new Date(now.getTime() + mail.ttlMs), nextAttemptAt: now, createdAt: now, updatedAt: now })
     .execute();
 }
 
@@ -104,9 +103,8 @@ export async function sendEmailVerification(call: IdentityCall): Promise<EmailLi
  * Pide cambiar el correo (`contract.core.me.changeEmail`, RF-NUC-177). No cambia hasta abrir el enlace que
  * llega al nuevo; al de ahora se le avisa.
  *
- * NUNCA se mira si la dirección es de otra cuenta. Si esa dirección ya ha recibido demasiados mensajes, el
- * enlace no se envía, pero todo lo demás es idéntico (el cambio figura pendiente, sustituye al anterior y se
- * avisa): quien lo pide no puede notarlo.
+ * NUNCA se mira si la dirección es de otra cuenta. El tope de mensajes por dirección lo aplica el envío
+ * (`./email-mail.service`), sin que quien lo pide pueda notarlo.
  *
  * Primero la identidad, que tiene su propio tope: una contraseña mala no gasta los enlaces del dueño.
  */
@@ -118,8 +116,6 @@ export async function changeEmail(call: IdentityCall, input: EmailChangeInput): 
   const { userId } = identity;
   await limit(`email-link:${userId}`, EMAIL_LINK_RULE, now);
   const address = input.email.trim().toLowerCase();
-  const addressKey = createHash("sha256").update(address, "utf8").digest("hex");
-  const { allowed } = await consumeRateLimit(`email-address:${addressKey}`, EMAIL_ADDRESS_RULE, now);
 
   await getRootDb()
     .transaction()
@@ -128,7 +124,7 @@ export async function changeEmail(call: IdentityCall, input: EmailChangeInput): 
       await identity.recheck(trx);
       if (address === current) throw new PolicyError("EMAIL_UNCHANGED", "Ese ya es el correo de tu cuenta");
       await trx.deleteFrom("core_account_email").where("userId", "=", userId).where("kind", "=", "CHANGE").execute();
-      await insertMail(trx, { userId, kind: "CHANGE", address, ttlMs: EMAIL_CHANGE_TTL_MS, now, silent: !allowed });
+      await insertMail(trx, { userId, kind: "CHANGE", address, ttlMs: EMAIL_CHANGE_TTL_MS, now });
       if (current !== null) await insertMail(trx, { userId, kind: "NOTICE_REQUESTED", address: current, ttlMs: EMAIL_NOTICE_TTL_MS, now });
       await record(trx, "email.changeRequested", userId, call);
     });

@@ -80,6 +80,15 @@ export async function changePassword(actor: Actor, input: ChangePasswordInput, o
   return root.transaction().execute(async (trx) => {
     // Desactivada mientras se calculaba el hash: no queda una contraseña nueva para cuando se reactive.
     if ((await lockUser(trx, userId))?.disabledAt !== null) throw new UnauthorizedError("La cuenta está desactivada");
+    // Lo comprobado antes del bloqueo puede no valer ya: de dos cambios a la vez, el segundo encontraría su
+    // sesión cerrada o la contraseña cambiada, y no debe pisar al primero.
+    const session = await trx.selectFrom("core_session").select("id").where("id", "=", sessionId).where("userId", "=", userId).where("expiresAt", ">", now).executeTakeFirst();
+    if (!session) throw new UnauthorizedError("La sesión ya no vale");
+    const current = await trx.selectFrom("core_account").select("password").where("id", "=", account.id).executeTakeFirst();
+    // El hash también cambia al re-hashear uno heredado de killbill: por eso se vuelve a verificar.
+    if (!current?.password || (current.password !== account.password && !(await options.verifyPassword(current.password, input.currentPassword)))) {
+      throw new DeniedError("PASSWORD_INCORRECT", "La contraseña actual no es correcta");
+    }
     await trx.updateTable("core_account").set({ password: passwordHash, updatedAt: now }).where("id", "=", account.id).execute();
     // La sesión que sigue viva pierde la confirmación de `/admin`: se hizo con la contraseña anterior.
     await trx.updateTable("core_session").set({ adminConfirmedAt: null }).where("id", "=", sessionId).execute();

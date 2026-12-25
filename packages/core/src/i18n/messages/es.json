@@ -701,7 +701,12 @@
       },
       "confirmEmail": {
         "title": "Confirmar el correo",
-        "intro": "Pulsa el botón para confirmar que este correo es tuyo",
+        "intro": "Pulsa el botón para confirmar que {email} es tuyo",
+        "introChange": "Vas a cambiar el correo de tu cuenta",
+        "from": "Ahora",
+        "to": "Pasará a ser",
+        "none": "Ninguno",
+        "warning": "Con el correo nuevo se entra en la cuenta y se recupera la contraseña. Si no lo has pedido tú o no es tuyo, no pulses el botón y cambia la contraseña",
         "submit": "Confirmar el correo",
         "submitting": "Confirmando…",
         "verified": "Listo: {email} está verificado",
@@ -2170,7 +2175,7 @@
         "subject": "Han pedido cambiar el correo de tu cuenta de {instance}",
         "title": "Se ha pedido cambiar tu correo",
         "body": "Alguien, esperamos que tú, ha pedido que tu cuenta de {instance} use otro correo. Todavía no ha cambiado: falta abrir el enlace enviado al correo nuevo",
-        "warning": "Si no has sido tú, alguien conoce tu contraseña: cámbiala ya y el cambio de correo quedará anulado",
+        "warning": "Si no has sido tú, alguien ha entrado en tu cuenta. Cambia la contraseña ya o, si no tienes, cierra las demás sesiones en «Seguridad»: el cambio de correo quedará anulado",
         "action": "Ir a Seguridad",
         "footer": "Este correo trata de la seguridad de tu cuenta de {instance}: se envía siempre"
       },
@@ -2178,7 +2183,7 @@
         "subject": "El correo de tu cuenta de {instance} ha cambiado",
         "title": "Tu cuenta usa ahora otro correo",
         "body": "Tu cuenta de {instance} ya no usa este correo: no sirve para entrar ni para recuperar la contraseña",
-        "warning": "Si no has sido tú, avisa cuanto antes a quien administra {instance}",
+        "warning": "Si no has sido tú, avisa cuanto antes a quien administra {instance}: puede devolverte la cuenta",
         "footer": "Este es el último correo que recibirás aquí sobre esa cuenta"
       },
       "claim": {

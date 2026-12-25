@@ -6,12 +6,14 @@ import { instantFromDb, jsonb, type DB } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
 import { requireWebActor } from "@/core/identity";
 import type { Actor } from "@/core/kernel";
-import { lockUser } from "@/core/users";
+import { cancelEmailLinks, lockUser } from "@/core/users";
 import { parseUserAgent } from "./user-agent";
 
 // Sesiones web de MI cuenta (docs/spec/01-nucleo.md, RF-NUC-14). `core_session` se consulta en cada
 // petición, sin copia en ninguna parte: cerrar una sesión es borrar su fila, y su siguiente petición
 // recibe 401. Ni el token ni la IP de una sesión salen de aquí.
+//
+// Cerrar otra sesión anula también los enlaces de correo pendientes (RF-NUC-177): pudo pedirlos ella.
 
 export interface SessionCall {
   actor: Actor;
@@ -70,6 +72,7 @@ export async function removeSession(call: SessionCall, sessionId: string): Promi
     if (sessionId === own.sessionId) throw new PolicyError("CURRENT_SESSION", "Es la sesión que hace la petición");
     const closed = await trx.deleteFrom("core_session").where("id", "=", sessionId).where("userId", "=", own.userId).where("expiresAt", ">", call.now).returning("id").execute();
     if (closed.length === 0) throw new NotFoundError("Sesión no encontrada");
+    await cancelEmailLinks(trx, own.userId);
     await recordClosed(trx, call, own.userId, closed.length);
     return { id: sessionId, revoked: true as const };
   });
@@ -81,6 +84,8 @@ export async function removeOtherSessions(call: SessionCall): Promise<{ revoked:
     const closed = await trx.deleteFrom("core_session").where("userId", "=", own.userId).where("id", "!=", own.sessionId).returning("expiresAt").execute();
     // Las caducadas se borran de paso, pero ya no estaban abiertas.
     const revoked = closed.filter((session) => session.expiresAt > call.now).length;
+    // También si no queda ninguna abierta: es la forma de anular un cambio de correo sin tener contraseña.
+    await cancelEmailLinks(trx, own.userId);
     await recordClosed(trx, call, own.userId, revoked);
     return { revoked };
   });

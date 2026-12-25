@@ -13,7 +13,7 @@ necesita recuperar la cuenta; y una copia que falla solo la ve quien entra a mir
 - `RF-NUC-176` (verificar el correo) y `RF-NUC-177` (cambiarlo): nuevos, se implementan.
 - `RF-NUC-33` y `RF-NUC-49`: el enlace que da cuenta a un miembro también se puede enviar por correo.
 - `RF-NUC-130`: el aviso de copia fallida; sale también dentro de fogarr y una vez por racha.
-- `RF-NUC-12`, `13`, `18`, `92` y `156`: referencias.
+- `RF-NUC-12`, `13`, `14`, `18`, `92` y `156`: referencias.
 
 ## Alcance
 
@@ -22,6 +22,8 @@ necesita recuperar la cuenta; y una copia que falla solo la ve quien entra a mir
 - **Servidor**: `core/users/email*.ts`, trabajo `core.mail.accountEmail` (cada minuto y al pedirlo), aviso
   `core.account.backupFailed`, textos propios para el enlace de un miembro. El importador de killbill
   respeta el correo cambiado en fogarr.
+- **Consola**: `fogarr user set-email <correo> <nuevo>`.
+- **Cambio de contraseña** (RF-NUC-13): dos a la vez ya no se pisan; se encontró en la revisión de seguridad.
 - **Web**: «Correo electrónico» en `/account/security`, `/confirm-email` y el campo de correo al dar acceso a un miembro.
 
 ## Decisiones conservadoras (por confirmar)
@@ -37,22 +39,27 @@ necesita recuperar la cuenta; y una copia que falla solo la ve quien entra a mir
 6. **La copia que cuenta es la automática**, tras su último reintento. Una pedida a mano no avisa, porque quien la
    pide ve el resultado, pero si sale bien cierra la racha.
 7. El enlace de verificar dura 24 horas; el de cambiar, una.
-8. Quien no tiene contraseña confirma volviendo a entrar, como al borrar la cuenta.
+8. **Cerrar otra sesión anula el cambio de correo pendiente**, porque pudo pedirlo ella.
+9. **Devolver el correo a quien se lo han cambiado se hace en la consola del servidor** (`fogarr user set-email`), no en
+   `/admin`: así una sesión robada de quien administra no puede quedarse con otra cuenta.
+10. **Como mucho 3 enlaces por hora a una misma dirección**, y 3 avisos de cada clase. Lo que pasa de ahí no sale y no se dice.
+11. Si el servidor se apaga a mitad del último intento de una copia, ese fallo no avisa; avisará el siguiente.
+12. Quien no tiene contraseña confirma volviendo a entrar, como al borrar la cuenta.
 
 ## Fuera de alcance
 
-- Las pantallas de la aplicación. Una orden de consola para cambiar el correo.
+- Las pantallas de la aplicación. Cambiar el correo de otra persona desde `/admin`.
 - Exigir el correo verificado para algo.
 
 ## Tareas
 
-- [ ] Contrato, esquema, textos y *hooks*
-- [ ] Verificar y cambiar el correo
-- [ ] Aviso de copia fallida, enlace de un miembro e importador
-- [ ] Web
-- [ ] Prueba inestable de `e2e/core/mail.spec.ts`
-- [ ] Revisión de seguridad independiente
-- [ ] Especificación y `AGENTS.md`
+- [x] Contrato, esquema, textos y *hooks*
+- [x] Verificar y cambiar el correo
+- [x] Aviso de copia fallida, enlace de un miembro e importador
+- [x] Web
+- [x] Prueba inestable de `e2e/core/mail.spec.ts`
+- [x] Revisión de seguridad independiente
+- [x] Especificación y `AGENTS.md`
 
 ## Verificación
 

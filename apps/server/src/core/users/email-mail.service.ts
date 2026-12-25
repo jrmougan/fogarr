@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import { getRootDb } from "@/core/db/root";
 import { defineJob } from "@/core/jobs";
 import { logger } from "@/core/kernel";
 import { isMailActive, MailError, mailSettings, mailTranslator, sendMail, webUrl, type MailContent } from "@/core/mail";
+import { consumeRateLimit, EMAIL_ADDRESS_RULE } from "@/core/rate-limit";
 import { EMAIL_CHANGE_TTL_MS, EMAIL_VERIFY_TTL_MS, emailTokenHash, generateEmailToken } from "./email-links";
 import { lockUser } from "./lock-user";
 
@@ -27,7 +29,7 @@ const NOTICES = ["NOTICE_REQUESTED", "NOTICE_CHANGED"];
 
 export interface AccountEmailResult {
   sent: number;
-  /** Ya no había que enviarlos: anulados, de una cuenta desactivada o con otro correo. */
+  /** No se envían: anulados, de una cuenta desactivada, con otro correo o a una dirección que ya ha recibido demasiados. */
   skipped: number;
   retried: number;
   failed: number;
@@ -64,6 +66,19 @@ interface Prepared {
 }
 
 const isNotice = ({ kind }: Claimed) => NOTICES.includes(kind);
+
+/**
+ * ¿Cabe otro mensaje a esa dirección? La puede haber escrito cualquiera, así que el tope es por DIRECCIÓN, sea
+ * de quien sea la cuenta. Se cuenta al enviar: una petición sustituida antes de salir no gasta nada. Los
+ * enlaces y cada clase de aviso llevan cuenta aparte, para que nadie deje sin avisar a su dueño a base de
+ * pedir enlaces. Los reintentos no vuelven a contar.
+ */
+async function hasAddressQuota(row: Claimed, now: Date): Promise<boolean> {
+  if (row.attempts > 1) return true;
+  const scope = isNotice(row) ? row.kind : "LINK";
+  const address = createHash("sha256").update(row.address, "utf8").digest("hex");
+  return (await consumeRateLimit(`email-address:${scope}:${address}`, EMAIL_ADDRESS_RULE, now)).allowed;
+}
 
 /** `null`: ya no hay que enviarlo. En un enlace, guarda el sha256 de su token nuevo. */
 async function prepare(row: Claimed, now: Date): Promise<Prepared | null> {
@@ -132,10 +147,10 @@ async function discard(row: Claimed, token: string | null): Promise<void> {
 }
 
 async function finish(row: Claimed, token: string | null, now: Date): Promise<void> {
-  if (token === null) return discard(row, token);
+  if (isNotice(row)) return discard(row, token);
   // El enlace se queda, esperando a que lo abran.
   const own = ownRow(row, token);
-  await getRootDb().updateTable("core_account_email").set({ nextAttemptAt: null, updatedAt: now }).where("id", "=", own.id).where("attempts", "=", own.attempts).where("tokenHash", "=", own.tokenHash).execute();
+  await getRootDb().updateTable("core_account_email").set({ nextAttemptAt: null, updatedAt: now }).where("id", "=", own.id).where("attempts", "=", own.attempts).where("tokenHash", "is not distinct from", own.tokenHash).execute();
 }
 
 /** Otro intento más tarde. El enlace que no ha llegado a nadie no se queda vivo: el siguiente lleva otro token. */
@@ -161,6 +176,13 @@ export async function deliverAccountEmail({ now, signal }: { now: Date; signal?:
   for (let count = 0; count < MAX_MAILS && !signal?.aborted && performance.now() - startedAt < MAX_PASS_MS; count += 1) {
     const row = await claimNext(now);
     if (!row) break;
+    if (!(await hasAddressQuota(row, now))) {
+      // El enlace sigue figurando como pendiente: quien lo pidió no puede notar que no ha salido.
+      if (isNotice(row)) await discard(row, null);
+      else await finish(row, null, now);
+      result.skipped += 1;
+      continue;
+    }
     const prepared = await prepare(row, now);
     if (!prepared) {
       result.skipped += 1;
