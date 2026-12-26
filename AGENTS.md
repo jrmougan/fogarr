@@ -304,7 +304,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   la sesión de SU cuenta, y todo fallo responde 403 `EMAIL_LINK_INVALID`. El token nace al enviar, en
   `core.mail.accountEmail`. Una vía nueva que corte el acceso o cambie la contraseña llama a `cancelEmailLinks`. El tope por dirección se cuenta al ENVIAR (`hasAddressQuota`). `fogarr user set-email` devuelve la cuenta a quien se lo han cambiado. Sin
   verificar no se pierde nada. A la dirección anterior se le escribe con una fila `NOTICE_*`, no con `notify`, que
-  lee la actual. Falta la aplicación. Decisiones por confirmar en la propuesta.
+  lee la actual. Falta la aplicación. Decisiones confirmadas (2026-12-26) en la propuesta.
 - **Sesiones, historial, borrar la cuenta o un hogar** (API revisión 47, migración `core/0025`;
   `docs/cambios/2026-12-20-cuenta-y-ciclo-de-vida-del-hogar.md`): `@/core/account` (sesiones web,
   historial de seguridad propio, `me.remove`) y `@/core/household-removal` (`households.remove`). Lo que no se
