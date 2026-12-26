@@ -3,11 +3,12 @@ import { chmod, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { WEB_BACKUP_KEEP } from "@fogarr/core/kernel";
 import { getDatabaseUrl, SERVER_VERSION } from "@/core/config";
-import { jsonb } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
+import { readInstanceSetting, writeInstanceSetting } from "@/core/instance";
 import { defineJob } from "@/core/jobs";
 import { logger } from "@/core/kernel";
 import { BackupError, dumpDatabase, ensureBackupDirectory, removeStalePartials, runTool } from "./dump";
+import { closeFailureStreak, notifyBackupFailure } from "./failure-notice";
 import {
   ARCHIVE_ATTACHMENTS_DIR,
   ARCHIVE_DUMP_NAME,
@@ -73,18 +74,17 @@ async function appliedMigrations(): Promise<string[]> {
 }
 
 async function recordLastBackup(value: LastBackup): Promise<void> {
-  const now = new Date(value.at);
   await getRootDb()
-    .insertInto("core_instance_setting")
-    .values({ key: LAST_BACKUP_SETTING, value: jsonb(value), isEncrypted: false, updatedAt: now })
-    .onConflict((conflict) => conflict.column("key").doUpdateSet({ value: jsonb(value), updatedAt: now }))
-    .execute();
+    .transaction()
+    .execute(async (trx) => {
+      if (value.status === "ok") await closeFailureStreak(trx);
+      await writeInstanceSetting(trx, LAST_BACKUP_SETTING, value, new Date(value.at));
+    });
 }
 
 /** Resultado de la última copia, o `null` si nunca se ha hecho ninguna. */
 export async function readLastBackup(): Promise<LastBackup | null> {
-  const row = await getRootDb().selectFrom("core_instance_setting").select("value").where("key", "=", LAST_BACKUP_SETTING).executeTakeFirst();
-  return (row?.value as LastBackup | undefined) ?? null;
+  return (await readInstanceSetting(LAST_BACKUP_SETTING)) as LastBackup | null;
 }
 
 /**
@@ -166,22 +166,34 @@ export async function runBackup(options: BackupOptions): Promise<BackupResult> {
   }
 }
 
+/** Reintentos de la copia automática. Solo el fallo del último avisa. */
+const AUTO_BACKUP_RETRIES = 2;
+
 /**
  * Trabajo `core.backup.run` (docs/spec/01-nucleo.md, RF-NUC-130): copia automática según
  * `FOGARR_BACKUP_CRON`, con retención de `FOGARR_BACKUP_KEEP`. Si el servidor estaba parado a
  * su hora, se hace una al volver. `cron: null` (`FOGARR_BACKUP_CRON=off`) no lo programa.
+ * Si falla también el último intento, avisa a quienes administran la instancia.
  */
-export function backupJob(config: { cron: string | null; keep: number; dataDir: string }) {
+export function backupJob(config: { cron: string | null; keep: number; dataDir: string; pgDump?: string | undefined }) {
   return defineJob({
     name: "core.backup.run",
     ...(config.cron ? { cron: config.cron } : {}),
     exclusive: true,
     catchUp: true,
-    retryLimit: 2,
+    retryLimit: AUTO_BACKUP_RETRIES,
     retryDelaySeconds: 300,
     expireInSeconds: 3600,
     handler: async () => async (_payload, run) => {
-      await runBackup({ kind: "auto", dataDir: config.dataDir, now: run.now, keep: config.keep, signal: run.signal });
+      try {
+        await runBackup({ kind: "auto", dataDir: config.dataDir, now: run.now, keep: config.keep, signal: run.signal, pgDump: config.pgDump });
+      } catch (error) {
+        // Que no se pueda avisar no debe tapar el fallo de la copia.
+        if (run.attempt > AUTO_BACKUP_RETRIES) {
+          await notifyBackupFailure(run.now).catch((err: unknown) => logger.error({ err }, "no se ha podido avisar de que la copia ha fallado"));
+        }
+        throw error;
+      }
     },
   });
 }

@@ -21,7 +21,8 @@ import { deletePendingChallenges } from "@/core/users";
 // Lo que apunta a la persona, columna a columna:
 //  - Con clave foránea y cascada a `core_user`: sesiones, contraseña y SSO, segundo factor, dispositivos
 //    (con su historial y sus envíos push), códigos de emparejamiento, claves de API, historial de
-//    seguridad y preferencias de avisos. Caen con la cuenta: una sesión que se abriera entretanto, también.
+//    seguridad, preferencias de avisos y enlaces y avisos de correo pendientes (`core_account_email`, con
+//    sus direcciones). Caen con la cuenta: una sesión que se abriera entretanto, también.
 //  - `core_member.userId`: a NULL en TODOS sus hogares, también en los que ya había dejado.
 //  - `core_household.createdByUserId`: a NULL. Quién creó el hogar sigue en la actividad, por su ficha.
 //  - `core_household.removalRequestedByUserId`: a NULL. El hogar se borra igual cuando venza su plazo.

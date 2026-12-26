@@ -1,8 +1,12 @@
 // `fogarr user …`: gestión de cuentas desde el servidor. `reset-password` es
 // el modo de recuperar el acceso cuando no hay correo (docs/spec/01-nucleo.md, RF-NUC-13):
 // también el del único administrador de una instalación doméstica. `disable-2fa`, el de quien ha
-// perdido el teléfono y los códigos de recuperación (RF-NUC-15).
+// perdido el teléfono y los códigos de recuperación (RF-NUC-15). `set-email`, el de una cuenta cuyo correo
+// ha cambiado otra persona, o el de una instancia que no envía correo (RF-NUC-177).
 // TODO(cli): `user create` y `user set-admin` (docs/spec/01-nucleo.md, apartado 9).
+import { emailSchema } from "@fogarr/core/contract";
+import { PolicyError } from "@fogarr/core/kernel";
+import { setEmailByAddress } from "@/core/admin";
 import { EnvError, getEnv } from "@/core/config";
 import { disconnectRootDb } from "@/core/db/root";
 import { createPasswordReset, disableTwoFactorByEmail, PASSWORD_RESET_TTL_MS, passwordResetLink } from "@/core/users";
@@ -16,7 +20,11 @@ const USAGE = `Uso: fogarr user <orden> <correo>
                             No quita el segundo factor.
   disable-2fa <correo>      Quita el segundo factor de esa cuenta, sin pedir ningún código, y
                             cierra todas sus sesiones web. Para quien ha perdido el teléfono
-                            y los códigos de recuperación.`;
+                            y los códigos de recuperación.
+  set-email <correo> <nuevo>
+                            Cambia el correo de esa cuenta sin enviar ningún enlace. Cierra sus
+                            sesiones, desvincula sus dispositivos y revoca sus claves de API.
+                            Asegúrate antes de que el nuevo es de esa persona.`;
 
 async function resetPassword(argv: string[]): Promise<number> {
   const [email, ...extra] = argv;
@@ -84,6 +92,44 @@ async function disableTwoFactor(argv: string[]): Promise<number> {
   }
 }
 
+async function setEmail(argv: string[]): Promise<number> {
+  const [from, to, ...extra] = argv;
+  if (!from || !to || extra.length > 0 || from.startsWith("-") || to.startsWith("-")) {
+    console.error(`user set-email: indica el correo actual y el nuevo\n\n${USAGE}`);
+    return 3;
+  }
+  const next = emailSchema.safeParse(to.trim());
+  if (!next.success) {
+    console.error(`user set-email: «${to}» no es un correo válido`);
+    return 3;
+  }
+  const current = from.trim().toLowerCase();
+  if (next.data === current) {
+    console.error("user set-email: los dos correos son el mismo");
+    return 3;
+  }
+  try {
+    const result = await setEmailByAddress(current, next.data, { now: new Date() });
+    if (!result) {
+      console.error(`No hay ninguna cuenta con el correo ${current}`);
+      return 1;
+    }
+    const { sessions, devices, apiKeys } = result.revoked;
+    console.log(`Correo cambiado: ${current} → ${next.data}. Sesiones cerradas: ${sessions}. Dispositivos desvinculados: ${devices}. Claves de API revocadas: ${apiKeys}.`);
+    console.log("");
+    console.log("La contraseña es la de antes. Si alguien más la conoce, genera ya un enlace para cambiarla:");
+    console.log(`  fogarr user reset-password ${next.data}`);
+    if (result.disabled) console.log("Esta cuenta está desactivada: reactívala antes en /admin/users.");
+    return 0;
+  } catch (error) {
+    if (!(error instanceof PolicyError)) throw error;
+    console.error(`Ya hay otra cuenta con el correo ${next.data}: cambia antes el de esa. No se ha cambiado nada.`);
+    return 1;
+  } finally {
+    await disconnectRootDb();
+  }
+}
+
 export async function userCommand(argv: string[]): Promise<number> {
   const [subcommand, ...rest] = argv;
   switch (subcommand) {
@@ -91,6 +137,8 @@ export async function userCommand(argv: string[]): Promise<number> {
       return resetPassword(rest);
     case "disable-2fa":
       return disableTwoFactor(rest);
+    case "set-email":
+      return setEmail(rest);
     case undefined:
     case "help":
     case "--help":

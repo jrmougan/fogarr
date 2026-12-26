@@ -35,7 +35,7 @@ import { API_KEY_REQUEST_RULE, BEARER_FAILURE_RULE, clientKey, consumeRateLimit 
 import { configureReminders, remindersScanJob } from "@/core/reminders";
 import { configureSync, syncPruneJob } from "@/core/sync";
 import { configureSearch } from "@/core/search";
-import { createSsoProvisioner, passwordResetMailJob, settlePasswordResetRequests } from "@/core/users";
+import { accountEmailJob, createSsoProvisioner, passwordResetMailJob, settlePasswordResetRequests } from "@/core/users";
 import { moduleMessages } from "@/modules/messages";
 import type { AppDeps } from "./app";
 
@@ -90,7 +90,7 @@ export function coreJobs(env: Pick<Env, "FOGARR_ACTIVITY_RETENTION_DAYS" | "FOGA
     // Avisos push (RF-NUC-91): solo con FOGARR_PUSH=expo.
     ...pushJobs(env.FOGARR_PUSH),
     // Correo (RF-NUC-92): solo con FOGARR_SMTP_URL.
-    ...(env.FOGARR_SMTP_URL ? [...emailJobs, passwordResetMailJob] : []),
+    ...(env.FOGARR_SMTP_URL ? [...emailJobs, passwordResetMailJob, accountEmailJob] : []),
   ];
 }
 

@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { getRootDb } from "@/core/db/root";
 import { readInstanceSetting, writeInstanceSetting } from "@/core/instance";
 import { integrationDatabaseAvailable, useFreshDatabase } from "@/core/testing/integration";
+import { BACKUP_FAILURE_NOTICE_SETTING } from "./failure-notice";
 import { RESET_SYNC_AFTER_RESTORE } from "./restore";
 
 it.skipIf(!integrationDatabaseAvailable())("RF-NUC-28 (restaurar): un hogar que en la copia estaba a la espera de borrarse vuelve a tener 7 días enteros", async () => {
@@ -18,6 +19,17 @@ it.skipIf(!integrationDatabaseAvailable())("RF-NUC-28 (restaurar): un hogar que 
     const days = ((due.get("h_espera")?.getTime() ?? 0) - before) / 86_400_000;
     expect(days).toBeGreaterThan(6.99);
     expect(days).toBeLessThan(7.01);
+  } finally {
+    await database.drop();
+  }
+});
+
+it.skipIf(!integrationDatabaseAvailable())("RF-NUC-130 (restaurar): la copia que cierra una racha lleva dentro la marca de «ya avisado», y al restaurarla se quita", async () => {
+  const database = await useFreshDatabase("fogarr_restore_notice");
+  try {
+    await writeInstanceSetting(getRootDb(), BACKUP_FAILURE_NOTICE_SETTING, { at: "2026-12-01T03:00:00.000Z" }, new Date());
+    await sql.raw(RESET_SYNC_AFTER_RESTORE).execute(getRootDb());
+    expect(await readInstanceSetting(BACKUP_FAILURE_NOTICE_SETTING)).toBeNull();
   } finally {
     await database.drop();
   }

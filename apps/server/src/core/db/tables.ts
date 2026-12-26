@@ -36,6 +36,7 @@ export const TABLE_SCOPES = {
   core_device_refresh_history: "global",
   core_api_key: "global",
   core_security_event: "global",
+  core_account_email: "global",
   core_push_ticket: "global",
   core_household_removal: "global",
   core_rate_limit: "global",

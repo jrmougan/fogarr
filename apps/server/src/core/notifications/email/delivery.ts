@@ -214,15 +214,18 @@ async function contentOf(rows: readonly ClaimedRow[], group: Group, recipient: R
   const urlOf = (notice: Notification) => (notice.path === null ? inbox : webUrl(notice.path));
 
   if (group.accountNoticeId !== null) {
-    const notice = render(rows[0] as ClaimedRow);
+    const row = rows[0] as ClaimedRow;
+    const notice = render(row);
+    // El de una copia fallida llega por administrar la instancia, no por la cuenta.
+    const about = row.type === "core.account.backupFailed" ? "instance" : "account";
     return {
       locale,
       content: {
         subject: notice.title,
         title: notice.title,
         paragraphs: [notice.body],
-        action: { label: t("core.mail.account.open"), url: webUrl(notice.path ?? "/account") },
-        footer: [t("core.mail.account.footer", { instance: mailSettings().instanceName })],
+        action: { label: t(`core.mail.${about}.open`), url: webUrl(notice.path ?? "/account") },
+        footer: [t(`core.mail.${about}.footer`, { instance: mailSettings().instanceName })],
       },
     };
   }

@@ -4,7 +4,10 @@ export { useApiSlice, useCoreApi, type ApiSlice } from "./use-api-slice";
 export {
   useAccountRemovalCheck,
   useAccountSecurity,
+  useChangeEmail,
   useChangePassword,
+  useConfirmEmail,
+  useSendEmailVerification,
   useCompletePasswordReset,
   useConfirmTwoFactor,
   useDisableTwoFactor,

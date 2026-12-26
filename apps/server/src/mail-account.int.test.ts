@@ -5,6 +5,7 @@ import { hashPassword } from "@/core/auth";
 import { loadEnv } from "@/core/config";
 import { logger } from "@/core/kernel";
 import { configureMail, MailError, mailSettings, type MailSettings } from "@/core/mail";
+import { consumeRateLimit, INVITE_MAIL_RULE } from "@/core/rate-limit";
 import { integrationDatabaseAvailable, integrationDb, jobStates, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
 import { holdAccounts, queuedJobRows } from "@/core/testing/password-reset";
 import { startFakeSmtp, type FakeSmtp, type ReceivedMail } from "@/core/testing/smtp";
@@ -466,6 +467,82 @@ describe.skipIf(!integrationDatabaseAvailable())("correo de la cuenta, las invit
       expect(await inviteCount()).toBe(before);
       expect(smtp.mails).toHaveLength(10);
       expect((await invite()).status).toBe(201);
+    });
+
+    describe("para un miembro sin cuenta", () => {
+      const CARD = "Ficha-Reconocible-Peque";
+      let card = "";
+      const claim = (email?: string, user = ana) => invite({ claimMemberId: card, ...(email === undefined ? {} : { email }) }, user);
+      const previewOf = async (reply: Reply) => (await call("POST", "/api/v1/invites/preview", { token: reply.json?.["token"] })).json?.["status"];
+      beforeEach(async () => {
+        card = createId();
+        await db().insertInto("core_member").values({ id: card, householdId: casa, userId: null, displayName: CARD, role: "LIMITED" }).execute();
+      });
+      afterEach(() => db().deleteFrom("core_member").where("id", "=", card).execute());
+
+      it("RF-NUC-33, RF-NUC-49: el correo dice que quien use el enlace ocupará su ficha, sin decir de quién es; la dirección y el token no quedan en ningún otro sitio", async () => {
+        let reply = {} as Reply;
+        const logs = await captureLogs(async () => (reply = await claim("Peque@Fuera.test")));
+        expect(reply.status, reply.text).toBe(201);
+        expect(reply.json).toMatchObject({ emailSent: true, sentToEmail: "peque@fuera.test", claimMember: { memberId: card } });
+        const token = String(reply.json?.["token"]);
+        const mail = onlyMail("peque@fuera.test");
+        expect(mail.headers.get("subject")).toBe("Tu acceso a un hogar de Casa grande");
+        expect(mail.text).toContain("Ana te invita a entrar con tu propia cuenta en «Casa A», en Casa grande, donde ya figuras");
+        expect(mail.text).toContain("Quien use el enlace ocupará tu ficha");
+        expect(mail.text).toContain("El enlace caduca el");
+        expect(mail.text).toContain("Si no conoces a quien te invita");
+        expect(mail.text).toContain(`${ORIGIN}/i/${token}`);
+        for (const part of [mail.raw, mail.text, mail.html]) for (const secret of [CARD, card]) expect(part).not.toContain(secret);
+
+        const row = await rowOf(reply);
+        expect(row).toMatchObject({ claimMemberId: card, sentToEmail: "peque@fuera.test", tokenHash: sha256(token) });
+        expect(JSON.stringify(row)).not.toContain(token);
+        const traces = JSON.stringify([await db().selectFrom("core_activity").selectAll().execute(), await db().selectFrom("core_event_outbox").selectAll().execute()]);
+        for (const text of [traces, logs]) {
+          expect(text).not.toContain("fuera.test");
+          expect(text).not.toContain(token);
+        }
+      });
+
+      it("RF-NUC-33, RF-NUC-49 (nombre con una dirección web): no viaja ningún nombre", async () => {
+        await renamed({ member: "Entra en premio.example" }, () => claim("peque@fuera.test"));
+        const mail = onlyMail("peque@fuera.test");
+        expect(mail.text).toContain("Te invitan a entrar con tu propia cuenta en un hogar de Casa grande, donde ya figuras");
+        expect(mail.raw).not.toContain("premio");
+      });
+
+      it("RF-NUC-33, RF-NUC-49 (fallo): si el correo no sale, el enlace existe y vale; no se anota a quién", async () => {
+        smtp.reply = (command) => (command.startsWith("AUTH") ? "535 no" : null);
+        const reply = await claim("peque@fuera.test");
+        expect(reply.status, reply.text).toBe(201);
+        expect(reply.json).toMatchObject({ emailSent: false, sentToEmail: null });
+        expect((await rowOf(reply)).sentToEmail).toBeNull();
+        expect(await previewOf(reply)).toBe("valid");
+      });
+
+      it("RF-NUC-33, RF-NUC-49 (sin SMTP, sin permiso o pasado el límite): ni crea la invitación, ni envía nada, ni revoca la anterior del mismo miembro", async () => {
+        const first = await claim();
+        const marta = await createUser("Marta");
+        await db().insertInto("core_member").values({ id: createId(), householdId: casa, userId: marta.id, displayName: "Marta", role: "MEMBER" }).execute();
+        const before = await inviteCount();
+        const refused = async (reply: Promise<Reply>, status: number) => {
+          expect((await reply).status).toBe(status);
+          expect(await inviteCount()).toBe(before);
+          expect(smtp.mails).toEqual([]);
+          expect(await previewOf(first)).toBe("valid");
+        };
+        await refused(claim("peque@fuera.test", marta), 403);
+        const active = { ...mailSettings() };
+        configureMail({});
+        const reply = claim("peque@fuera.test");
+        await refused(reply, 403);
+        expect((await reply).json).toMatchObject({ code: "FEATURE_DISABLED" });
+        configureMail(active);
+        // El límite es el mismo que el de las demás invitaciones por correo.
+        for (let index = 0; index < INVITE_MAIL_RULE.limit; index += 1) await consumeRateLimit(`invite-mail:${ana.id}`, INVITE_MAIL_RULE, new Date());
+        await refused(claim("peque@fuera.test"), 429);
+      });
     });
 
     it("RF-NUC-49, RF-NUC-92 (sin SMTP): pedir el envío responde 403 `FEATURE_DISABLED` y no crea nada", async () => {

@@ -1,6 +1,6 @@
 // Fusión campo a campo de lo cambiado en fogarr (docs/spec/07-migracion-desde-killbill.md, 8.3), sin bases de datos.
 import { describe, expect, it } from "vitest";
-import { deletedInFogarr, keepOwners, mergeRow, settleTagNames, type Merged } from "./fogarr-changes";
+import { deletedInFogarr, keepOwners, keepsEmail, mergeRow, settleTagNames, type Merged } from "./fogarr-changes";
 import type { Row } from "./plan";
 import type { ImportState } from "./types";
 
@@ -59,6 +59,39 @@ describe("mergeRow", () => {
     expect(keptOf(mergeRow("core_member", incoming, untouched, state(undefined, 1, ["m1", "m2"])))).toEqual(["displayName?"]);
     // Y la duda se recuerda.
     expect(keptOf(mergeRow("core_member", incoming, touched, after(incoming, touched, state(undefined))))).toEqual(["displayName?"]);
+  });
+});
+
+describe("el correo de la cuenta", () => {
+  const user = (values: Partial<Row> = {}): Row => ({ id: "u1", name: "Ana", email: "ana@killbill.test", emailVerified: true, image: null, locale: null, updatedAt: OLD, ...values });
+  const withState = (baseline: Record<string, string> | null): ImportState => ({ ...state(baseline ? { core_user: { u1: baseline } } : undefined), counts: { core_user: 1 }, ids: { core_user: ["u1"] } });
+  const imported = mergeRow("core_user", user(), undefined, null).baseline;
+  const { email: _, ...before } = imported;
+  const incoming = user({ email: "ana2@killbill.test" });
+  /** Lo que se escribe, y si el control previo diría lo mismo. */
+  const run = (current: Row, previous: ImportState | null) => {
+    const { row, kept } = mergeRow("core_user", incoming, current, previous);
+    expect(keepsEmail({ email: "ana2@killbill.test", emailVerified: true }, current, previous)).toBe(row["email"] !== incoming["email"]);
+    return [row["email"], row["emailVerified"], kept.map((item) => `${item.field}${item.known ? "" : "?"}`)];
+  };
+
+  it("RF-GAS-59 CA2 · RF-NUC-177: el cambiado en fogarr se queda; el que nadie ha tocado sigue llegando de killbill, también si solo se cambió el nombre", () => {
+    expect(run(user({ email: "ana@fogarr.test", updatedAt: LATER }), withState(imported))).toEqual(["ana@fogarr.test", true, ["email"]]);
+    expect(run(user({ name: "Anita", updatedAt: LATER }), withState(imported))).toEqual(["ana2@killbill.test", true, ["name"]]);
+    // Y en las siguientes, también.
+    const again = mergeRow("core_user", user(), user({ email: "ana@fogarr.test", updatedAt: LATER }), withState(imported)).baseline;
+    expect(run(user({ email: "ana@fogarr.test", updatedAt: LATER }), withState(again))).toEqual(["ana@fogarr.test", true, ["email"]]);
+  });
+
+  it("RF-GAS-59 CA2 · RF-NUC-177 (importado sin huella del correo): decide si la fila se ha escrito; ante la duda, el de fogarr", () => {
+    expect(run(user(), withState(before))).toEqual(["ana2@killbill.test", true, []]);
+    expect(run(user({ email: "ana@fogarr.test", updatedAt: LATER }), withState(before))).toEqual(["ana@fogarr.test", true, ["email?"]]);
+    // Si coincide con killbill no hay nada que dudar, y desde ahora tiene huella.
+    const same = mergeRow("core_user", user(), user({ updatedAt: LATER }), withState(before));
+    expect(same.kept).toEqual([]);
+    expect(same.baseline["email"]).toBe(imported["email"]);
+    // Una cuenta sin correo no lo ha cambiado: sin el de killbill no podría entrar.
+    expect(run(user({ email: null, emailVerified: false, updatedAt: LATER }), withState(before))).toEqual(["ana2@killbill.test", true, []]);
   });
 });
 

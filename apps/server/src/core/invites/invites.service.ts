@@ -257,7 +257,7 @@ export async function createInvite(ctx: HouseholdContext, input: InviteCreateInp
   const creator: InviteCreator = { displayName: ctx.member.displayName, role: ctx.member.role, status: "ACTIVE" };
   const created = { ...toInvite(row, creator, claim, ctx.now), token };
   if (input.email === undefined) return created;
-  const emailSent = await mailInvite(ctx, { token, expiresAt, to: input.email });
+  const emailSent = await mailInvite(ctx, { token, expiresAt, to: input.email, claims: claimMemberId !== undefined });
   if (!emailSent) return { ...created, emailSent };
   // Solo informativo: que no se pueda anotar no cambia que la invitación existe y ha salido.
   await ctx.db
@@ -274,15 +274,17 @@ const INVITE_MAIL_TIMEOUT_MS = 20_000;
 
 /**
  * Envía el enlace, en el idioma del hogar. Nunca lanza. Quien lo recibe puede no conocer esta
- * instancia: los nombres que parezcan una dirección no viajan (`nameForStranger`).
+ * instancia: los nombres que parezcan una dirección no viajan (`nameForStranger`). El que vincula a un
+ * miembro (`claims`) avisa de que da su ficha, sin decir de quién es.
  */
-async function mailInvite(ctx: HouseholdContext, invite: { token: string; expiresAt: Date; to: string }): Promise<boolean> {
+async function mailInvite(ctx: HouseholdContext, invite: { token: string; expiresAt: Date; to: string; claims: boolean }): Promise<boolean> {
   try {
     const { locale, t } = mailTranslator(ctx.household.locale);
     const instance = mailSettings().instanceName;
     const name = nameForStranger(ctx.member.displayName);
     const household = nameForStranger(ctx.household.name);
-    const text = (key: string, params: Record<string, string | number> = {}) => t(`core.mail.invite.${key}`, { instance, ...params });
+    const text = (key: string, params: Record<string, string | number> = {}) => t(`core.mail.${key}`, { instance, ...params });
+    const kind = invite.claims ? "claim" : "invite";
     // El día en que caduca en la zona del hogar; el traductor escribe las fechas en UTC.
     const date = Date.parse(toPlainDate(invite.expiresAt, ctx.household.timezone));
     await sendMail({
@@ -290,11 +292,15 @@ async function mailInvite(ctx: HouseholdContext, invite: { token: string; expire
       locale,
       signal: AbortSignal.timeout(INVITE_MAIL_TIMEOUT_MS),
       content: {
-        subject: text("subject"),
-        title: text("title"),
-        paragraphs: [name !== null && household !== null ? text("body", { name, household }) : text("bodyUnnamed"), text("expires", { date })],
-        action: { label: text("action"), url: webUrl(`/i/${invite.token}`) },
-        footer: [text("footer")],
+        subject: text(`${kind}.subject`),
+        title: text(`${kind}.title`),
+        paragraphs: [
+          name !== null && household !== null ? text(`${kind}.body`, { name, household }) : text(`${kind}.bodyUnnamed`),
+          ...(invite.claims ? [text("claim.warning")] : []),
+          text("invite.expires", { date }),
+        ],
+        action: { label: text(`${kind}.action`), url: webUrl(`/i/${invite.token}`) },
+        footer: [text("invite.footer")],
       },
     });
     return true;

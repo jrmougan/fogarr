@@ -15,10 +15,11 @@ export const router = createRouter({
 });
 
 // Un 401 de la API con la web ya abierta (sesión caducada, cerrada o revocada): se olvida
-// lo leído y se vuelve a `/login`, recordando dónde estaba el usuario.
+// lo leído y se vuelve a `/login`, recordando dónde estaba el usuario. `/confirm-email` lo explica ella:
+// hay que entrar y volver a abrir el enlace, que aquí se perdería.
 onUnauthorized(() => {
   const { pathname, href } = router.state.location;
-  if (pathname === "/login" || pathname === "/setup") return;
+  if (pathname === "/login" || pathname === "/setup" || pathname === "/confirm-email") return;
   resetSession(context);
   void router.navigate({ to: "/login", search: { redirect: href }, replace: true, ignoreBlocker: true });
 });

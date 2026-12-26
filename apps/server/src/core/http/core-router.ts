@@ -61,15 +61,18 @@ import { pullChanges } from "@/core/sync";
 import { searchHousehold } from "@/core/search";
 import { checkSetupCode, completeSetup, getSetupStatus } from "@/core/setup";
 import {
+  changeEmail,
   changePassword,
   completePasswordReset,
   requestPasswordReset,
+  confirmEmail,
   confirmTwoFactor,
   disableTwoFactor,
   getAccountSecurity,
   getMe,
   regenerateRecoveryCodes,
   register,
+  sendEmailVerification,
   startTwoFactor,
   unlinkSso,
   updateMe,
@@ -145,7 +148,7 @@ const sessionCall = async (context: { deps: HttpDeps; actor: Actor | null; clien
   now: context.deps.now(),
 });
 
-/** Lo mismo para lo que exige demostrar quién eres (RF-NUC-17 y RF-NUC-28). */
+/** Lo mismo para lo que exige demostrar quién eres (RF-NUC-17, RF-NUC-28 y RF-NUC-177). */
 const identityCall = async (context: { deps: HttpDeps; actor: Actor | null; clientIp: string | null; request: Request }): Promise<IdentityCall> => ({
   ...(await sessionCall(context)),
   verifyPassword: context.deps.auth.verifyPassword,
@@ -202,8 +205,11 @@ export const coreRouter = api.core.router({
       });
     }),
     security: api.core.me.security.handler(({ context }) =>
-      getAccountSecurity(requiredActor(context.actor), { ssoIssuer: context.deps.auth.ssoIssuer }),
+      getAccountSecurity(requiredActor(context.actor), { ssoIssuer: context.deps.auth.ssoIssuer, now: context.deps.now() }),
     ),
+    sendEmailVerification: api.core.me.sendEmailVerification.handler(async ({ context }) => sendEmailVerification(await identityCall(context))),
+    changeEmail: api.core.me.changeEmail.handler(async ({ input, context }) => changeEmail(await identityCall(context), input)),
+    confirmEmail: api.core.me.confirmEmail.handler(async ({ input, context }) => confirmEmail(await identityCall(context), input)),
     securityEvents: api.core.me.securityEvents.handler(({ input, context }) => listSecurityEvents(requiredActor(context.actor), input)),
     removalCheck: api.core.me.removalCheck.handler(async ({ context }) => checkAccountRemoval(await identityCall(context))),
     remove: api.core.me.remove.handler(async ({ input, context }) =>

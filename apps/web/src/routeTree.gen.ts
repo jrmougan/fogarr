@@ -14,6 +14,7 @@ import { Route as AppRouteRouteImport } from './routes/_app/route'
 import { Route as AppAccountRouteRouteImport } from './routes/_app/account/route'
 import { Route as AppAdminRouteRouteImport } from './routes/_app/admin/route'
 import { Route as AppPairRouteImport } from './routes/_app/pair'
+import { Route as PublicConfirmEmailRouteImport } from './routes/_public/confirm-email'
 import { Route as PublicForgotPasswordRouteImport } from './routes/_public/forgot-password'
 import { Route as PublicLoginRouteImport } from './routes/_public/login'
 import { Route as PublicRegisterRouteImport } from './routes/_public/register'
@@ -211,6 +212,11 @@ const AppPairRoute = AppPairRouteImport.update({
   id: '/pair',
   path: '/pair',
   getParentRoute: () => AppRouteRoute,
+} as any)
+const PublicConfirmEmailRoute = PublicConfirmEmailRouteImport.update({
+  id: '/_public/confirm-email',
+  path: '/confirm-email',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const PublicForgotPasswordRoute = PublicForgotPasswordRouteImport.update({
   id: '/_public/forgot-password',
@@ -1230,6 +1236,7 @@ export interface FileRoutesByFullPath {
   '/account': typeof AppAccountRouteRouteWithChildren
   '/admin': typeof AppAdminRouteRouteWithChildren
   '/pair': typeof AppPairRoute
+  '/confirm-email': typeof PublicConfirmEmailRoute
   '/forgot-password': typeof PublicForgotPasswordRoute
   '/login': typeof PublicLoginRoute
   '/register': typeof PublicRegisterRoute
@@ -1407,6 +1414,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/pair': typeof AppPairRoute
+  '/confirm-email': typeof PublicConfirmEmailRoute
   '/forgot-password': typeof PublicForgotPasswordRoute
   '/login': typeof PublicLoginRoute
   '/register': typeof PublicRegisterRoute
@@ -1581,6 +1589,7 @@ export interface FileRoutesById {
   '/_app/account': typeof AppAccountRouteRouteWithChildren
   '/_app/admin': typeof AppAdminRouteRouteWithChildren
   '/_app/pair': typeof AppPairRoute
+  '/_public/confirm-email': typeof PublicConfirmEmailRoute
   '/_public/forgot-password': typeof PublicForgotPasswordRoute
   '/_public/login': typeof PublicLoginRoute
   '/_public/register': typeof PublicRegisterRoute
@@ -1762,6 +1771,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/admin'
     | '/pair'
+    | '/confirm-email'
     | '/forgot-password'
     | '/login'
     | '/register'
@@ -1939,6 +1949,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/pair'
+    | '/confirm-email'
     | '/forgot-password'
     | '/login'
     | '/register'
@@ -2112,6 +2123,7 @@ export interface FileRouteTypes {
     | '/_app/account'
     | '/_app/admin'
     | '/_app/pair'
+    | '/_public/confirm-email'
     | '/_public/forgot-password'
     | '/_public/login'
     | '/_public/register'
@@ -2290,6 +2302,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRouteRoute: typeof AppRouteRouteWithChildren
+  PublicConfirmEmailRoute: typeof PublicConfirmEmailRoute
   PublicForgotPasswordRoute: typeof PublicForgotPasswordRoute
   PublicLoginRoute: typeof PublicLoginRoute
   PublicRegisterRoute: typeof PublicRegisterRoute
@@ -2334,6 +2347,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/pair'
       preLoaderRoute: typeof AppPairRouteImport
       parentRoute: typeof AppRouteRoute
+    }
+    '/_public/confirm-email': {
+      id: '/_public/confirm-email'
+      path: '/confirm-email'
+      fullPath: '/confirm-email'
+      preLoaderRoute: typeof PublicConfirmEmailRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_public/forgot-password': {
       id: '/_public/forgot-password'
@@ -4105,6 +4125,7 @@ const AppRouteRouteWithChildren = AppRouteRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRouteRoute: AppRouteRouteWithChildren,
+  PublicConfirmEmailRoute: PublicConfirmEmailRoute,
   PublicForgotPasswordRoute: PublicForgotPasswordRoute,
   PublicLoginRoute: PublicLoginRoute,
   PublicRegisterRoute: PublicRegisterRoute,

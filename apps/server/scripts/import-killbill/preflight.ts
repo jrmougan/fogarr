@@ -4,6 +4,7 @@
 import { sumCents } from "@fogarr/core/lib/money";
 import { AnomalyLog } from "./anomalies";
 import { activeMembersByCouple, ledgerDrift } from "./balances";
+import { keepsEmail } from "./fogarr-changes";
 import type { Anomaly, SourceSnapshot, TargetFacts } from "./types";
 
 /** Valores de enumerado que la herramienta sabe traducir (los del esquema de killbill). */
@@ -80,8 +81,11 @@ export function runPreflight(snapshot: SourceSnapshot, facts: TargetFacts, optio
     } else {
       byEmail.set(email, user.id);
     }
+    // El de killbill es de otra cuenta de fogarr. Si esta persona conserva allí el suyo, no se escribe y no choca.
     const existing = facts.existingEmails.get(email);
-    if (existing !== undefined && existing !== user.id && !options.deletedUsers?.has(user.id)) log.add("B-TARGET-USER", user.id);
+    if (existing === undefined || existing === user.id || options.deletedUsers?.has(user.id)) continue;
+    const account = facts.existingAccounts.get(user.id);
+    if (!account || !keepsEmail({ email, emailVerified: true }, account, facts.previousState)) log.add("B-TARGET-USER", user.id);
   }
   if (!snapshot.users.some((user) => user.isAdmin && !user.isGuest)) log.add("B-NO-ADMIN", "instancia");
 

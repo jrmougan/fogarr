@@ -28,7 +28,7 @@ sin `FOGARR_SMTP_URL`, todo funciona como antes y la web no lo menciona donde no
 - **Web**: `/account/notifications`, «He olvidado la contraseña», enviar la invitación y la
   prueba de `/admin/status`.
 
-## Decisiones conservadoras (por confirmar)
+## Decisiones conservadoras (confirmadas el 2026-12-24)
 
 1. **Espera de 15 minutos**: un aviso sale por correo si sigue sin leer y sin resolver pasado ese
    tiempo. Los de seguridad de la cuenta salen enseguida.

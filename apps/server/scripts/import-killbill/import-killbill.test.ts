@@ -16,7 +16,7 @@ import { exclusionsOf } from "./exclusions";
 import { killbillEqualShares, ledgerDrift, sourceFormulaBalances } from "./balances";
 import { analyzeReceipts, receiptAttachmentId, receiptFileName, sniffImage } from "./files";
 import { baseDataset, expense, LAST_MIGRATION, RECEIPT_BROKEN, RECEIPT_JPEG, RECEIPT_PNG, ledgerBalanceRows, line, membership, type RawDataset, type RawRow, split, TEST_NOW, testDataset, user, withKillbillLedger } from "./fixtures/dataset";
-import type { KeptField } from "./fogarr-changes";
+import { mergeRow, type KeptField } from "./fogarr-changes";
 import { OptionsError, parseImportOptions } from "./options";
 import { buildPlan, confirmItemized, KILLBILL_AISLES, type ImportPlan, type PlannedTable, type Row } from "./plan";
 import { runPreflight } from "./preflight";
@@ -40,6 +40,7 @@ function facts(overrides: Partial<TargetFacts> = {}): TargetFacts {
   return {
     systemCategories: new Map(SYSTEM_CATEGORY_KEYS.map((key) => [key, `sys_${key}`])),
     existingEmails: new Map(),
+    existingAccounts: new Map(),
     existingMembers: new Map(),
     existingLists: new Map(),
     existingUsers: new Set(),
@@ -129,6 +130,25 @@ describe("lo borrado, cerrado o trasladado en fogarr (8.3)", () => {
     const deletedUsers = exclusionsOf(snapshotOf(), target).users;
     expect(codes(runPreflight(snapshotOf(), target))).toContain("B-TARGET-USER");
     expect(codes(runPreflight(snapshotOf(), target, { acceptSourceDrift: false, deletedUsers }))).not.toContain("B-TARGET-USER");
+  });
+
+  it("RF-GAS-59 CA2 · RF-NUC-177: el correo de killbill que ya es de otra cuenta de fogarr solo bloquea si habría que escribirlo", () => {
+    const row = rowOf(plan(), "core_user", "u_carl");
+    const baseline = { core_user: { u_carl: mergeRow("core_user", row, undefined, null).baseline } };
+    const later = new Date("2026-12-20T00:00:00.000Z");
+    const check = (existingEmails: Array<[string, string]>, email: string | null) => {
+      const existingAccounts = email === null ? new Map() : new Map([["u_carl", { id: "u_carl", email, emailVerified: true, updatedAt: later }]]);
+      const previousState = { ...(imported() as NonNullable<TargetFacts["previousState"]>), baseline };
+      return runPreflight(snapshotOf(), facts({ existingEmails: new Map(existingEmails), existingAccounts, previousState })).find((item) => item.code === "B-TARGET-USER")?.ids;
+    };
+    // Cambió el suyo en fogarr y otra persona usa ahora el de antes.
+    expect(check([["carl@example.test", "otra"], ["carl@fogarr.test", "u_carl"]], "carl@fogarr.test")).toBeUndefined();
+    // Aún no está en fogarr, o conserva el que se importó y killbill trae otro ya ocupado.
+    expect(check([["carl@example.test", "otra"]], null)).toEqual(["u_carl"]);
+    baseline.core_user.u_carl = mergeRow("core_user", { ...row, email: "carl.viejo@example.test" }, undefined, null).baseline;
+    expect(check([["carl@example.test", "otra"], ["carl.viejo@example.test", "u_carl"]], "carl.viejo@example.test")).toEqual(["u_carl"]);
+    // El correo que se puso en fogarr es el de otra persona de killbill.
+    expect(check([["bea@example.test", "u_carl"]], "bea@example.test")).toEqual(["u_bea"]);
   });
 
   it("RF-GAS-59 CA2 · RF-NUC-28: de un hogar borrado o a la espera de borrarse no se importa nada; solo del borrado se olvida lo apuntado", () => {
@@ -1016,6 +1036,7 @@ describe("runImport (8.2 y 8.3)", () => {
       { table: "core_member", id: "mp_dani", householdId: "c_pisokb", field: "role", known: false, fogarr: "ADMIN", killbill: "MEMBER" },
       { table: "core_user", id: "u_bea", householdId: null, field: "name", known: true },
       { table: "core_user", id: "u_bea", householdId: null, field: "locale", known: true },
+      { table: "core_user", id: "u_bea", householdId: null, field: "email", known: true },
     ];
     const report = await runImport(parseImportOptions(args), fakes(snapshotOf(), { keptFields, keptOwners: ["mp_carl"] }).deps);
     expect(anomaly(report, "A-MEMBER-KEPT")).toMatchObject({ count: 1, ids: ["mp_dani"], details: [{ field: "status", known: true }, { field: "role", known: false }] });
@@ -1025,7 +1046,7 @@ describe("runImport (8.2 y 8.3)", () => {
     const markdown = renderReportMarkdown(report);
     expect(markdown).toContain("- Miembro mp_dani de c_pisokb: estado REMOVED, en killbill ACTIVE\n");
     expect(markdown).toContain("- Miembro mp_dani de c_pisokb: papel ADMIN, en killbill MEMBER (no se puede saber si se cambió en fogarr)");
-    expect(markdown).toContain("- Perfil de u_bea: nombre de la cuenta, idioma\n");
+    expect(markdown).toContain("- Perfil de u_bea: nombre de la cuenta, idioma, correo\n");
     expect(markdown).toContain("- Miembro mp_carl: es propietario");
     expect(report.manualActions.join("\n")).toMatch(/Decidir quién es propietario.*mp_carl[\s\S]*Revisar a mano.*mp_dani/);
 

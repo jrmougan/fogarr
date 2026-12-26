@@ -3,14 +3,14 @@ import type { AdminPasswordLink, AdminUser, AdminUserCreated, AdminUserCreateInp
 import { FIRST_PASSWORD_TTL_MS, initialModules, PolicyError, RateLimitedError, type ModuleId } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
 import { revokeUserApiKeys } from "@/core/api-keys";
-import { instantFromDb, type DB } from "@/core/db";
+import { instantFromDb, jsonb, type DB } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
 import { deletePendingPairings, revokeUserDevices } from "@/core/devices";
 import { insertOwnedHousehold } from "@/core/households";
 import { recordAdminEvent, requireInstanceAdmin, type AdminEventKind } from "@/core/instance";
 import { revokeUserInvites } from "@/core/invites";
 import { ADMIN_PASSWORD_LINK_RULE, consumeRateLimit } from "@/core/rate-limit";
-import { deletePasswordResets, deletePendingChallenges, insertUser, issuePasswordReset, lockUser, PASSWORD_RESET_TTL_MS, passwordResetLink, removeTwoFactor } from "@/core/users";
+import { cancelEmailLinks, deletePasswordResets, deletePendingChallenges, insertUser, issuePasswordReset, lockUser, PASSWORD_RESET_TTL_MS, passwordResetLink, removeTwoFactor } from "@/core/users";
 import { adminConfig, type AdminCall, type ConfirmableCall } from "./config";
 import { confirmedTransaction, requireConfirmedAdmin } from "./confirmation.service";
 import { canSignIn, readAdminUser, readAdminUsers, userNotFound } from "./users-read";
@@ -112,16 +112,52 @@ export async function createAdminResetLink(call: ConfirmableCall, userId: string
 }
 
 /** Corta TODO con lo que una cuenta entra o podría volver a entrar, salvo su contraseña y su segundo factor. */
-async function cutAccess(trx: Trx, userId: string, call: AdminCall): Promise<Revoked> {
-  const options = { reason: "USER_DISABLED", now: call.now, ip: call.clientIp } as const;
+async function cutAccess(trx: Trx, userId: string, call: Pick<AdminCall, "now" | "clientIp">, reason: "USER_DISABLED" | "PASSWORD_RESET" = "USER_DISABLED"): Promise<Revoked> {
+  const options = { reason, now: call.now, ip: call.clientIp };
   const sessions = await trx.deleteFrom("core_session").where("userId", "=", userId).returning("id").execute();
   await deletePasswordResets(trx, userId);
+  await cancelEmailLinks(trx, userId);
   await deletePendingChallenges(trx, userId);
   await deletePendingPairings(trx, userId);
   await revokeUserInvites(trx, userId, call.now);
   const devices = await revokeUserDevices(trx, userId, options);
   const apiKeys = await revokeUserApiKeys(trx, userId, options);
   return { sessions: sessions.length, devices, apiKeys };
+}
+
+/**
+ * `fogarr user set-email`: la salida de quien ha perdido la cuenta porque otra persona le cambió el correo, y la
+ * de una instancia sin correo (RF-NUC-177). Corta todos los accesos, también los enlaces pendientes, para que
+ * quien la tuviera no pueda recuperarla. La contraseña no se toca: después se genera un enlace. El correo
+ * queda sin verificar. `null`: no hay ninguna cuenta con el actual.
+ */
+export async function setEmailByAddress(current: string, next: string, options: { now: Date }): Promise<{ revoked: Revoked; disabled: boolean } | null> {
+  const { now } = options;
+  try {
+    return await getRootDb()
+      .transaction()
+      .execute(async (trx) => {
+        const found = await trx.selectFrom("core_user").select("id").where("email", "=", current).where("isGuest", "=", false).executeTakeFirst();
+        const user = found && (await lockUser(trx, found.id));
+        if (!user) return null;
+        const changed = await trx
+          .updateTable("core_user")
+          .set({ email: next, emailVerified: false, updatedAt: now })
+          .where("id", "=", user.id)
+          // Cambiado mientras se esperaba el bloqueo: ya no es la cuenta que se ha pedido.
+          .where("email", "=", current)
+          .returning("id")
+          .executeTakeFirst();
+        if (!changed) return null;
+        const revoked = await cutAccess(trx, user.id, { now, clientIp: null }, "PASSWORD_RESET");
+        await trx.insertInto("core_security_event").values({ id: createId(), userId: user.id, kind: "email.changed", ip: null, detail: jsonb({ by: "cli" }), createdAt: now }).execute();
+        return { revoked, disabled: user.disabledAt !== null };
+      });
+  } catch (error) {
+    const { code, constraint } = (error ?? {}) as { code?: unknown; constraint?: unknown };
+    if (code === UNIQUE_VIOLATION && constraint === EMAIL_INDEX) throw emailTaken();
+    throw error;
+  }
 }
 
 /**

@@ -313,6 +313,7 @@ async function respectFogarr(db: Db, table: ProtectedTable, plan: ImportPlan, pr
   result.keptFields.push(...[...merged.values()].flatMap((item) => item.kept));
   baseline[table] = { ...previous?.baseline?.[table], ...Object.fromEntries([...merged].map(([id, item]) => [id, item.baseline])) };
   const loaded = [...merged.values()].map((item) => item.row);
+  if (table === "core_user") await assertFreeEmails(db, loaded);
   // La verificación mira lo que se escribe, no lo que traía killbill.
   if (table === "expenses_recurring_series") plan.tables[table] = loaded;
   if (table === "lists_list" || table === "lists_item") {
@@ -322,6 +323,13 @@ async function respectFogarr(db: Db, table: ProtectedTable, plan: ImportPlan, pr
     }
   }
   return loaded;
+}
+
+/** Ningún correo que se va a escribir es ya de otra cuenta. Lo comprobó el control previo, sin bloquear nada. */
+async function assertFreeEmails(db: Db, rows: readonly Row[]): Promise<void> {
+  const ownerOf = new Map(rows.flatMap((row) => (typeof row["email"] === "string" ? [[row["email"], row.id] as const] : [])));
+  const taken = await selectIn([...ownerOf.keys()], (part) => db.selectFrom("core_user").select(["id", "email"]).where("email", "in", part).execute());
+  if (taken.some((row) => ownerOf.get(row.email ?? "") !== row.id)) throw changedMeanwhile("Un correo ha pasado a ser de otra cuenta en fogarr");
 }
 
 const partsOf = (db: Db, ids: readonly string[]) => selectIn(ids, (part) => db.selectFrom("expenses_recurring_split").selectAll().where("seriesId", "in", part).orderBy("id").execute());
@@ -927,16 +935,17 @@ export function createPostgresTarget(db: Db = getRootDb()): ImportTarget {
     async facts() {
       const previousState = await readState(db);
       const systemCategories = new Map((await db.selectFrom("expenses_category").select(["id", "key"]).where("isSystem", "=", true).execute()).map((row) => [row.key, row.id]));
-      const existingEmails = new Map<string, string>();
-      for (const row of await db.selectFrom("core_user").select(["id", "email"]).where("email", "is not", null).execute()) existingEmails.set(normalizeEmail(String(row.email)), row.id);
+      const accounts = await db.selectFrom("core_user").select(["id", "email", "emailVerified", "updatedAt"]).execute();
+      const existingAccounts = new Map(accounts.map((row) => [row.id, row]));
+      const existingEmails = new Map(accounts.flatMap((row) => (row.email === null ? [] : [[normalizeEmail(row.email), row.id] as const])));
       const device = await db.selectFrom("core_device").select("id").limit(1).executeTakeFirst();
       const closing = await db.selectFrom("core_household").select("id").where("removalDueAt", "is not", null).orderBy("id").execute();
       const existingMembers = new Map((await db.selectFrom("core_member").select(["id", "householdId", "userId"]).where("userId", "is not", null).execute()).map((row) => [`${row.householdId}|${row.userId}`, row.id]));
-      const existingUsers = new Set((await db.selectFrom("core_user").select("id").execute()).map((row) => row.id));
+      const existingUsers = new Set(existingAccounts.keys());
       const existingHouseholds = new Set((await db.selectFrom("core_household").select("id").execute()).map((row) => row.id));
       const existingCategories = new Map((await db.selectFrom("expenses_category").select(["id", "householdId", "key"]).where("isSystem", "=", false).execute()).map((row) => [`${row.householdId}|${row.key}`, row.id]));
       const existingLists = new Map((await db.selectFrom("lists_list").select(["id", "householdId"]).execute()).map((row) => [row.id, row.householdId]));
-      return { systemCategories, existingEmails, existingMembers, existingLists, existingUsers, existingHouseholds, existingCategories, ...(await movedExpenses(db)), occurrences: await occurrencesIn(db), devicesPaired: device !== undefined, closingHouseholds: closing.map((row) => row.id), previousState, expenseHomes: await expenseHomes(db, previousState?.ids["expenses_expense"] ?? []) };
+      return { systemCategories, existingEmails, existingAccounts, existingMembers, existingLists, existingUsers, existingHouseholds, existingCategories, ...(await movedExpenses(db)), occurrences: await occurrencesIn(db), devicesPaired: device !== undefined, closingHouseholds: closing.map((row) => row.id), previousState, expenseHomes: await expenseHomes(db, previousState?.ids["expenses_expense"] ?? []) };
     },
     async withTransaction(work) {
       let value: unknown;

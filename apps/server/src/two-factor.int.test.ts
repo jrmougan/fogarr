@@ -176,7 +176,7 @@ describe.skipIf(!integrationDatabaseAvailable())("segundo factor (PostgreSQL)", 
     it("RF-NUC-15 (activar): hasta confirmar un código no protege nada; al confirmarlo entrega 10 códigos una vez, cierra las demás sesiones y lo anota", async () => {
       const ana = await createUser();
       const other = cookiesOf(await signIn(ana.email));
-      expect((await security(ana)).json).toEqual({ hasPassword: true, twoFactor: { enabled: false, recoveryCodesLeft: 0 }, sso: { available: false, linked: false } });
+      expect((await security(ana)).json).toEqual({ email: { address: ana.email, verified: false, pendingAddress: null }, hasPassword: true, twoFactor: { enabled: false, recoveryCodesLeft: 0 }, sso: { available: false, linked: false } });
 
       const started = await startFactor(ana);
       expect(started.status, started.text).toBe(201);

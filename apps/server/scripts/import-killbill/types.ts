@@ -272,6 +272,8 @@ export interface TargetFacts {
   systemCategories: Map<string, string>;
   /** Correo normalizado → `id` de los usuarios que ya existen en fogarr. */
   existingEmails: Map<string, string>;
+  /** `id` → lo que hace falta de cada cuenta de fogarr para saber si conserva su correo (`keepsEmail`). */
+  existingAccounts: Map<string, { id: string; email: string | null; emailVerified: boolean; updatedAt: Date }>;
   /** `<householdId>|<userId>` → `id` de los miembros con cuenta que ya existen en fogarr. */
   existingMembers: Map<string, string>;
   /** `id` → hogar de las listas que ya existen en fogarr. */

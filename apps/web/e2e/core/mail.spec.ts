@@ -18,10 +18,15 @@ test("RF-NUC-13 (por correo): olvidar la contraseña → pedir el enlace → fij
   const own = await ownPage(browser, ip, problems);
   const ask = async (email: string) => {
     await own.goto("/login");
-    await own.getByRole("link", { name: "¿Has olvidado la contraseña?" }).click();
+    const forgot = own.getByRole("link", { name: "¿Has olvidado la contraseña?" });
+    // Hasta saber que la instancia envía correo, el enlace lleva a la explicación.
+    await expect(forgot).toHaveAttribute("href", "/forgot-password");
+    await forgot.click();
     await expect(own).toHaveURL(/\/forgot-password$/);
-    await own.getByLabel("Correo electrónico").fill(email);
-    await own.getByRole("button", { name: "Enviar el enlace" }).click();
+    // La dirección cambia antes que la página, y `/login` tiene un campo con la misma etiqueta.
+    const form = own.getByTestId("forgot-password-form");
+    await form.getByLabel("Correo electrónico").fill(email);
+    await form.getByRole("button", { name: "Enviar el enlace" }).click();
     await expect(own.getByTestId("forgot-password-done")).toContainText("Si hay una cuenta con contraseña con ese correo");
     return own.getByTestId("forgot-password-done").textContent();
   };

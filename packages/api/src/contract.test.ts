@@ -166,6 +166,8 @@ describe("procedimientos offline e idempotencia", () => {
     "core.registration.register",
     "core.passwordReset.complete",
     "core.me.changePassword",
+    "core.me.changeEmail",
+    "core.me.confirmEmail",
     "core.me.remove",
     "core.households.remove",
     "core.invites.create",

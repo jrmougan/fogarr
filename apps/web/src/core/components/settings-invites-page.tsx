@@ -1,20 +1,14 @@
 import { useState, type FormEvent } from "react";
 import { useFormatter, useTranslations } from "use-intl";
-import { useCreateInvite, useInvites, useRevokeInvite, useServerMeta } from "@fogarr/core/client";
+import { useCreateInvite, useInvites, useRevokeInvite } from "@fogarr/core/client";
 import type { Invite } from "@fogarr/core/contract";
 import { canInviteWithRole, INVITE_DEFAULT_DAYS, INVITE_MAX_USES, INVITE_ROLES, type MemberRole } from "@fogarr/core/kernel";
-import { failureText, retryAfterMinutes } from "@/core/api";
+import { failureText } from "@/core/api";
 import type { HouseholdView } from "@/core/household";
 import { Button, Card, ConfirmDialog, SelectField, TextField } from "@/ui";
 import { INVITE_DAY_OPTIONS, inviteExpiry, inviteUrl } from "./claim-member-dialog";
+import { InviteEmailField, InviteEmailNote, InviteError, useInviteByMail, type CreatedInvite } from "./invite-email";
 import { InviteLinkField } from "./invite-link-field";
-
-/** Lo que se enseña una sola vez tras crear; `email`, si se pidió enviarla. */
-interface CreatedInvite {
-  link: string;
-  email: string | null;
-  sent: boolean;
-}
 
 /**
  * ¿Ve este miembro la sección de invitaciones? Por rol y no por el permiso efectivo: con el
@@ -28,8 +22,7 @@ export function canSeeInvites(household: HouseholdView): boolean {
 function CreateInviteForm({ household, onCreated }: { household: HouseholdView; onCreated(invite: CreatedInvite): void }) {
   const t = useTranslations();
   const create = useCreateInvite();
-  const meta = useServerMeta();
-  const mail = meta.data?.features.mail === true;
+  const mail = useInviteByMail();
   const roles = INVITE_ROLES.filter((role) => canInviteWithRole(household.member.role as MemberRole, role));
   const [role, setRole] = useState<(typeof INVITE_ROLES)[number]>("MEMBER");
   const [days, setDays] = useState<number>(INVITE_DEFAULT_DAYS);
@@ -51,7 +44,6 @@ function CreateInviteForm({ household, onCreated }: { household: HouseholdView; 
     );
   }
 
-  const wait = retryAfterMinutes(create.error);
   return (
     <Card title={t("core.invite.createTitle")}>
       <form className="flex flex-col gap-3" onSubmit={submit} data-testid="invite-create">
@@ -78,24 +70,8 @@ function CreateInviteForm({ household, onCreated }: { household: HouseholdView; 
           value={maxUses}
           onChange={(event) => setMaxUses(event.target.value)}
         />
-        {mail ? (
-          <TextField
-            label={t("core.invite.email")}
-            hint={t("core.invite.emailHint")}
-            type="email"
-            inputMode="email"
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-          />
-        ) : null}
-        {create.isError ? (
-          <p role="alert" className="text-sm text-danger">
-            {wait !== null && create.variables?.email ? t("core.invite.emailWait", { minutes: wait }) : failureText(create.error, t)}
-          </p>
-        ) : null}
+        {mail ? <InviteEmailField value={email} onChange={(event) => setEmail(event.target.value)} /> : null}
+        {create.isError ? <InviteError error={create.error} email={create.variables?.email} /> : null}
         <Button type="submit" className="self-start" disabled={create.isPending}>
           {create.isPending ? t("core.invite.creating") : t("core.invite.create")}
         </Button>
@@ -109,11 +85,7 @@ function CreatedLink({ link, email, sent }: CreatedInvite) {
   const t = useTranslations();
   return (
     <Card title={t("core.invite.linkTitle")}>
-      {email ? (
-        <p role={sent ? "status" : "alert"} className={sent ? "text-sm font-medium" : "text-sm text-danger"} data-testid="invite-email">
-          {sent ? t("core.invite.emailSent", { email }) : t("core.invite.emailFailed")}
-        </p>
-      ) : null}
+      <InviteEmailNote email={email} sent={sent} />
       <p className="text-sm text-muted">{t("core.invite.linkOnce")}</p>
       <InviteLinkField link={link} />
     </Card>

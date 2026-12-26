@@ -144,6 +144,7 @@ describe.skipIf(!integrationDatabaseAvailable())("borrar mi cuenta (PostgreSQL)"
     await h.as(ana).ok("PATCH", "/api/v1/me", { image: "🦊" });
     await db().insertInto("core_two_factor").values({ id: createId(), userId: ana.id, secret: "x", backupCodes: "x", verified: false }).execute();
     await db().insertInto("core_verification").values([{ id: createId(), identifier: "2fa-prueba", value: ana.id, expiresAt: new Date(Date.now() + DAY) }]).execute();
+    await db().insertInto("core_account_email").values({ id: createId(), userId: ana.id, kind: "NOTICE_CHANGED", address: ana.email, expiresAt: new Date(Date.now() + DAY), updatedAt: new Date() }).execute();
     const adminEvent = createId();
     await db().insertInto("core_security_event").values({ id: adminEvent, userId: eva.id, kind: "admin.resetLinkCreated", detail: jsonb({ byUserId: ana.id }) }).execute();
     const exportIds = [createId(), createId()];
@@ -157,7 +158,7 @@ describe.skipIf(!integrationDatabaseAvailable())("borrar mi cuenta (PostgreSQL)"
     await h.as(ana).send("POST", H(casa, `/lists/lists/${listOfEva}/items`), { name: "Pan" }, { "idempotency-key": `clave-${createId()}` });
     await settleLastSeen();
     // Lo que se busca está puesto de verdad antes de borrar.
-    expect(await tracesOf(ana.id)).toEqual(expect.arrayContaining(["core_household.createdByUserId", "core_idempotency_key.actorUserId", "core_member.userId", "core_rate_limit.key", "core_security_event.detail", "core_verification.value"]));
+    expect(await tracesOf(ana.id)).toEqual(expect.arrayContaining(["core_account_email.userId", "core_household.createdByUserId", "core_idempotency_key.actorUserId", "core_member.userId", "core_rate_limit.key", "core_security_event.detail", "core_verification.value"]));
 
     removed(await remove(ana));
 

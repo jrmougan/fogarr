@@ -142,6 +142,7 @@ export function renderReportMarkdown(report: ImportReport): string {
 const FIELD_LABEL: Readonly<Record<string, string>> = {
   "core_user.name": "nombre de la cuenta",
   "core_user.locale": "idioma",
+  "core_user.email": "correo",
   image: "imagen",
   displayName: "nombre en el hogar",
   avatar: "emoji",
