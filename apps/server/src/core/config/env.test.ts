@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { inspect } from "node:util";
-import { deriveSecret, EnvError, envSchema, expandFileVariables, getPublicConfig, insecureUrlWarning, isLocalUrl, loadEnv, oidcAutoRegisterWarning, Secret, setupCodeNotice, setupCodeOf, toAuthEnv, toMailEnv, toOcrEnv } from "./env";
+import { deriveSecret, EnvError, envSchema, expandFileVariables, getPublicConfig, insecureUrlWarning, isLocalUrl, loadEnv, oidcAutoRegisterWarning, Secret, setupCodeNotice, setupCodeOf, toAuthEnv, toHermesEnv, toMailEnv, toOcrEnv } from "./env";
 
 const valid = {
   FOGARR_URL: "https://fogarr.midominio.test",
@@ -566,6 +566,21 @@ describe("correo", () => {
     }
     return "";
   };
+
+  it("RF-NUC-178: Hermes lleva dirección y secreto, o nada; la dirección es solo el anfitrión y el secreto no se enseña", () => {
+    const SECRET = "0123456789abcdef0123456789abcdef";
+    expect(toHermesEnv(loadEnv(valid))).toBeNull();
+    const hermes = toHermesEnv(loadEnv({ ...valid, FOGARR_HERMES_URL: "http://hermes.test:8644/", FOGARR_HERMES_SECRET: SECRET }));
+    expect(hermes?.url).toBe("http://hermes.test:8644");
+    expect(hermes?.secret.reveal()).toBe(SECRET);
+    expect(JSON.stringify(hermes)).not.toContain(SECRET);
+    expect(problemsOf({ FOGARR_HERMES_URL: "http://hermes.test:8644" })).toContain("FOGARR_HERMES_SECRET: falta");
+    expect(problemsOf({ FOGARR_HERMES_SECRET: SECRET })).toContain("FOGARR_HERMES_URL: falta");
+    expect(problemsOf({ FOGARR_HERMES_URL: "http://hermes.test:8644", FOGARR_HERMES_SECRET: "corto" })).toContain("32 caracteres");
+    for (const url of ["hermes.test:8644", "http://hermes.test/webhooks/x", "http://ana:clave@hermes.test", "http://hermes.test/?a=1", "ftp://hermes.test"]) {
+      expect(problemsOf({ FOGARR_HERMES_URL: url, FOGARR_HERMES_SECRET: SECRET }), url).toContain("FOGARR_HERMES_URL");
+    }
+  });
 
   it("RF-NUC-92: sin FOGARR_SMTP_URL no hay correo, y no falta nada", () => {
     const env = loadEnv(valid);

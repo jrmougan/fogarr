@@ -5,6 +5,7 @@ export { confirmAdmin } from "./confirmation.service";
 export { assertAnotherAdmin, createAdminUser, createAdminResetLink, getAdminUser, hasAnotherAdmin, listAdminUsers, setEmailByAddress, updateAdminUser } from "./users.service";
 export { listAdminDevices, revokeAdminDevice } from "./devices.service";
 export { listAdminHouseholds, updateAdminHousehold } from "./households.service";
+export { sendTestChat } from "./chat.service";
 export { sendTestMail } from "./mail.service";
 export { getInstanceSettings, setInstanceSettings } from "./settings.service";
 export { listAdminBackups, manualBackupJob, requestBackup } from "./backups.service";

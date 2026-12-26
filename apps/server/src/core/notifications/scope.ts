@@ -2,12 +2,12 @@ import { REMINDERS_SCOPE } from "@fogarr/core/contract";
 import { isModuleId, type ModuleId } from "@fogarr/core/kernel";
 
 // A qué ámbito de las preferencias pertenece un aviso y qué canales admite (docs/spec/01-nucleo.md,
-// RF-NUC-94). Funciones puras: las usan `notify` al crear y las dos entregas al enviar.
+// RF-NUC-94). Funciones puras: las usan `notify` al crear y las entregas al enviar.
 
 /** `account`: seguridad de la cuenta, nunca silenciable. `household`: lo demás del núcleo, sin fila propia. */
 export type NoticeScope = "account" | "household" | typeof REMINDERS_SCOPE | ModuleId;
 /** Canales que una persona puede apagar: la bandeja no. */
-export type OptionalChannel = "PUSH" | "EMAIL";
+export type OptionalChannel = "PUSH" | "EMAIL" | "CHAT";
 
 /** Ámbito de «Silenciar este hogar» en `core_notification_preference`. */
 export const MUTE_SCOPE = "*";
@@ -33,17 +33,17 @@ export interface PreferenceRow {
   enabled: boolean;
 }
 
-/** Lo elegido para una fila de la pantalla; sin elegir, push en todo y correo solo en los recordatorios. */
+/** Lo elegido para una fila de la pantalla; sin elegir, push y chat en todo y correo solo en los recordatorios. */
 export const chosenFor = (rows: readonly PreferenceRow[], scope: string, channel: OptionalChannel): boolean =>
-  rows.find((row) => row.scope === scope && row.channel === channel)?.enabled ?? (channel === "PUSH" || scope === REMINDERS_SCOPE);
+  rows.find((row) => row.scope === scope && row.channel === channel)?.enabled ?? (channel !== "EMAIL" || scope === REMINDERS_SCOPE);
 
-export const isMuted = (rows: readonly PreferenceRow[], channel: OptionalChannel): boolean =>
-  rows.some((row) => row.scope === MUTE_SCOPE && row.channel === channel && !row.enabled);
+/** Silenciar es del hogar entero: quien lo hizo antes de que existiera un canal tampoco recibe nada por él. */
+export const isMuted = (rows: readonly PreferenceRow[]): boolean => rows.some((row) => row.scope === MUTE_SCOPE && !row.enabled);
 
 /** ¿Sale este aviso por este canal? */
 export function admits(rows: readonly PreferenceRow[], type: string, channel: OptionalChannel): boolean {
   const scope = scopeOf(type);
   if (scope === "account") return true;
-  if (isMuted(rows, channel)) return false;
-  return scope === "household" ? channel === "PUSH" : chosenFor(rows, scope, channel);
+  if (isMuted(rows)) return false;
+  return scope === "household" ? channel !== "EMAIL" : chosenFor(rows, scope, channel);
 }

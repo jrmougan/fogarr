@@ -39,7 +39,7 @@ export interface Home {
   members: Map<string, string>;
 }
 
-export async function startNoticeMailHarness(prefix: string) {
+export async function startNoticeMailHarness(prefix: string, extraEnv: Record<string, string> = {}) {
   const database = await useFreshDatabase(prefix);
   const smtp = await startFakeSmtp();
   const deps = await bootstrap(
@@ -53,6 +53,7 @@ export async function startNoticeMailHarness(prefix: string) {
       FOGARR_SMTP_URL: `smtp://127.0.0.1:${smtp.port}`,
       FOGARR_SMTP_TLS: "off",
       FOGARR_MAIL_FROM: "fogarr <fogarr@fogarr.test>",
+      ...extraEnv,
     }),
   );
   const app = createApp(deps);
@@ -158,7 +159,7 @@ export async function startNoticeMailHarness(prefix: string) {
       smtp.mails.length = 0;
       smtp.connections = 0;
       smtp.reply = () => null;
-      await db().updateTable("core_notification").set({ pushStatus: "SKIPPED", emailStatus: "SKIPPED" }).execute();
+      await db().updateTable("core_notification").set({ pushStatus: "SKIPPED", emailStatus: "SKIPPED", chatStatus: "SKIPPED" }).execute();
       await db().deleteFrom("core_reminder").execute();
     },
     async stop() {

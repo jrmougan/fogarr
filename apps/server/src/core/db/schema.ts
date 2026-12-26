@@ -29,7 +29,7 @@ export type CoreMemberStatus = "ACTIVE" | "LEFT" | "REMOVED";
 
 export type CoreModuleAccess = "NONE" | "READ" | "WRITE";
 
-export type CoreNotificationChannel = "EMAIL" | "IN_APP" | "PUSH";
+export type CoreNotificationChannel = "CHAT" | "EMAIL" | "IN_APP" | "PUSH";
 
 export type CoreReminderMissedPolicy = "CONFIRM" | "KEEP" | "SKIP";
 
@@ -540,6 +540,9 @@ export interface CoreMemberModuleAccess {
 
 export interface CoreNotification {
   bodyKey: string;
+  chatFailures: Generated<number>;
+  chatNextAttemptAt: Timestamp | null;
+  chatStatus: Generated<CoreDeliveryStatus>;
   createdAt: Generated<Timestamp>;
   dedupeKey: string | null;
   emailAttempts: Generated<number>;
@@ -699,6 +702,7 @@ export interface CoreTwoFactor {
 }
 
 export interface CoreUser {
+  chatProfile: string | null;
   createdAt: Generated<Timestamp>;
   disabledAt: Timestamp | null;
   email: string | null;

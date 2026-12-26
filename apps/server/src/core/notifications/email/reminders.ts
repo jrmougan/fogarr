@@ -15,8 +15,9 @@ export interface ReminderState {
 }
 
 /** ¿Sigue siendo verdad lo que decía el aviso? No si se ha hecho, omitido, movido o pospuesto desde entonces. */
-export function isReminderNoticeCurrent(notice: { dedupeKey: string | null; createdAt: Date }, reminder: ReminderState | undefined): boolean {
-  if (!reminder || reminder.status !== "PENDING") return false;
+export function isReminderNoticeCurrent(notice: { type: string; dedupeKey: string | null; createdAt: Date }, reminder: ReminderState | undefined): boolean {
+  // «Sin confirmar» avisa de una toma que ya no está pendiente, hasta que alguien diga qué pasó.
+  if (reminder?.status !== (notice.type === "core.reminder.unconfirmed" ? "UNCONFIRMED" : "PENDING")) return false;
   const due = reminder.dueAt ? { dueDate: null, dueAt: reminder.dueAt } : { dueDate: reminder.dueDate ?? "", dueAt: null };
   if (!notice.dedupeKey?.startsWith(reminderNoticePrefix(reminder.id, due))) return false;
   return reminder.snoozedUntil === null || reminder.snoozedUntil.getTime() <= notice.createdAt.getTime();

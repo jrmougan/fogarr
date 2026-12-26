@@ -1,4 +1,4 @@
-// Llamada HTTP saliente al servicio push. Es el ÚNICO sitio de `@/core/notifications` que
+// Llamada HTTP saliente al servicio push y a Hermes (`../chat`). Es el ÚNICO sitio de `@/core/notifications` que
 // usa `fetch`. Garantías (docs/spec/01-nucleo.md, RF-NUC-91; RNF-NUC-02 y RNF-NUC-06):
 //  - siempre con `AbortSignal` y un tiempo máximo propio;
 //  - sin seguir redirecciones (`redirect: "error"`): los *tokens* no viajan a otro anfitrión;
@@ -81,6 +81,8 @@ export interface PostJsonOptions {
   fetch: FetchLike;
   url: string;
   body: unknown;
+  /** Cabeceras propias, a partir del cuerpo tal como se envía (una firma). */
+  headers?: (body: string) => Record<string, string>;
   /** Tiempo máximo de la petición. */
   timeoutMs: number;
   /** Cancelación de quien llama (parada del proceso). */
@@ -93,12 +95,13 @@ export interface PostJsonOptions {
  */
 export async function postJson(options: PostJsonOptions): Promise<unknown> {
   const signal = options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(options.timeoutMs)]) : AbortSignal.timeout(options.timeoutMs);
+  const body = JSON.stringify(options.body);
   let response: Response;
   try {
     response = await options.fetch(options.url, {
       method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json", "accept-encoding": "gzip, deflate" },
-      body: JSON.stringify(options.body),
+      headers: { "content-type": "application/json", accept: "application/json", "accept-encoding": "gzip, deflate", ...options.headers?.(body) },
+      body,
       signal,
       redirect: "error",
       credentials: "omit",

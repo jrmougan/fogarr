@@ -6,7 +6,7 @@ import { openStreamForJob } from "@/core/attachments";
 import { instantFromDb, type TenantDb } from "@/core/db";
 import { emit, type EventSource } from "@/core/events";
 import { logger, type EventDelivery, type EventHandler, type HouseholdContext } from "@/core/kernel";
-import { cancelPendingEmail, notifyFrom } from "@/core/notifications";
+import { cancelPendingDelivery, notifyFrom } from "@/core/notifications";
 import { requirePermission } from "@/core/permissions";
 import { loadEffectiveCategories } from "./categories.service";
 import { lockExpense } from "./expenses.repo";
@@ -286,7 +286,7 @@ export async function closeReview(tx: TenantDb, scanId: string, now: Date): Prom
     .where("reviewedAt", "is", null)
     .returning("expenseId")
     .execute();
-  for (const { expenseId } of closed) await cancelPendingEmail(tx, { types: ["expenses.receiptScan.ready"], ref: reviewRef(expenseId) });
+  for (const { expenseId } of closed) await cancelPendingDelivery(tx, { types: ["expenses.receiptScan.ready"], ref: reviewRef(expenseId) });
 }
 
 /**

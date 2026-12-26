@@ -5,6 +5,7 @@ import { useAdminDevices, useAdminUser, useCreateAdminResetLink, useRevokeAdminD
 import type { AdminDevice, AdminPasswordLink, AdminUser, AdminUserUpdateInput } from "@fogarr/core/contract";
 import { isDevicePlatform } from "@fogarr/core/kernel";
 import { Button, Card, ConfirmDialog, Icon } from "@/ui";
+import { AdminChatCard } from "./admin-chat-card";
 import { AdminConfirmDialog, needsConfirmation } from "./admin-confirm-dialog";
 import { ErrorNote, Fact, QueryNote } from "./admin-parts";
 import { AdminPasswordLinkCard } from "./admin-password-link-card";
@@ -263,6 +264,7 @@ function UserDetail({ user }: { user: AdminUser }) {
           </ActionRow>
         ) : null}
       </Card>
+      {user.chatProfile === undefined ? null : <AdminChatCard user={user} profile={user.chatProfile} />}
       <DevicesCard user={user} />
       {/* Con la cuenta desactivada solo se puede quitar, no dar. */}
       {user.isInstanceAdmin || !disabled ? (

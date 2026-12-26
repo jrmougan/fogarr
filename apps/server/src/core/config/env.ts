@@ -129,7 +129,7 @@ const required = (hint: string) =>
   z.string({ error: (issue) => (issue.input === undefined ? `falta: ${hint}` : `debe ser un texto: ${hint}`) });
 
 /** Variables que admiten `<NOMBRE>_FILE`. */
-export const FILE_VARIABLES = ["FOGARR_SECRET", "DATABASE_URL", "FOGARR_GEMINI_API_KEY", "FOGARR_OPENROUTER_API_KEY", "FOGARR_OCR_API_KEY", "FOGARR_OIDC_CLIENT_SECRET", "FOGARR_SETUP_TOKEN", "FOGARR_SMTP_URL"] as const;
+export const FILE_VARIABLES = ["FOGARR_SECRET", "DATABASE_URL", "FOGARR_GEMINI_API_KEY", "FOGARR_OPENROUTER_API_KEY", "FOGARR_OCR_API_KEY", "FOGARR_OIDC_CLIENT_SECRET", "FOGARR_SETUP_TOKEN", "FOGARR_SMTP_URL", "FOGARR_HERMES_SECRET"] as const;
 
 type Source = Record<string, string | undefined>;
 
@@ -297,6 +297,13 @@ export function parseMailFrom(value: string): { name: string | null; address: st
   return { name: match?.[1]?.trim() || null, address };
 }
 
+/** `http(s)://anfitrión[:puerto]` y nada más: ni ruta, ni usuario, ni consulta. */
+function isHermesUrl(value: string): boolean {
+  if (!/^https?:\/\//i.test(value) || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  return url.hostname !== "" && url.pathname === "/" && url.username === "" && url.password === "" && !/[?#]/.test(value);
+}
+
 /** Límite de uso `<n>/<ventana>`, con la ventana en s, m, h o d: `10/5m`, `100/24h`. */
 const RATE_PATTERN = /^(\d{1,6})\/(\d{1,4})([smhd])$/;
 const RATE_UNIT_MS = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 } as const;
@@ -397,6 +404,13 @@ export const envSchema = z.object({
   FOGARR_MAIL_FROM: optionalText.refine((value) => value === undefined || parseMailFrom(value) !== null, {
     message: "debe ser un correo o «nombre <correo>», p. ej. fogarr <fogarr@midominio.org>",
   }),
+  // Avisos en Telegram a través de Hermes (RF-NUC-178): las dos, o ninguna (lo comprueba `loadEnv`).
+  FOGARR_HERMES_URL: optionalText
+    .refine((value) => value === undefined || isHermesUrl(value), { message: "debe ser la dirección de los webhooks de Hermes, sin ruta, p. ej. http://hermes.local:8644" })
+    .transform((value) => value && new URL(value).origin),
+  FOGARR_HERMES_SECRET: optionalText
+    .refine((value) => value === undefined || value.length >= 32, { message: "debe tener al menos 32 caracteres (openssl rand -hex 32)" })
+    .transform((value) => (value === undefined ? undefined : new Secret(value))),
   // SSO por OIDC (RF-NUC-16): las tres primeras, o ninguna (lo comprueba `loadEnv`).
   FOGARR_OIDC_ISSUER: optionalText,
   FOGARR_OIDC_CLIENT_ID: optionalText,
@@ -465,7 +479,7 @@ function combinedProblems(env: Env): string[] {
     env.NODE_ENV === "production" && env.FOGARR_INSECURE_COOKIES && env.FOGARR_URL.startsWith("https://")
       ? ["FOGARR_INSECURE_COOKIES: no tiene sentido con una FOGARR_URL https; quítala"]
       : [];
-  return [...cookies, ...ocrConfigProblems(env), ...oidcConfigProblems(env), ...mailConfigProblems(env)];
+  return [...cookies, ...ocrConfigProblems(env), ...oidcConfigProblems(env), ...mailConfigProblems(env), ...hermesConfigProblems(env)];
 }
 
 type MailVariables = Pick<Env, "FOGARR_SMTP_URL" | "FOGARR_SMTP_TLS" | "FOGARR_MAIL_FROM">;
@@ -503,6 +517,25 @@ export function toMailEnv(env: MailVariables): MailEnv | null {
     from,
   };
 }
+
+type HermesVariables = Pick<Env, "FOGARR_HERMES_URL" | "FOGARR_HERMES_SECRET">;
+
+function hermesConfigProblems(env: HermesVariables): string[] {
+  if (env.FOGARR_HERMES_URL && !env.FOGARR_HERMES_SECRET) return ["FOGARR_HERMES_SECRET: falta; con FOGARR_HERMES_URL hay que fijar el secreto con el que se firman los avisos"];
+  if (env.FOGARR_HERMES_SECRET && !env.FOGARR_HERMES_URL) return ["FOGARR_HERMES_URL: falta; FOGARR_HERMES_SECRET no sirve de nada sin ella"];
+  return [];
+}
+
+/** A dónde y con qué firma salen los avisos en Telegram. */
+export interface HermesEnv {
+  /** Origen, sin barra final. */
+  url: string;
+  secret: Secret;
+}
+
+/** `null`: sin `FOGARR_HERMES_URL` no hay avisos en Telegram. */
+export const toHermesEnv = (env: HermesVariables): HermesEnv | null =>
+  env.FOGARR_HERMES_URL && env.FOGARR_HERMES_SECRET ? { url: env.FOGARR_HERMES_URL, secret: env.FOGARR_HERMES_SECRET } : null;
 
 type OidcVariables = Pick<Env, "FOGARR_OIDC_ISSUER" | "FOGARR_OIDC_CLIENT_ID" | "FOGARR_OIDC_CLIENT_SECRET" | "FOGARR_OIDC_AUTO_REGISTER" | "FOGARR_INSECURE_COOKIES">;
 

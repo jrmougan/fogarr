@@ -151,7 +151,7 @@ Respuestas del usuario, con su fecha. El detalle y las consecuencias de cada una
 | N-9 | Conexión de agentes MCP | Bastan las claves de API |
 | N-10 | Invitar o gestionar miembros desde el móvil | Solo web |
 | N-11 | El núcleo sin conexión | Suficiente: completar recordatorio y subir adjunto |
-| N-12 | Telegram, ntfy o Home Assistant | No en v1 |
+| N-12 | Telegram, ntfy o Home Assistant | No en v1. *Cambiada (2026-12-26):* Telegram, solo a través de Hermes (`0015`) |
 | N-13 | Hogar «Personal» de un `LIMITED` | Visible |
 | N-14 | Acceso por defecto de un `LIMITED` | Escritura en Listas y Mantenimiento; lectura en Mascotas y Vehículos; Gastos, sin acceso |
 | N-15 | Mantenimiento en hogares `GROUP` | No: solo `HOME` |

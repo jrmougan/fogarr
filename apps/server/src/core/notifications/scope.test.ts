@@ -29,6 +29,9 @@ describe("preferencias de avisos", () => {
     expect(admits([off("*", "PUSH"), on("lists", "PUSH")], "lists.list.shared", "PUSH")).toBe(false);
     expect(admits([off("*", "PUSH")], "core.member.joined", "PUSH")).toBe(false);
     expect(admits([], "core.member.joined", "EMAIL")).toBe(false);
+    // RF-NUC-178: el chat, como el push; un hogar silenciado antes de que existiera sigue en silencio.
+    for (const type of ["core.reminder.due", "lists.list.shared", "core.member.joined"]) expect(admits([], type, "CHAT"), type).toBe(true);
+    expect(admits([off("*", "PUSH"), off("*", "EMAIL")], "lists.list.shared", "CHAT")).toBe(false);
     const everything = [off("*", "PUSH"), off("*", "EMAIL"), off("account", "PUSH")];
     expect([admits(everything, "core.account.adminPasswordLink", "PUSH"), admits(everything, "core.account.adminPasswordLink", "EMAIL")]).toEqual([true, true]);
   });
@@ -58,7 +61,7 @@ describe("correo de los avisos", () => {
 
   it("RF-NUC-92: un aviso de recordatorio deja de valer si se cierra, se mueve o se pospone después", () => {
     const createdAt = new Date("2027-05-23T07:00:00Z");
-    const notice = { dedupeKey: "reminder:rec1:2027-05-20:-4320", createdAt };
+    const notice = { type: "core.reminder.due", dedupeKey: "reminder:rec1:2027-05-20:-4320", createdAt };
     const reminder = { id: "rec1", status: "PENDING", dueDate: "2027-05-20", dueAt: null, snoozedUntil: null };
     expect(isReminderNoticeCurrent(notice, reminder)).toBe(true);
     expect(isReminderNoticeCurrent(notice, { ...reminder, snoozedUntil: new Date(createdAt.getTime() - 1) })).toBe(true);
