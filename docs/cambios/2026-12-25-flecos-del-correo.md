@@ -26,7 +26,7 @@ necesita recuperar la cuenta; y una copia que falla solo la ve quien entra a mir
 - **Cambio de contraseña** (RF-NUC-13): dos a la vez ya no se pisan; se encontró en la revisión de seguridad.
 - **Web**: «Correo electrónico» en `/account/security`, `/confirm-email` y el campo de correo al dar acceso a un miembro.
 
-## Decisiones conservadoras (por confirmar)
+## Decisiones conservadoras (confirmadas por el mantenedor el 2026-12-26)
 
 1. **El enlace solo vale con la sesión de esa cuenta.** Si alguien teclea mal su correo nuevo, quien lo
    recibe no puede quedarse con la cuenta: sin haber entrado, abrirlo no hace nada.

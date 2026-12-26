@@ -328,12 +328,13 @@ Cada fase termina con una versión utilizable y con criterios de salida comproba
 
 **Corte con killbill: un hito propio, sin fecha ni fase.** killbill no se apaga hasta que haya una versión final que satisfaga a quien lo usa. Condiciones mínimas, todas necesarias:
 
-1. La fase 4 está terminada.
-2. La réplica de Listas con `/sync` funciona (RF-NUC-161 y RF-LIS-17).
-3. Existe la exportación por hogar (RF-NUC-134).
-4. Pasan las pruebas con Maestro de las pantallas de Listas y Gastos de la aplicación.
-5. La migración definitiva cumple CE-01 y CE-02.
-6. El usuario da su visto bueno expreso.
+1. La fase 4 está terminada, sin contar la réplica de Listas.
+2. Existe la exportación por hogar (RF-NUC-134).
+3. Pasan las pruebas con Maestro de las pantallas de Listas y Gastos de la aplicación.
+4. La migración definitiva cumple CE-01 y CE-02.
+5. El usuario da su visto bueno expreso.
+
+La réplica de Listas con `/sync` (RF-NUC-161 y RF-LIS-17) **ya no es condición** (decidido el 2026-12-25). Sigue pendiente, sin bloquear el corte, y tampoco lo bloquea la parte de CE-19 que la necesita.
 
 El corte no espera a las tiendas: la aplicación se instala por TestFlight y por la prueba interna de Google Play. CE-07 empieza a contar en el corte.
 
@@ -441,7 +442,7 @@ Pantallas web de CE-16:
 1. **¿La lista de la compra entra en la fase 2 (MVP)?** *Resuelta (2026-12-20):* sí, con paridad estricta.
 2. **Orden dentro de la fase 6 (6b a 6d).** Se propone Mantenimiento → Vehículos → Mascotas, como en el encargo. Si hay un vencimiento cercano que duela más (una ITV, una vacuna), el orden puede cambiarse sin coste. **Sigue abierta** (V-13).
 3. **¿El servidor MCP es imprescindible en el MVP?** *Resuelta (`0008`, punto 3, y `0014`):* no; es v1 y se construye en la fase 6a, con las herramientas de Gastos y Listas, antes que los módulos nuevos.
-4. **Uso sin conexión en el supermercado.** *Resuelta por la arquitectura (revisión 2).* Entra en v1, solo en la aplicación móvil: Listas trabaja sobre una copia local y se sincroniza al recuperar la conexión (`05-clientes-y-api.md`, apartado 6). La web sigue necesitando conexión. *Confirmado (2026-12-20):* basta con la app, pero la réplica completa de Listas debe estar antes de apagar killbill.
+4. **Uso sin conexión en el supermercado.** *Resuelta por la arquitectura (revisión 2).* Entra en v1, solo en la aplicación móvil: Listas trabaja sobre una copia local y se sincroniza al recuperar la conexión (`05-clientes-y-api.md`, apartado 6). La web sigue necesitando conexión. *Confirmado (2026-12-20):* basta con la app, y desde el 2026-12-25 la réplica completa de Listas ya no es condición para apagar killbill: sigue pendiente, sin bloquear (apartado 8).
 5. **Hogares efímeros e invitados** (viajes con amigos). *Resuelta (`0008`, punto 4):* aplazados sin fecha, fuera del MVP y de v1 (apartado 7.2); los que existan en killbill se migran como hogares `GROUP` archivados.
 6. **Umbrales de los criterios de éxito.** *Resuelta (2026-12-20):* se mantienen CE-04 (8 toques y 60 s) y CE-07 (30 días).
 7. **Licencia.** *Resuelta (`0008`, punto 8):* AGPL-3.0-or-later con el permiso adicional para tiendas de aplicaciones. La revisión legal del permiso queda como tarea antes de aceptar contribuciones externas.

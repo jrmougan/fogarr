@@ -14,6 +14,7 @@ export {
 export { dashboardWidgets, personalDashboard, widgetTitleKey, type CoreWidget, type DashboardWidget, type WidgetLoader } from "./dashboard";
 export { repeatQuickAction, useQuickActionRepeat } from "./quick-action-repeat";
 export {
+  currentNavItem,
   defineWebRegistry,
   MODULE_ROUTES,
   MODULE_SETTINGS_ROUTES,
@@ -25,6 +26,7 @@ export {
   webWidgetIds,
   type HouseholdRoute,
   type ModuleNavItem,
+  type MoreGroup,
   type NavigationLayout,
   type QuickActionTarget,
   type WebModuleManifest,

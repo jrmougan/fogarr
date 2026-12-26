@@ -304,7 +304,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   la sesión de SU cuenta, y todo fallo responde 403 `EMAIL_LINK_INVALID`. El token nace al enviar, en
   `core.mail.accountEmail`. Una vía nueva que corte el acceso o cambie la contraseña llama a `cancelEmailLinks`. El tope por dirección se cuenta al ENVIAR (`hasAddressQuota`). `fogarr user set-email` devuelve la cuenta a quien se lo han cambiado. Sin
   verificar no se pierde nada. A la dirección anterior se le escribe con una fila `NOTICE_*`, no con `notify`, que
-  lee la actual. Falta la aplicación. Decisiones por confirmar en la propuesta.
+  lee la actual. Falta la aplicación. Decisiones confirmadas (2026-12-26) en la propuesta.
 - **Sesiones, historial, borrar la cuenta o un hogar** (API revisión 47, migración `core/0025`;
   `docs/cambios/2026-12-20-cuenta-y-ciclo-de-vida-del-hogar.md`): `@/core/account` (sesiones web,
   historial de seguridad propio, `me.remove`) y `@/core/household-removal` (`households.remove`). Lo que no se
@@ -619,7 +619,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   pasara a privada se oculta al leer (`providers.visibility`). Faltan: tiempo real
   (la web sondea cada 10 s y al recuperar el foco; la aplicación, la lista abierta cada 15 s),
   la réplica en la aplicación (el servidor ya la sirve: «Sincronización»), y
-  la asignación en dos toques desde la fila (RF-LIS-15 CA4) y purgar las privadas archivadas de quien se fue. Lo de después del MVP, en los dos apartados siguientes. La lista «Compra» la pone `lifecycle.onEnable`, que corre en la transacción que activa el
+  en la aplicación, la asignación en dos toques desde la fila (RF-LIS-15 CA4; en la web, `components/assignee-sheet.tsx`) y purgar las privadas archivadas de quien se fue. Lo de después del MVP, en los dos apartados siguientes. La lista «Compra» la pone `lifecycle.onEnable`, que corre en la transacción que activa el
   módulo o crea el hogar (`insertOwnedHousehold` de `@/core/households`, también en `/setup` y el
   registro; el importador de killbill no lo ejecuta). Al reactivar el módulo aplica además las bajas
   de miembros ocurridas mientras estaba desactivado, que el bus no entrega (RF-LIS-06 CA5). Las palabras clave de
@@ -765,8 +765,10 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `docs/spec/00-vision-y-alcance.md` §8): las fases conservan su número y se ejecutan en el
   orden 0, 1, 2, 3, 4, 6a, 6b a 6d, 5 y 7. La 6a (núcleo para los módulos) va antes que
   cualquier módulo nuevo, y las tiendas (5), después de los módulos. killbill no se apaga en
-  ninguna fase: es un hito propio, sin fecha, con condiciones mínimas (réplica de Listas,
-  exportación por hogar y pruebas con Maestro, entre otras) y el visto bueno del mantenedor.
+  ninguna fase: es un hito propio, sin fecha, con condiciones mínimas (exportación por hogar
+  y pruebas con Maestro, entre otras) y el visto bueno del mantenedor. La réplica de Listas ya no es una de ellas
+  (2026-12-25). Ese día se hizo un ensayo de importación con datos reales, con todas las verificaciones correctas y
+  repetible sin duplicar; faltaban algunas fotos de tickets que tampoco estaban en killbill.
 - **Agenda de contactos y archivador** (`@/core/contacts`, `@/core/documents`, API revisión 32;
   `docs/cambios/2026-12-20-contactos-y-archivador.md`; migración `core/0016_contacts_documents`):
   en el servidor y la web (`/h/{id}/contacts`, `/contacts/{id}`, `/documents?open=<id>`, en «Más»;
@@ -877,7 +879,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   unos 740 kB (221 kB con gzip) sin trocear por biblioteca.
 - **Navegación, panel y tema de la web** (`docs/cambios/2026-12-09-panel-y-navegacion-web.md`):
   existen la navegación generada (barra lateral desde 1024 px; por debajo, barra inferior
-  con «Inicio», hasta 3 módulos y la hoja «Más»), el panel con un límite de error por
+  con «Inicio», hasta 3 módulos y la hoja «Más»; los apartados de un módulo salen en la lateral solo con él abierto y en «Más» siempre, bajo su nombre), el panel con un límite de error por
   widget y el widget del núcleo «Actividad reciente», y el tema (sistema, claro u oscuro;
   `fogarr_theme` en el navegador, aplicado por `public/theme.js`). Faltan: las entradas
   `secondary` de las pantallas que aún no existen (se pintan solas cuando su ruta se añade a
@@ -994,8 +996,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `recordImportedAttachment` de `@/core/attachments` (la misma normalización que una subida,
   sin `HouseholdContext`), un enlace `receipt` por gasto (la serie comparte adjunto), el
   puntero `receiptAttachmentId` (la carga no lo toca al reimportar), `B-DISK-SPACE` y V-6;
-  un error de disco o V-6 en rojo salen con código 4 y relanzar continúa. Ningún ticket REAL
-  de killbill ha pasado todavía por ella. Reimportar respeta la contraseña cambiada en fogarr
+  un error de disco o V-6 en rojo salen con código 4 y relanzar continúa. Los primeros
+  tickets reales pasaron por ella en el ensayo del 2026-12-25. Reimportar respeta la contraseña cambiada en fogarr
   (`docs/cambios/2026-12-20-importador-respeta-contrasena.md`): en una fila `credential` de `core_account`,
   `updatedAt` significa «alguien cambió la contraseña»; quien escriba esa fila sin cambiarla no lo mueve.
   También lo cambiado en fogarr de miembros, perfil, hogar, categorías, etiquetas y listas, campo a campo (`fogarr-changes.ts`, con huellas en el

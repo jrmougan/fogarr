@@ -42,7 +42,7 @@ export function MoreSheet({ open, onClose, title, testId = "nav-more-sheet", chi
       {open ? (
         <div className="flex flex-col gap-2 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <div className="flex items-center justify-between gap-3">
-            <h2 id={titleId} className="text-base font-semibold">
+            <h2 id={titleId} className="min-w-0 text-base font-semibold break-words">
               {title ?? t("core.nav.moreTitle")}
             </h2>
             <Button variant="ghost" onClick={onClose}>

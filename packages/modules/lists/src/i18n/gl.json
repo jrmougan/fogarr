@@ -71,7 +71,14 @@
       "sortLabel": "Orde",
       "sortManual": "Orde da lista",
       "sortDue": "Por data",
-      "highlighted": "É este"
+      "highlighted": "É este",
+      "items": "Elementos"
+    },
+    "assign": {
+      "title": "Quen se encarga de «{name}»?",
+      "open": "Asignar «{name}»",
+      "change": "«{name}», asignado a {member}. Cambiar",
+      "failed": "«{name}»: {reason}"
     },
     "due": {
       "overdue": "Vencida: {date}",

@@ -38,6 +38,10 @@ criterio: fogarr es **«Odoo para hogares»**, sin la complejidad de instalar y 
    (RF-NUC-134), pruebas con Maestro de las pantallas de Listas y Gastos, la migración
    definitiva verificada y su visto bueno.
 
+   > **Nota del 2026-12-25.** El mantenedor retira una de esas condiciones: la réplica de Listas
+   > con `/sync` (RF-NUC-161, RF-LIS-17) ya no hace falta para apagar killbill. Sigue
+   > pendiente, sin bloquear. Las demás condiciones no cambian.
+
 ## 3. Formas concretas, confirmadas el 2026-12-20
 
 Se propusieron al escribir los requisitos y el mantenedor las confirmó, la tercera con un

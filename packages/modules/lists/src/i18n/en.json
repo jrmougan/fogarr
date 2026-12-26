@@ -71,7 +71,14 @@
       "sortLabel": "Order",
       "sortManual": "List order",
       "sortDue": "By date",
-      "highlighted": "This one"
+      "highlighted": "This one",
+      "items": "Items"
+    },
+    "assign": {
+      "title": "Who is taking care of “{name}”?",
+      "open": "Assign “{name}”",
+      "change": "“{name}”, assigned to {member}. Change",
+      "failed": "“{name}”: {reason}"
     },
     "due": {
       "overdue": "Overdue: {date}",

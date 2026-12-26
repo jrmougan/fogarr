@@ -137,6 +137,7 @@ Cronología de gastos y liquidaciones mezclados por fecha descendente (kb05 RN-5
 - CA2: al filtrar por categoría, etiqueta o texto las liquidaciones no aparecen.
 - CA3: el resumen (número de resultados e importe total) cuenta solo gastos y se calcula en servidor.
 - CA4: las liquidaciones llegan con `include=settlements`: cada página trae, en `settlements`, las `PENDING` y `CONFIRMED` cuya fecha cae en el tramo de fechas de esa página (las rechazadas, canceladas y anuladas solo están en el historial, RF-GAS-43), y el cliente las intercala por fecha. El filtro de pagador se aplica a las liquidaciones como deudor (`fromMemberId`). El periodo (semana móvil, mes, año) es un atajo del cliente que rellena el rango `from`/`to` con «hoy» en la zona del hogar.
+- CA5 (NUEVO, 2026-12-25): en la web los filtros empiezan siempre plegados: a la vista quedan la búsqueda y el botón «Filtros», con cuántos hay activos (la búsqueda no cuenta; las fechas cuentan como uno); desde 1024 px también categoría, pagador y periodo, y el botón, «Más filtros», despliega el resto. Cada filtro activo se ve sin desplegar nada y se quita con un toque, aunque su valor ya no exista, y «Quitar filtros» los quita todos, búsqueda incluida. A 390x844 el primer gasto se ve entero sin desplazarse.
 
 **RF-GAS-08 · Pasar un gasto personal a un hogar compartido · v1 (antes MVP; `0008`, punto 3)**
 Existe en el servidor y en la web (revisión 51; `docs/cambios/2026-12-20-gastos-dinero-entre-personas.md`). Equivale a «Compartir» de killbill (kb02 RN-53 a RN-55; `POST /api/expenses/[id]/share`). Mueve el gasto del hogar `PERSONAL` del usuario a otro hogar suyo en estado `ACTIVE`, donde no sea invitado. Es la única operación de Gastos que toca dos hogares: el servicio recibe los dos `HouseholdContext` del mismo actor (el de origen y el de destino, cada uno con su comprobación de pertenencia y permiso) y hace todo en una transacción (`inBothHouseholds` de `@/core/households`).
@@ -1056,7 +1057,7 @@ Gastos tiene pantallas en los dos clientes, con **la misma jerarquía de rutas**
 
 | Ruta (bajo `/h/{householdId}`) | Pantalla | Clientes |
 |---|---|---|
-| `/expenses` | Inicio del módulo: saldo, pagos por confirmar, resumen del mes, cronología con filtros. Botón flotante «Nuevo gasto». En la aplicación, además, los gastos pendientes de enviar, con su ticket (§6.6) | web + app |
+| `/expenses` | Inicio del módulo: saldo, pagos por confirmar, resumen del mes, cronología con filtros (en la web, plegados: RF-GAS-07 CA5). Botón flotante «Nuevo gasto». En la aplicación, además, los gastos pendientes de enviar, con su ticket (§6.6) | web + app |
 | `/expenses/new` | Alta en una sola página (§6.1). `?household=personal` preselecciona el hogar personal (RF-GAS-03 CA3); `?scan=1`, adonde lleva «Escanear ticket» del botón «+» (RF-NUC-66), abre el alta con el botón de escanear a la vista y con el foco | web + app (`?scan=1`, solo web) |
 | `/expenses/{expenseId}` y `/edit` | Detalle y edición | web + app |
 | `/expenses/balances` | Saldos de todos, plan de pagos, «Pagar» y «Me han pagado» | web + app |

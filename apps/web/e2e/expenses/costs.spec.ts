@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createHome } from "../support/nav";
 import { runSql } from "../support/sql";
+import { openFilters } from "./filters";
 
 // «Gasto asociado» visto desde Gastos (RF-GAS-57, RF-NUC-128). Ningún módulo origina costes
 // todavía: el vehículo, la procedencia del gasto y su coste enlazado se preparan por SQL; todo
@@ -66,12 +67,13 @@ test("RF-GAS-57, RF-GAS-07 (origen), RF-NUC-128 (web): procedencia, filtro por o
   await test.step("RF-GAS-07: el filtro «Vinculado a» vive en la URL y deja solo los gastos de ese módulo", async () => {
     await page.goto(`${home}/expenses`);
     await expect(list.locator("[data-expense]")).toHaveCount(2);
-    await page.getByLabel("Vinculado a").selectOption({ label: "Vehículos" });
+    await openFilters(page);
+    await page.getByLabel("Vinculado a", { exact: true }).selectOption({ label: "Vehículos" });
     await expect(page).toHaveURL(/[?&]origin=vehicles/);
     await expect(list.locator("[data-expense]")).toHaveCount(1);
     await expect(list.locator('[data-expense="Repostaje"]')).toBeVisible();
     await page.reload();
-    await expect(page.getByLabel("Vinculado a")).toHaveValue("vehicles");
+    await expect(page.getByLabel("Vinculado a", { exact: true })).toHaveValue("vehicles");
     await expect(list.locator("[data-expense]")).toHaveCount(1);
   });
 

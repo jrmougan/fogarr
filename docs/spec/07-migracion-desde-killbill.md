@@ -13,7 +13,7 @@
 >
 > **Decisiones de alcance (`docs/decisiones/0008-decisiones-de-alcance.md`, 2026-12-08).** Cambian tres cosas de este documento. (1) **El corte ya no se hace con la web sola**: killbill sigue en producción hasta el final de la fase 4 (aplicación con Listas y Gastos) y la migración definitiva se ejecuta entonces; antes solo hay migraciones de ensayo (apartados 9 y 12). (2) **Los hogares efímeros con invitados quedan aplazados sin fecha**: los espacios `EPHEMERAL` de killbill se migran como hogares `GROUP` archivados (4.1 y 4.3). (3) **Las liquidaciones de 0 € y «Archivar historial» se descartan**, confirmado por el usuario: no se migran y se listan en el informe (4.8). Además, el servidor MCP baja a v1.
 >
-> **Revisión del 2026-12-20 ([`0014`](../decisiones/0014-nucleo-amplio-y-hoja-de-ruta.md)).** Sustituye al punto (1) anterior en el momento: **el corte es un hito propio, sin fecha ni fase** (apartado 9). Exige, entre otras cosas, la exportación por hogar (RF-NUC-134), que usa la marcha atrás (9.6), y la réplica de Listas con `/sync` (RF-NUC-161), en la que se apoya 4.13. El servidor MCP se construye en la fase 6a: puede existir ya o no el día del corte, que no lo espera (5 y 9.5).
+> **Revisión del 2026-12-20 ([`0014`](../decisiones/0014-nucleo-amplio-y-hoja-de-ruta.md)).** Sustituye al punto (1) anterior en el momento: **el corte es un hito propio, sin fecha ni fase** (apartado 9). Exige, entre otras cosas, la exportación por hogar (RF-NUC-134), que usa la marcha atrás (9.6). La réplica de Listas con `/sync` (RF-NUC-161), en la que se apoya 4.13, dejó de ser condición el 2026-12-25: sigue pendiente, sin bloquear. El servidor MCP se construye en la fase 6a: puede existir ya o no el día del corte, que no lo espera (5 y 9.5).
 
 ## 1. Objetivo y principios
 
@@ -662,14 +662,15 @@ Cambios: `docs/cambios/2026-12-10-importador-killbill.md` y `docs/cambios/2026-1
 
 **Cuándo** (decisión [`0014`](../decisiones/0014-nucleo-amplio-y-hoja-de-ruta.md), punto 7). El corte es un **hito propio, sin fecha ni fase**: killbill no se apaga hasta que haya una versión final que satisfaga a quien lo usa. Condiciones mínimas, todas necesarias (las mismas que en `00-vision-y-alcance.md` §8 y `05-clientes-y-api.md` §8.1):
 
-1. La fase 4 está terminada.
-2. La réplica de Listas con `/sync` funciona (RF-NUC-161 y RF-LIS-17).
-3. Existe la exportación por hogar (RF-NUC-134).
-4. Pasan las pruebas con Maestro de las pantallas de Listas y Gastos de la aplicación.
-5. La migración definitiva cumple CE-01 y CE-02.
-6. El usuario da su visto bueno expreso.
+1. La fase 4 está terminada, sin contar la réplica de Listas.
+2. Existe la exportación por hogar (RF-NUC-134).
+3. Pasan las pruebas con Maestro de las pantallas de Listas y Gastos de la aplicación.
+4. La migración definitiva cumple CE-01 y CE-02.
+5. El usuario da su visto bueno expreso.
 
-Las condiciones 1 a 4 se comprueban antes de empezar 9.2; la 5, durante el día del corte (9.3), y la 6, antes del paso 8. Hasta entonces killbill sigue en producción y es la única fuente de verdad. La fase 2 se cierra con una migración **de ensayo** en verde (9.1), que no sustituye a killbill; la migración definitiva es la del día del corte. El corte no espera a la publicación en las tiendas (fase 5): la aplicación se instala por TestFlight, por la prueba interna de Google Play o con el APK.
+La réplica de Listas con `/sync` (RF-NUC-161 y RF-LIS-17) **ya no es condición** (decidido el 2026-12-25). Sigue pendiente, sin bloquear el corte, y tampoco lo bloquea la parte de CE-19 que la necesita.
+
+Las condiciones 1 a 3 se comprueban antes de empezar 9.2; la 4, durante el día del corte (9.3), y la 5, antes del paso 8. Hasta entonces killbill sigue en producción y es la única fuente de verdad. La fase 2 se cierra con una migración **de ensayo** en verde (9.1), que no sustituye a killbill; la migración definitiva es la del día del corte. El corte no espera a la publicación en las tiendas (fase 5): la aplicación se instala por TestFlight, por la prueba interna de Google Play o con el APK.
 
 ### 9.1 Ensayos (desde la fase 2 y en los días previos al corte; killbill sigue en uso)
 
@@ -681,6 +682,8 @@ El primer `--dry-run` sobre una copia real se lanza **ya**, sin esperar a ningun
 4. Una importación real de ensayo y una revisión manual con datos reales **en la web**, desde el ordenador y desde el navegador del móvil: saldos, historial, tickets, listas, y el flujo completo de fotografiar un ticket y repartirlo. En los ensayos de la fase 2 la aplicación aún no tiene Listas ni Gastos y la revisión es solo web. En los ensayos previos al corte es obligatorio además emparejar un dispositivo con el servidor de ensayo y repetir la revisión en la aplicación, incluida la lista de la compra sin conexión; al terminar se desvincula, porque la aplicación solo guarda un servidor.
 5. Anotar la duración, que fija la ventana de corte (previsión: menos de 30 minutos en total), y el pico de memoria del proceso de importación (8.1).
 6. Descartar la base de datos de ensayo.
+
+**Ensayo del 2026-12-25.** Se hizo una importación de ensayo con datos reales: todas las verificaciones salieron correctas y repetirla no duplicó nada. Faltaban algunas fotos de tickets, que tampoco estaban en killbill.
 
 ### 9.2 Preparación
 
@@ -797,14 +800,14 @@ La migración no tiene interfaz propia, pero sí consecuencias distintas en cada
 
 | Aspecto | Web | Aplicación (Android e iOS) |
 |---|---|---|
-| Disponible en el corte | Sí, completa desde la fase 2 de `05-clientes-y-api.md` §8.1 | Sí: el corte exige la fase 4 terminada y la réplica de Listas (apartado 9). Se instala por TestFlight, por la prueba interna de Google Play o con el APK; las tiendas llegan en la fase 5 |
+| Disponible en el corte | Sí, completa desde la fase 2 de `05-clientes-y-api.md` §8.1 | Sí: el corte exige la fase 4 terminada, sin contar la réplica de Listas (apartado 9). Se instala por TestFlight, por la prueba interna de Google Play o con el APK; las tiendas llegan en la fase 5 |
 | Ejecutar o vigilar la importación | No hay pantalla; solo la CLI del servidor (imagen `importer`). El informe se lee en el servidor | No |
 | Primer acceso tras el corte | Inicio de sesión con la contraseña de killbill (apartado 7) | Emparejamiento: QR desde `/account/devices` o flujo por navegador del sistema (`/pair`). La contraseña nunca se escribe en la aplicación |
 | Credenciales | Sesión nueva en `core_session` (cookie de Better Auth del mismo origen) | Credencial de dispositivo nueva en `core_device`; nada heredado de killbill |
 | Datos migrados | Completos | Los mismos, por la misma API. Las pantallas `solo web` (administración, importación de CSV, exportación) abren «Abrir en la web» |
 | Tickets antiguos | Se ven desde el gasto (descarga con cookie) | Se ven desde el gasto (descarga con `Authorization`, caché en disco) |
 | Fotografiar un ticket nuevo | `<input capture>`, como en killbill | Cámara del sistema o galería; si no hay cobertura, la foto queda en cola |
-| Listas migradas sin conexión | No (la web requiere conexión, como killbill) | Sí: la primera sincronización descarga la instantánea completa (4.13) |
+| Listas migradas sin conexión | No (la web requiere conexión, como killbill) | Con la réplica, la primera sincronización descarga la instantánea completa (4.13); mientras no exista, solo las listas que la aplicación haya precargado |
 | Notificaciones | Dentro de la web y por correo. Sin push de navegador | Push nativo según `FOGARR_PUSH`. La importación no genera ninguna |
 | Widgets del panel | Muestran los datos migrados sin paso adicional | Ídem |
 | Acceso directo antiguo | Borrar el de killbill de la pantalla de inicio | La aplicación instalada lo sustituye |

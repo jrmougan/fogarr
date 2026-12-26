@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { png } from "../support/images";
 import { createHome } from "../support/nav";
+import { openFilters } from "./filters";
 
 // Ticket y OCR de extremo a extremo en la web (docs/spec/02-gastos.md, apartado 3.3), en
 // escritorio (`chromium`) y en móvil (`mobile`). El servidor lee los tickets con el proveedor
@@ -97,6 +98,7 @@ test("RF-GAS-21, RF-GAS-24, RF-GAS-25, RF-GAS-26, RF-GAS-27, RF-GAS-06, RF-GAS-0
   await test.step("RF-GAS-06, RF-GAS-07: al guardar, el detalle enseña la imagen, el desglose y «Común / Solo X»; el filtro «Con ticket» lo encuentra", async () => {
     await form.getByRole("button", { name: "Guardar gasto" }).click();
     await expect(page).toHaveURL(new RegExp(`${home}/expenses$`));
+    await openFilters(page);
     await page.getByTestId("filter-receipt").check();
     await expect(page).toHaveURL(/receipt=yes/);
     const row = page.getByTestId("expenses-list").locator('[data-expense="ULTRAMARINOS PACA"]');

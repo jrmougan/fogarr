@@ -209,7 +209,14 @@
       "sortLabel": "Orden",
       "sortManual": "Orden de la lista",
       "sortDue": "Por fecha",
-      "highlighted": "Es este"
+      "highlighted": "Es este",
+      "items": "Elementos"
+    },
+    "assign": {
+      "title": "¿Quién se encarga de «{name}»?",
+      "open": "Asignar «{name}»",
+      "change": "«{name}», asignado a {member}. Cambiar",
+      "failed": "«{name}»: {reason}"
     },
     "add": {
       "title": "Añadir a la lista",

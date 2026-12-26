@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createHome } from "../support/nav";
+import { openFilters } from "./filters";
 
 // «Imputar a» (RF-NUC-174): un gasto ya creado se asocia a un elemento o a una vivienda de Mantenimiento,
 // se ve en su ficha y con el filtro, se quita sin borrar el gasto y desaparece al borrarlo. Hogar NUEVO por proyecto. Necesita
@@ -65,7 +66,8 @@ test("RF-NUC-174 (web): imputar un gasto a un elemento, verlo en su ficha y quit
     await page.goto(`${home}/expenses`);
     const list = page.getByTestId("expenses-list");
     await expect(list.locator("[data-expense]")).toHaveCount(2);
-    await page.getByLabel("Vinculado a").selectOption({ label: "Mantenimiento" });
+    await openFilters(page);
+    await page.getByLabel("Vinculado a", { exact: true }).selectOption({ label: "Mantenimiento" });
     await expect(list.locator("[data-expense]")).toHaveCount(1);
     await expect(list.locator('[data-expense="Goma de la puerta"]')).toBeVisible();
   });

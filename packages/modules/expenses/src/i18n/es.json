@@ -264,7 +264,20 @@
       },
       "withReceipt": "Con ticket",
       "origin": "Vinculado a",
-      "originAll": "Cualquiera"
+      "originAll": "Cualquiera",
+      "filters": {
+        "toggle": "Filtros",
+        "toggleMore": "Más filtros",
+        "activeCount": "{count, plural, =1 {1 activo} other {# activos}}",
+        "active": "Filtros activos",
+        "chip": "{label}: {value}",
+        "remove": "Quitar filtro {filter}",
+        "unknown": "no disponible",
+        "loading": "…",
+        "between": "{from} – {to}",
+        "since": "desde {date}",
+        "until": "hasta {date}"
+      }
     },
     "form": {
       "notWritable": "En este estado del hogar no se apuntan ni se cambian gastos. Cuando vuelva a estar activo, podrás hacerlo desde aquí.",
