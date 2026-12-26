@@ -44,6 +44,8 @@ export const adminUserSchema = z.object({
   apiKeyCount: z.number().int(),
   /** Es quien hace la petición. */
   isSelf: z.boolean(),
+  /** @since 58 Perfil de Hermes que le lleva los avisos a Telegram; `null`: ninguno. Falta si la instancia no usa Hermes. */
+  chatProfile: z.string().nullable().optional(),
 });
 export type AdminUser = z.infer<typeof adminUserSchema>;
 
@@ -67,6 +69,9 @@ export type AdminPasswordLink = z.infer<typeof adminPasswordLinkSchema>;
 export const adminUserCreatedSchema = z.object({ user: adminUserSchema, link: adminPasswordLinkSchema });
 export type AdminUserCreated = z.infer<typeof adminUserCreatedSchema>;
 
+/** Nombre de un perfil de Hermes. */
+export const CHAT_PROFILE_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+
 /** Un cambio por petición: así cada uno tiene su confirmación y su rastro. */
 export const adminUserUpdateInputSchema = z
   .object({
@@ -74,6 +79,8 @@ export const adminUserUpdateInputSchema = z
     isInstanceAdmin: z.boolean().optional(),
     /** Solo `true`: quita el segundo factor a quien ha perdido el teléfono y los códigos. */
     removeTwoFactor: z.literal(true).optional(),
+    /** @since 58 Perfil de Hermes que habla con esta persona; `null` deja de avisarla por Telegram. */
+    chatProfile: z.string().trim().regex(CHAT_PROFILE_PATTERN).nullable().optional(),
   })
   .refine((value) => Object.values(value).filter((field) => field !== undefined).length === 1, { message: "indica un único cambio" });
 export type AdminUserUpdateInput = z.infer<typeof adminUserUpdateInputSchema>;
@@ -206,6 +213,14 @@ export const adminMailTestOutputSchema = z.object({
 });
 export type AdminMailTestOutput = z.infer<typeof adminMailTestOutputSchema>;
 
+/** Por qué Hermes no ha entregado un aviso. El texto lo pone el cliente. */
+export const CHAT_ERROR_CODES = ["CONNECTION", "TIMEOUT", "NOT_FOUND", "BUSY", "DELIVERY", "WRONG_ROUTE", "REJECTED", "UNEXPECTED"] as const;
+export type ChatErrorCode = (typeof CHAT_ERROR_CODES)[number];
+
+export const adminChatTestOutputSchema = z.object({ sent: z.boolean(), error: openEnum(CHAT_ERROR_CODES).nullable() });
+export type AdminChatTestOutput = z.infer<typeof adminChatTestOutputSchema>;
+
+const FEATURE_DISABLED_CHAT = { status: 403, message: "Esta instancia no envía avisos a Hermes" } as const;
 const LAST_ADMIN = { status: 409, message: "Tiene que quedar al menos un administrador activo" } as const;
 const USER_DISABLED = { status: 409, message: "La cuenta está desactivada" } as const;
 
@@ -245,8 +260,8 @@ export const adminContract = {
       .output(adminUserCreatedSchema),
     update: base
       .meta({ admin: true, since: SINCE })
-      .errors({ CONFIRMATION_REQUIRED, LAST_ADMIN, USER_DISABLED, CANNOT_DISABLE_SELF: { status: 409, message: "No puedes desactivar tu propia cuenta" } })
-      .route({ method: "PATCH", path: "/admin/users/{userId}", summary: "Desactiva o reactiva una cuenta, concede o retira la administración, o quita su segundo factor" })
+      .errors({ CONFIRMATION_REQUIRED, LAST_ADMIN, USER_DISABLED, CANNOT_DISABLE_SELF: { status: 409, message: "No puedes desactivar tu propia cuenta" }, FEATURE_DISABLED: FEATURE_DISABLED_CHAT, CHAT_PROFILE_TAKEN: { status: 409, message: "Otra cuenta ya usa ese perfil" } })
+      .route({ method: "PATCH", path: "/admin/users/{userId}", summary: "Desactiva o reactiva una cuenta, concede o retira la administración, quita su segundo factor o fija su perfil de Hermes" })
       .input(userParams.and(adminUserUpdateInputSchema))
       .output(adminUserUpdateOutputSchema),
     createResetLink: base
@@ -255,6 +270,12 @@ export const adminContract = {
       .route({ method: "POST", path: "/admin/users/{userId}/reset-link", successStatus: 201, summary: "Genera un enlace de un solo uso para fijar la contraseña; se devuelve UNA vez" })
       .input(userParams)
       .output(adminPasswordLinkSchema),
+    testChat: base
+      .meta({ admin: true, since: 58 })
+      .errors({ FEATURE_DISABLED: FEATURE_DISABLED_CHAT, CHAT_PROFILE_MISSING: { status: 409, message: "La cuenta no tiene un perfil asignado" } })
+      .route({ method: "POST", path: "/admin/users/{userId}/chat-test", summary: "Envía ahora un aviso de prueba a esa persona por Telegram y dice si ha salido" })
+      .input(userParams)
+      .output(adminChatTestOutputSchema),
   },
   adminDevices: {
     list: base

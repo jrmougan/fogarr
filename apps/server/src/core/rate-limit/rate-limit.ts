@@ -58,6 +58,8 @@ export const EMAIL_CONFIRM_RULE: RateLimitRule = { limit: 10, windowMs: 10 * 60_
 export const INVITE_MAIL_RULE: RateLimitRule = { limit: 10, windowMs: 60 * 60_000 };
 /** Correo de prueba desde `/admin/status`: 5 por USUARIO en 10 minutos (RF-NUC-05). */
 export const TEST_MAIL_RULE: RateLimitRule = { limit: 5, windowMs: 10 * 60_000 };
+/** Avisos de prueba por Telegram, por administrador. */
+export const TEST_CHAT_RULE: RateLimitRule = { limit: 10, windowMs: 10 * 60_000 };
 /**
  * Enlaces de contraseña que genera un ADMINISTRADOR (cuentas nuevas y restablecimientos): 20 en 10
  * minutos entre los dos (RF-NUC-18). Frena lo que se puede hacer con una sesión robada.

@@ -604,7 +604,8 @@
           "admin_householdQuotaSet": "Espacio de un hogar cambiado desde la administración",
           "admin_settingsChanged": "Ajustes de la instalación cambiados",
           "admin_backupRequested": "Copia de seguridad pedida",
-          "admin_confirmationFailed": "Contraseña incorrecta al confirmar una acción de administración"
+          "admin_confirmationFailed": "Contraseña incorrecta al confirmar una acción de administración",
+          "admin_chatProfileSet": "Perfil de Telegram cambiado desde la administración"
         },
         "reasons": {
           "PASSWORD_CHANGED": "Al cambiar la contraseña",
@@ -863,6 +864,14 @@
       "backupFailed": {
         "title": "La copia de seguridad ha fallado",
         "body": "La copia automática no se ha podido hacer. Las anteriores siguen ahí. Mira el motivo en «Administración → Copias». No volveremos a avisar hasta que una salga bien y otra falle"
+      },
+      "chat": {
+        "account": "Revisa tu cuenta en fogarr",
+        "test": "Aviso de prueba: fogarr ya puede avisarte por aquí"
+      },
+      "adminChatProfileChanged": {
+        "title": "Ha cambiado dónde recibes los avisos por Telegram",
+        "body": "Quien administra esta instalación ha cambiado el perfil de Hermes de tu cuenta. Si no te lo esperabas, habla con esa persona"
       }
     },
     "activity": {
@@ -2015,7 +2024,33 @@
         "devicesEmpty": "No tiene ningún dispositivo vinculado",
         "deviceRevokeBody": "La aplicación de ese dispositivo dejará de funcionar al momento y borrará los datos que guarda. Los demás dispositivos no cambian",
         "enableBodyPending": "Todavía no había fijado su contraseña y su enlace ya no sirve: después de reactivarla, genera otro",
-        "remove2faSessions": "Se cerrará su sesión en todos los navegadores y tendrá que volver a entrar"
+        "remove2faSessions": "Se cerrará su sesión en todos los navegadores y tendrá que volver a entrar",
+        "chat": {
+          "title": "Avisos por Telegram",
+          "hint": "Escribe el perfil de Hermes que habla con {name}. fogarr usa su ruta «fogarr-perfil»",
+          "label": "Perfil de Hermes",
+          "invalid": "Usa minúsculas, números, guiones y guiones bajos",
+          "save": "Guardar",
+          "remove": "Dejar de avisar",
+          "saved": "Guardado. Envía un aviso de prueba para comprobar que llega",
+          "removed": "fogarr ya no le avisa por Telegram",
+          "taken": "Otra cuenta ya usa ese perfil",
+          "test": "Enviar aviso de prueba",
+          "testing": "Enviando…",
+          "sent": "Hermes ha entregado el aviso",
+          "failed": "No ha llegado. {error}",
+          "wait": "{minutes, plural, one {Demasiadas pruebas seguidas. Vuelve a intentarlo en # minuto} other {Demasiadas pruebas seguidas. Vuelve a intentarlo en # minutos}}",
+          "errors": {
+            "CONNECTION": "fogarr no puede conectar con Hermes. Revisa su dirección y que la red deje pasar",
+            "TIMEOUT": "Hermes no ha respondido a tiempo",
+            "NOT_FOUND": "Hermes no reconoce el envío. Revisa el nombre del perfil, que exista su ruta y que el secreto sea el mismo",
+            "BUSY": "Hermes está ocupado. Prueba dentro de un minuto",
+            "DELIVERY": "Hermes lo ha recibido, pero no ha podido enviarlo a Telegram",
+            "WRONG_ROUTE": "Hermes ha respondido, pero no lo entrega tal cual. Revisa que la ruta tenga «deliver_only»",
+            "REJECTED": "Hermes ha rechazado el envío",
+            "UNEXPECTED": "Ha fallado algo inesperado"
+          }
+        }
       },
       "households": {
         "privacy": "Aquí ves cuántos hogares hay y cuánto ocupan. No se puede ver lo que hay dentro: ni gastos, ni listas, ni ficheros",
@@ -2114,6 +2149,7 @@
       "about": "Avisos de",
       "push": "Aplicación",
       "email": "Correo",
+      "chat": "Telegram",
       "cell": "{channel}: {name}, en {household}",
       "emailHint": "Correo: sale a los 15 minutos si no lo has visto, y puede llevar otros más recientes; de los recordatorios, solo los vencidos",
       "failed": "No se ha guardado el cambio. {reason}"

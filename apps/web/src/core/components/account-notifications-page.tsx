@@ -7,7 +7,7 @@ import { failureText } from "@/core/api";
 import { Button, Card, Icon, Switch, SwitchField } from "@/ui";
 import { QueryNote } from "./admin-parts";
 
-type Channel = "push" | "email";
+type Channel = "push" | "email" | "chat";
 type RowChange = NonNullable<NotificationPreferencesSetInput["rows"]>[number];
 
 /** Un hogar: silenciarlo entero o elegir, por canal, qué avisa. Cada interruptor se guarda al pulsarlo. */
@@ -85,7 +85,7 @@ function HouseholdPreferences({ household, channels }: { household: HouseholdNot
 
 function Preferences({ data }: { data: NotificationPreferences }) {
   const t = useTranslations();
-  const channels = (["push", "email"] as const).filter((channel) => data.channels[channel]);
+  const channels = (["push", "email", "chat"] as const).filter((channel) => data.channels[channel]);
   if (channels.length === 0) {
     return (
       <p className="text-sm" data-testid="preferences-no-channels">

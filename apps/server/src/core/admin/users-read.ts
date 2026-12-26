@@ -3,6 +3,7 @@ import type { AdminUser, AdminUserListInput } from "@fogarr/core/contract";
 import { NotFoundError } from "@fogarr/core/kernel";
 import { accountIdOf, SSO_PROVIDER_ID } from "@/core/auth";
 import { instantFromDb, keysetPage, toPage, type DB } from "@/core/db";
+import { isChatActive } from "@/core/notifications";
 import { adminConfig } from "./config";
 
 export const userNotFound = () => new NotFoundError("Usuario no encontrado");
@@ -36,6 +37,7 @@ function userQuery(db: Kysely<DB>, now: Date) {
       "core_user.disabledAt",
       "core_user.isInstanceAdmin",
       "core_user.twoFactorEnabled",
+      "core_user.chatProfile",
     ])
     .select((eb) => [
       eb.exists(eb.selectFrom("core_two_factor as f").select("f.id").whereRef("f.userId", "=", "core_user.id").where("f.verified", "=", true)).as("hasFactor"),
@@ -121,6 +123,7 @@ function toAdminUser(row: UserRow, byUserId: string): AdminUser {
     deviceCount: row.deviceCount ?? 0,
     apiKeyCount: row.apiKeyCount ?? 0,
     isSelf: row.id === byUserId,
+    ...(isChatActive() ? { chatProfile: row.chatProfile } : {}),
   };
 }
 

@@ -28,7 +28,7 @@ export function adminTransaction<T>(byUserId: string, change: (trx: Transaction<
   return result;
 }
 
-export type AccountNotice = "adminPasswordLink" | "adminTwoFactorRemoved" | "adminDeviceRevoked" | "adminAccountEnabled";
+export type AccountNotice = "adminPasswordLink" | "adminTwoFactorRemoved" | "adminDeviceRevoked" | "adminAccountEnabled" | "adminChatProfileChanged";
 
 /**
  * Avisa a la persona de lo que un administrador ha hecho con su cuenta, en la misma transacción. Va
