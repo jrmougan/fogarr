@@ -58,8 +58,8 @@ antiguo solo se retira con `/api/v2`.
 ## Comprobación
 
 - `pnpm api:check`: falla si `openapi.json` no está regenerado, ante un cambio de la lista
-  «prohibido» respecto a la última instantánea publicada (`packages/api/snapshots/`; hoy
-  aún no hay ninguna), o si el contrato cambió y `API_REVISION` no subió.
+  «prohibido» respecto a la última instantánea publicada (`packages/api/snapshots/`; se
+  añade una con cada versión del servidor), o si el contrato cambió y `API_REVISION` no subió.
 - `pnpm check` completo: `packages/api/src/contract.test.ts` exige los metadatos de cada
   procedimiento y su coherencia con los descriptores.
 - `git status`: `openapi.json`, `revision.ts` y `CHANGES.md` van en el mismo commit que el
