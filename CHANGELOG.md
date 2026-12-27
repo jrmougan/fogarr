@@ -10,8 +10,15 @@ sección **Migración**.
 
 ## [Sin publicar]
 
+## [0.1.0] - 2026-12-27
+
+Primera versión publicada. Imagen: `ghcr.io/jrmougan/fogarr:0.1.0`.
+
 ### Añadido
 
+- Avisos en Telegram a través de tu propio Hermes Agent (`docs/hermes.md`): quien administra asigna a cada cuenta su
+  perfil y puede enviar un aviso de prueba, y cada persona elige qué le avisa por ahí. Sin `FOGARR_HERMES_URL` no
+  existe. Requiere la API revisión 58.
 - Con el correo configurado, cada persona puede verificar y cambiar el correo de su cuenta en «Seguridad». El cambio
   vale al abrir, con la sesión iniciada, el enlace que llega al nuevo, y se avisa al anterior. El enlace que da
   cuenta a alguien que ya figura en el hogar también se puede enviar por correo. Requiere la API revisión 57.

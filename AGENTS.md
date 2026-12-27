@@ -218,7 +218,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   instalación lo pide `/setup` si `FOGARR_URL` no es local (`isLocalUrl`): `FOGARR_SETUP_TOKEN` o uno derivado de
   `FOGARR_SECRET` (`setupCodeOf`), que `main.ts` escribe en el registro: es la ÚNICA excepción a no registrar secretos.
   «Primeros pasos» (`@/core/first-steps`) guarda su estado en `core_member.preferences` y solo lo abren
-  el asistente y `admitMember`. Faltan: publicar la imagen (la guía compila en local; la propuesta dice
+  el asistente y `admitMember`. Faltan: pasar la guía a la imagen publicada (hoy compila en local; la propuesta dice
   qué cambia), el paso de las notificaciones, los enlaces a las tiendas, la tarjeta en la aplicación
   y medir los requisitos en una Raspberry Pi. Nadie ha probado un certificado real de Let's Encrypt. Sus
   decisiones están confirmadas (2026-12-23) en la propuesta.
