@@ -779,7 +779,7 @@ Supuestos (los que siguen abiertos llevan **[S]** en el texto), ninguno sobre Ga
 3. `emailVerified = true` para usuarios migrados y longitud mínima de contraseña solo al cambiarla (4.2, 7). *Resuelta (2026-12-20):* sí a las dos.
 4. `guestTokenHash` no se migra (apartado 5). El enlace del invitado no se regenera mientras la entrada de invitados siga aplazada (`0008`, punto 4).
 5. *Resuelto (2026-12-20):* el mecanismo para forzar `reset: true` en `/sync` tras una importación con dispositivos emparejados (8.3) es `resetSyncLog` (RF-NUC-161).
-6. La imagen `importer` se publica junto a la normal con la etiqueta `<versión>-importer`, de modo que la migración no obligue a construir la imagen en local (8.1). *Resuelta (2026-12-20):* así. Falta añadirlo al flujo `server-release`.
+6. La imagen `importer` se publica junto a la normal con la etiqueta `<versión>-importer`, de modo que la migración no obligue a construir la imagen en local (8.1). *Resuelta (2026-12-20):* así; la publica el flujo `server-release` desde la 0.1.1.
 
 Preguntas para el usuario:
 

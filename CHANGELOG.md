@@ -10,6 +10,12 @@ sección **Migración**.
 
 ## [Sin publicar]
 
+## [0.1.1] - 2026-12-27
+
+### Añadido
+
+- Imagen `ghcr.io/jrmougan/fogarr:0.1.1-importer`: la normal más lo necesario para `fogarr import-killbill`.
+
 ## [0.1.0] - 2026-12-27
 
 Primera versión publicada. Imagen: `ghcr.io/jrmougan/fogarr:0.1.0`.

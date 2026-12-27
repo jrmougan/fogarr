@@ -72,8 +72,7 @@ No pases por `/setup`: la importación trae los usuarios y el asistente queda de
 
 ## 4. Simulación
 
-Desde el repositorio (o con la imagen `importer` de la misma versión:
-`docker build -f docker/Dockerfile --target importer …`):
+Desde el repositorio (o con la imagen publicada `ghcr.io/jrmougan/fogarr:<versión>-importer`, desde la 0.1.1):
 
 ```bash
 pnpm --filter @fogarr/server cli import-killbill \
