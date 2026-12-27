@@ -51,3 +51,22 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      # La misma imagen con `mysql2`, para `fogarr import-killbill` (docs/spec/07-migracion-desde-killbill.md, 8.1).
+      - id: meta-importer
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/fogarr
+          flavor: |
+            latest=false
+            suffix=-importer
+          tags: type=semver,pattern={{version}},value=${{ steps.version.outputs.value }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          target: importer
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta-importer.outputs.tags }}
+          labels: ${{ steps.meta-importer.outputs.labels }}
+          cache-from: type=gha

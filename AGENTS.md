@@ -1017,8 +1017,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   (`docs/cambios/2026-12-24-importador-solo-killbill-crea.md`, decisiones confirmadas el 2026-12-25; API revisión 55, `expenses/0016`): llevan `awaitsImport`, que todo lo que
   cree gastos de series o prometa fechas respeta. `--finalize` importa por última vez, las activa y sella.
   Versiones de killbill admitidas: `KNOWN_KILLBILL_MIGRATIONS`, y el SQL de cada una en `fixtures/killbill-migrations.sql`.
-  Faltan: los avatares con imagen,
-  `lists_item_history` y la imagen `importer` publicada. Su prueba de integración necesita `FOGARR_TEST_KILLBILL_MYSQL_URL` (MySQL 8.0;
+  Faltan: los avatares con imagen
+  y `lists_item_history`. La imagen `<versión>-importer` la publica `server-release`. Su prueba de integración necesita `FOGARR_TEST_KILLBILL_MYSQL_URL` (MySQL 8.0;
   en local se salta con un aviso, en CI falla). Sus decisiones conservadoras están
   confirmadas (`0013`, apartado 2).
 - Imagen Docker: 279 MB (arm64), ya con Better Auth, `sharp` (sus binarios nativos y
