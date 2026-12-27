@@ -2,7 +2,7 @@ import { truncate } from "@fogarr/core/lib/text";
 import { isUnresolvedIssue } from "@fogarr/module-maintenance/domain/issues";
 import type { TenantDb } from "@/core/db";
 import type { HouseholdContext } from "@/core/kernel";
-import { cancelPendingEmail, notify } from "@/core/notifications";
+import { cancelPendingDelivery, notify } from "@/core/notifications";
 import { issueRef, type IssueRow } from "./issue-records";
 
 // Avisos de las incidencias (apartado 8.4), en la transacción de quien escribe. Nadie recibe el de
@@ -42,7 +42,7 @@ export async function notifyIssueWritten(ctx: HouseholdContext, tx: TenantDb, ro
 
 /** Cerrada o borrada: lo que se avisó de ella y aún no ha salido por correo ya no hace falta. */
 export const forgetIssueNotices = (tx: TenantDb, issueId: string): Promise<void> =>
-  cancelPendingEmail(tx, { types: ["maintenance.issue.urgentReported", "maintenance.issue.assigned", "maintenance.issue.commented", "maintenance.issue.resolved"], ref: issueRef(issueId) });
+  cancelPendingDelivery(tx, { types: ["maintenance.issue.urgentReported", "maintenance.issue.assigned", "maintenance.issue.commented", "maintenance.issue.resolved"], ref: issueRef(issueId) });
 
 /** A quien la abrió. Reabrirla y volver a resolverla es otro aviso. */
 export const notifyIssueResolved = (ctx: HouseholdContext, tx: TenantDb, row: IssueRow): Promise<void> =>

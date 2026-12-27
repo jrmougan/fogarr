@@ -8,7 +8,7 @@ import { removeDocumentsFor } from "@/core/documents";
 import { emit } from "@/core/events";
 import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
-import { cancelPendingEmail, notify } from "@/core/notifications";
+import { cancelPendingDelivery, notify } from "@/core/notifications";
 import { requirePermission } from "@/core/permissions";
 import { releaseAttachments, setAttachments } from "./attachment-links";
 import { canManageLog, lockVehicle, readVehicle, refOf, requireManageLog, sourceOf, todayOf, writableVehicle, type VehicleRow } from "./common";
@@ -124,7 +124,7 @@ async function announceStatus(ctx: HouseholdContext, tx: TenantDb, vehicle: Vehi
 const readingOf = (issueId: string, date: PlainDate, km: number | null) => ({ sourceType: "issue", sourceId: issueId, source: "ISSUE", date, km }) as const;
 
 /** Resuelta o borrada: que alguien la apuntó ya no hace falta por correo. */
-const forgetReported = (tx: TenantDb, issueId: string): Promise<void> => cancelPendingEmail(tx, { types: ["vehicles.issue.reported"], ref: refOf("issue", issueId) });
+const forgetReported = (tx: TenantDb, issueId: string): Promise<void> => cancelPendingDelivery(tx, { types: ["vehicles.issue.reported"], ref: refOf("issue", issueId) });
 
 /** A quien conduce el vehículo y a quien administra el hogar, salvo a quien la apunta (RF-VEH-18 a). */
 async function notifyReported(ctx: HouseholdContext, tx: TenantDb, vehicle: VehicleRow, issue: { id: string; title: string }): Promise<void> {

@@ -190,6 +190,41 @@ describe("RF-NUC-18 (web): usuarios", () => {
     await waitFor(() => expect(screen.getByTestId("admin-user-done").textContent).not.toBe(""));
   });
 
+  it("RF-NUC-178: el perfil de Telegram se valida, se guarda, se prueba y se quita; sin Hermes no se enseña", async () => {
+    await showUser();
+    expect(screen.queryByTestId("admin-chat")).toBeNull();
+    cleanup();
+
+    let user: AdminUser = { ...USER, chatProfile: null };
+    const bodies: object[] = [];
+    let answer: object = { sent: false, error: "NOT_FOUND" };
+    await show(<AdminUserPage userId="u2" />, async (request, path) => {
+      if (path.endsWith("/devices")) return Response.json({ items: [], nextCursor: null });
+      if (path.endsWith("/chat-test")) return Response.json(answer);
+      if (request.method !== "PATCH") return Response.json(user);
+      const body = (await request.json()) as { chatProfile: string | null };
+      bodies.push(body);
+      user = { ...user, ...body };
+      return Response.json({ user, revoked: { sessions: 0, devices: 0, apiKeys: 0 } });
+    });
+    const field = await screen.findByLabelText("Perfil de Hermes");
+    expect(screen.queryByRole("button", { name: "Enviar aviso de prueba" })).toBeNull();
+    await userEvent.type(field, "Mi Pareja");
+    await userEvent.click(within(screen.getByTestId("admin-chat")).getByRole("button", { name: "Guardar" }));
+    expect(screen.getByRole("alert").textContent).toContain("Usa minúsculas");
+    expect(bodies).toEqual([]);
+    await userEvent.clear(field);
+    await userEvent.type(field, " leo ");
+    await userEvent.click(within(screen.getByTestId("admin-chat")).getByRole("button", { name: "Guardar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Enviar aviso de prueba" }));
+    expect((await screen.findByTestId("admin-chat-failed")).textContent).toContain("Hermes no reconoce el envío");
+    answer = { sent: true, error: null };
+    await userEvent.click(screen.getByRole("button", { name: "Enviar aviso de prueba" }));
+    await waitFor(() => expect(screen.getByTestId("admin-chat-done").textContent).toBe("Hermes ha entregado el aviso"));
+    await userEvent.click(screen.getByRole("button", { name: "Dejar de avisar" }));
+    await waitFor(() => expect(bodies).toEqual([{ chatProfile: "leo" }, { chatProfile: null }]));
+  });
+
   it("si falta confirmar, pide la contraseña, repite la acción sola y no deja la contraseña en ninguna caché", async () => {
     let confirmed = false;
     const sent: unknown[] = [];

@@ -7,6 +7,7 @@ import { getRootDb } from "@/core/db/root";
 import type { Translate } from "@/core/i18n";
 import type { Actor, HouseholdContext } from "@/core/kernel";
 import { isMailActive } from "@/core/mail";
+import { isChatActive } from "./chat/state";
 import { notificationsConfig } from "./notifications.service";
 import { loadPreferences } from "./preference-store";
 import { isPushActive } from "./push/state";
@@ -27,16 +28,16 @@ interface Membership {
   icon: string | null;
 }
 
-const CHANNELS: readonly OptionalChannel[] = ["PUSH", "EMAIL"];
+const CHANNELS: readonly OptionalChannel[] = ["PUSH", "EMAIL", "CHAT"];
 
 function present(household: Membership, moduleIds: ReadonlySet<string>, preferences: readonly PreferenceRow[], { translate }: Options): HouseholdNotificationPreferences {
-  const row = (scope: string, name: string, icon: string) => ({ scope, name, icon, push: chosenFor(preferences, scope, "PUSH"), email: chosenFor(preferences, scope, "EMAIL") });
+  const row = (scope: string, name: string, icon: string) => ({ scope, name, icon, push: chosenFor(preferences, scope, "PUSH"), email: chosenFor(preferences, scope, "EMAIL"), chat: chosenFor(preferences, scope, "CHAT") });
   return {
     householdId: household.householdId,
     name: household.name,
     type: household.type,
     icon: household.icon,
-    muted: isMuted(preferences, "PUSH") && isMuted(preferences, "EMAIL"),
+    muted: isMuted(preferences),
     rows: [
       row(REMINDERS_SCOPE, translate("core.reminders.title"), "Bell"),
       ...notificationsConfig()
@@ -73,7 +74,7 @@ async function modulesFor(root: Kysely<DB>, households: readonly Membership[]): 
 export async function getNotificationPreferences(actor: Actor, options: Options): Promise<NotificationPreferences> {
   const channels = { push: isPushActive(), email: isMailActive() };
   const { userId } = actor;
-  if (!userId) return { channels, pushDeviceCount: 0, households: [] };
+  if (!userId) return { channels: { ...channels, chat: false }, pushDeviceCount: 0, households: [] };
   const root = getRootDb();
   // Una clave de API limitada a un hogar solo ve ese.
   const only = actor.apiKey?.householdId ?? null;
@@ -88,13 +89,15 @@ export async function getNotificationPreferences(actor: Actor, options: Options)
     .orderBy("h.createdAt")
     .orderBy("h.id")
     .execute();
-  const [modules, preferencesOf, devices] = await Promise.all([
+  const [modules, preferencesOf, devices, chatUser] = await Promise.all([
     modulesFor(root, households),
     loadPreferences(root, households.map(({ householdId }) => ({ householdId, userId }))),
     root.selectFrom("core_device").select("id").where("userId", "=", userId).where("revokedAt", "is", null).where("pushToken", "is not", null).execute(),
+    root.selectFrom("core_user").select("chatProfile").where("id", "=", userId).executeTakeFirst(),
   ]);
   return {
-    channels,
+    // Quien no tiene un perfil de Hermes asignado no recibe nada por ahí: no se le enseña la columna.
+    channels: { ...channels, chat: isChatActive() && Boolean(chatUser?.chatProfile) },
     pushDeviceCount: devices.length,
     households: households.map((household) => present(household, modules.get(household.householdId) ?? new Set(), preferencesOf({ householdId: household.householdId, userId }), options)),
   };
@@ -112,6 +115,7 @@ export async function setNotificationPreferences(actor: Actor, ctx: HouseholdCon
   const chosen = (input.rows ?? []).flatMap((row) => [
     ...(row.push === undefined ? [] : [{ scope: row.scope as string, channel: "PUSH" as const, enabled: row.push }]),
     ...(row.email === undefined ? [] : [{ scope: row.scope as string, channel: "EMAIL" as const, enabled: row.email }]),
+    ...(row.chat === undefined ? [] : [{ scope: row.scope as string, channel: "CHAT" as const, enabled: row.chat }]),
   ]);
   if (input.muted) chosen.push(...CHANNELS.map((channel) => ({ scope: MUTE_SCOPE, channel, enabled: false })));
 

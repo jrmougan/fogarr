@@ -6,6 +6,14 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 58 (sin publicar)
+
+Avisos en Telegram a través de Hermes (`docs/cambios/2026-12-26-avisos-por-hermes.md`; RF-NUC-178).
+
+- `notificationPreferences.get` y `.set` ganan `chat` en los canales y en cada fila.
+- Las cuentas de `adminUsers` ganan `chatProfile` (solo si la instancia usa Hermes) y `adminUsers.update` lo admite: 403 `FEATURE_DISABLED` y 409 `CHAT_PROFILE_TAKEN`.
+- Nuevo `adminUsers.testChat` (409 `CHAT_PROFILE_MISSING`).
+
 ## Revisión 57 (sin publicar)
 
 Verificar y cambiar el correo de la cuenta (`docs/cambios/2026-12-25-flecos-del-correo.md`; RF-NUC-176 y RF-NUC-177).

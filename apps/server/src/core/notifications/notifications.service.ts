@@ -9,6 +9,7 @@ import { loadVisibilityRules, membersWhoSee, whereRefVisible, type VisibilityRul
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission, requireWritingActor } from "@/core/permissions";
 import { isMailActive } from "@/core/mail";
+import { isChatActive, kickChatDelivery } from "./chat/state";
 import { kickEmailDelivery } from "./email/state";
 import { isPushActive, kickPushDelivery } from "./push/state";
 import { admits, isAccountNotice, ownerOf, type OptionalChannel } from "./scope";
@@ -66,8 +67,8 @@ export interface NotifyInput {
   /** Con la misma clave y el mismo destinatario solo existe UNA notificación (RF-NUC-96). */
   dedupeKey?: string;
   /**
-   * `false`: el aviso se queda dentro de fogarr y nunca sale por push, aunque el destinatario
-   * tenga un dispositivo con avisos activados. Por defecto, `true`.
+   * `false`: el aviso se queda dentro de fogarr y nunca sale por push, por correo ni por
+   * chat, aunque el destinatario tenga por dónde recibirlo. Por defecto, `true`.
    */
   push?: boolean;
   /** `false`: nunca por correo. `push: false` lo implica: es «solo dentro de fogarr». Por defecto, `true`. */
@@ -230,28 +231,31 @@ export async function notifyFrom(source: NotifySource, input: NotifyInput): Prom
         dedupeKey: input.dedupeKey ?? null,
         pushStatus: channels.push.has(recipientMemberId) ? ("PENDING" as const) : ("SKIPPED" as const),
         ...(channels.email.has(recipientMemberId) ? { emailStatus: "PENDING" as const, emailNextAttemptAt } : { emailStatus: "SKIPPED" as const, emailNextAttemptAt: null }),
+        chatStatus: channels.chat.has(recipientMemberId) ? ("PENDING" as const) : ("SKIPPED" as const),
         createdAt: now,
       })),
     )
     .onConflict((conflict) => conflict.doNothing())
-    .returning(["pushStatus", "emailStatus"])
+    .returning(["pushStatus", "emailStatus", "chatStatus"])
     .execute();
   // Un duplicado (`dedupeKey`) no se inserta y tampoco se vuelve a enviar.
   if (inserted.some((row) => row.pushStatus === "PENDING")) kickPushDelivery();
+  if (inserted.some((row) => row.chatStatus === "PENDING")) kickChatDelivery();
   if (emailNextAttemptAt === null && inserted.some((row) => row.emailStatus === "PENDING")) kickEmailDelivery();
 }
 
-/** Destinatarios a los que este aviso sale además por push y por correo: canal activo, medio al que enviarlo y sin haberlo apagado. */
+/** Destinatarios a los que este aviso sale además por push, por correo y por chat: canal activo, medio al que enviarlo y sin haberlo apagado. */
 async function channelsOf(
   source: NotifySource,
   input: NotifyInput,
   members: readonly { id: string; userId: string | null }[],
   recipients: readonly string[],
-): Promise<{ push: Set<string>; email: Set<string> }> {
-  const none = { push: new Set<string>(), email: new Set<string>() };
+): Promise<Record<"push" | "email" | "chat", Set<string>>> {
+  const none = { push: new Set<string>(), email: new Set<string>(), chat: new Set<string>() };
   const push = input.push !== false && isPushActive();
   const email = input.push !== false && input.email !== false && isMailActive();
-  if (!push && !email) return none;
+  const chat = input.push !== false && isChatActive();
+  if (!push && !email && !chat) return none;
   const wanted = new Set(recipients);
   const accounts = members.flatMap((member) => (member.userId !== null && wanted.has(member.id) ? [{ memberId: member.id, userId: member.userId }] : []));
   const preferences = await source.db
@@ -260,7 +264,7 @@ async function channelsOf(
     .where("userId", "in", accounts.map((account) => account.userId))
     .execute();
   const willing = (channel: OptionalChannel) => accounts.filter(({ userId }) => admits(preferences.filter((row) => row.userId === userId), input.type, channel));
-  const [forPush, forEmail] = [push ? willing("PUSH") : [], email ? willing("EMAIL") : []];
+  const [forPush, forEmail, forChat] = [push ? willing("PUSH") : [], email ? willing("EMAIL") : [], chat ? willing("CHAT") : []];
 
   // Los dispositivos y las cuentas son del usuario (tablas globales): se leen sin acotar, fuera de
   // la transacción de quien avisa salvo que la dé (`source.rootDb`).
@@ -286,25 +290,33 @@ async function channelsOf(
           .where("disabledAt", "is", null)
           .where("email", "is not", null)
           .execute();
+  const chats =
+    forChat.length === 0
+      ? []
+      : await root
+          .selectFrom("core_user")
+          .select("id")
+          .where("id", "in", forChat.map((account) => account.userId))
+          .where("disabledAt", "is", null)
+          .where("chatProfile", "is not", null)
+          .execute();
   const pick = (from: typeof accounts, userIds: Set<string>) => new Set(from.filter((account) => userIds.has(account.userId)).map((account) => account.memberId));
-  return { push: pick(forPush, new Set(devices.map((device) => device.userId))), email: pick(forEmail, new Set(mailboxes.map((user) => user.id))) };
+  return {
+    push: pick(forPush, new Set(devices.map((device) => device.userId))),
+    email: pick(forEmail, new Set(mailboxes.map((user) => user.id))),
+    chat: pick(forChat, new Set(chats.map((user) => user.id))),
+  };
 }
 
 /**
- * Lo que decía un aviso ya se ha resuelto: si aún esperaba para salir por correo, no sale. En la
- * transacción de la escritura que lo resuelve y ANTES de crear otro aviso de lo mismo. La bandeja no
- * cambia.
+ * Lo que decía un aviso ya se ha resuelto: si aún esperaba para salir por correo o para reintentarse
+ * por chat, no sale. En la transacción de la escritura que lo resuelve y ANTES de crear otro aviso de
+ * lo mismo. La bandeja no cambia.
  */
-export async function cancelPendingEmail(tx: TenantDb, { types, ref }: { types: readonly string[]; ref: EntityRef }): Promise<void> {
-  await tx
-    .updateTable("core_notification")
-    .set({ emailStatus: "SKIPPED", emailNextAttemptAt: null })
-    .where("emailStatus", "=", "PENDING")
-    .where("type", "in", [...types])
-    .where("refModule", "=", ref.moduleId)
-    .where("refType", "=", ref.entityType)
-    .where("refId", "=", ref.entityId)
-    .execute();
+export async function cancelPendingDelivery(tx: TenantDb, { types, ref }: { types: readonly string[]; ref: EntityRef }): Promise<void> {
+  const about = () => tx.updateTable("core_notification").where("type", "in", [...types]).where("refModule", "=", ref.moduleId).where("refType", "=", ref.entityType).where("refId", "=", ref.entityId);
+  await about().set({ emailStatus: "SKIPPED", emailNextAttemptAt: null }).where("emailStatus", "=", "PENDING").execute();
+  await about().set({ chatStatus: "SKIPPED", chatNextAttemptAt: null }).where("chatStatus", "=", "PENDING").execute();
 }
 
 /**

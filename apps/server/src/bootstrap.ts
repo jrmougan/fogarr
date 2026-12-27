@@ -2,7 +2,7 @@
 // las piezas que `main.ts` sirve. El núcleo no importa `@/modules/*`; lo recibe aquí
 // (02-arquitectura-modular.md, apartado 3.5). No abre conexiones ni puertos.
 import type { JobDef } from "@/core/kernel";
-import { configureOcr, insecureUrlWarning, isLocalUrl, oidcAutoRegisterWarning, publicConfigOf, SERVER_VERSION, setupCodeOf, toAuthEnv, toMailEnv, toOcrEnv, toRuntimeEnv, type Env } from "@/core/config";
+import { configureOcr, insecureUrlWarning, isLocalUrl, oidcAutoRegisterWarning, publicConfigOf, SERVER_VERSION, setupCodeOf, toAuthEnv, toHermesEnv, toMailEnv, toOcrEnv, toRuntimeEnv, type Env } from "@/core/config";
 import { resolveApiKeyAccess } from "@/core/api-keys";
 import { activityPruneJob } from "@/core/activity";
 import { configureEntityVisibility } from "@/core/entity-visibility";
@@ -30,7 +30,7 @@ import { logger, type Actor, type ModuleRegistry } from "@/core/kernel";
 import { maintenanceCleanupJob } from "@/core/maintenance";
 import { configureMail, createSmtpTransport } from "@/core/mail";
 import { createMcpCatalog, createMcpHandler } from "@/core/mcp";
-import { configureNotifications, configurePush, createExpoPushProvider, emailJobs, pushJobs, stopPushKicks } from "@/core/notifications";
+import { chatJobs, configureChat, configureNotifications, configurePush, createExpoPushProvider, emailJobs, pushJobs, stopPushKicks } from "@/core/notifications";
 import { API_KEY_REQUEST_RULE, BEARER_FAILURE_RULE, clientKey, consumeRateLimit } from "@/core/rate-limit";
 import { configureReminders, remindersScanJob } from "@/core/reminders";
 import { configureSync, syncPruneJob } from "@/core/sync";
@@ -62,7 +62,7 @@ export interface Bootstrapped extends AppDeps {
  * copia automática se declara sin programación: no se ejecuta sola. Los del canal push
  * (`core.notifications.deliver`, `.receipts` y `.testPush`) solo existen con `FOGARR_PUSH=expo`.
  */
-export function coreJobs(env: Pick<Env, "FOGARR_ACTIVITY_RETENTION_DAYS" | "FOGARR_BACKUP_CRON" | "FOGARR_BACKUP_KEEP" | "FOGARR_DATA_DIR" | "FOGARR_PUSH"> & Partial<Pick<Env, "FOGARR_SMTP_URL">>): JobDef[] {
+export function coreJobs(env: Pick<Env, "FOGARR_ACTIVITY_RETENTION_DAYS" | "FOGARR_BACKUP_CRON" | "FOGARR_BACKUP_KEEP" | "FOGARR_DATA_DIR" | "FOGARR_PUSH"> & Partial<Pick<Env, "FOGARR_SMTP_URL" | "FOGARR_HERMES_URL">>): JobDef[] {
   return [
     attachmentsPurgeJob,
     maintenanceCleanupJob,
@@ -91,6 +91,8 @@ export function coreJobs(env: Pick<Env, "FOGARR_ACTIVITY_RETENTION_DAYS" | "FOGA
     ...pushJobs(env.FOGARR_PUSH),
     // Correo (RF-NUC-92): solo con FOGARR_SMTP_URL.
     ...(env.FOGARR_SMTP_URL ? [...emailJobs, passwordResetMailJob, accountEmailJob] : []),
+    // Telegram a través de Hermes (RF-NUC-178): solo con FOGARR_HERMES_URL.
+    ...(env.FOGARR_HERMES_URL ? chatJobs : []),
   ];
 }
 
@@ -340,6 +342,14 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     translator,
     defaultLocale: config.defaultLocale,
     insecure: mailEnv?.tls === "off" && !isLocalUrl(`http://${mailEnv.host.includes(":") ? `[${mailEnv.host}]` : mailEnv.host}`),
+    enqueue: (job, payload) => runner.enqueue(job, payload),
+  });
+  // Telegram a través de Hermes (RF-NUC-178): sin `FOGARR_HERMES_URL`, apagado del todo.
+  configureChat({
+    hermes: toHermesEnv(env),
+    publicUrl: authEnv.publicUrl,
+    translator,
+    defaultLocale: config.defaultLocale,
     enqueue: (job, payload) => runner.enqueue(job, payload),
   });
   // Trabajos de hogar de los módulos: no visitan los hogares de un módulo retirado.

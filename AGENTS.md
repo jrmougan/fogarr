@@ -27,6 +27,7 @@ implementar algo, lee su especificación.
 | Núcleo amplio y módulos finos, orden de las fases y cuándo se apaga killbill | `docs/decisiones/0014-nucleo-amplio-y-hoja-de-ruta.md` |
 | Cómo se encajan los agentes (MCP) y cómo declara sus herramientas un módulo | `docs/arquitectura/05-clientes-y-api.md`, apartado 2.6 |
 | Cómo se instala, actualiza y restaura (para quien no programa) | `docs/instalacion.md` |
+| Avisos en Telegram con Hermes: por qué y cómo se configura | `docs/decisiones/0015-telegram-con-hermes.md` y `docs/hermes.md` |
 | Cómo se emite y se entrega un evento, y qué garantiza el bus | `docs/decisiones/0010-bus-de-eventos.md` |
 
 Si el código y la documentación se contradicen, se corrige uno de los dos en el mismo cambio.
@@ -418,10 +419,16 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   silencia; `reminders`; un módulo; `household`). `email: false` renuncia al correo; `push: false`, también. El trabajo
   `core.notifications.email` espera 15 minutos, junta los de una persona y hogar, vuelve a comprobar acceso y preferencias (el
   push también) y reserva las filas antes de enviar. Lo privado va sin título (`email/privacy.ts`). Quien resuelve algo ya
-  avisado llama a `cancelPendingEmail` en su transacción. «He olvidado la contraseña» no espera a nada que dependa de la
+  avisado llama a `cancelPendingDelivery` en su transacción. «He olvidado la contraseña» no espera a nada que dependa de la
   cuenta, y su token se crea al enviar (`users/password-reset-request.service.ts`). Las pruebas usan un SMTP FALSO
   (`core/testing/smtp.ts`, `apps/web/e2e/support/fake-smtp-server.mjs`): NADIE ha probado uno real. Faltan: las preferencias en
   la aplicación (los *hooks* existen). Sus decisiones están confirmadas (2026-12-24) en la propuesta.
+- **Telegram a través de Hermes** (RF-NUC-178; `@/core/notifications/chat`, API revisión 58, migración `core/0033`;
+  `docs/cambios/2026-12-26-avisos-por-hermes.md`): canal `CHAT`, apagado sin `FOGARR_HERMES_URL`. Sale por él lo que iría
+  por push, al perfil de `core_user.chatProfile`, que solo asigna `/admin/users/{id}`. Hermes apunta el identificador de un
+  envío ANTES de entregarlo: `chatFailures` va en él y solo sube cuando Hermes confirma el fallo (502), nunca tras un corte.
+  Lo que se comprueba antes de enviar (correo y chat) está en `still-worth.ts`; quien resuelve algo ya avisado llama a
+  `cancelPendingDelivery`, que vale para los dos. Las pruebas usan un Hermes FALSO (`core/testing/hermes.ts`): NADIE ha probado uno real.
 - **Push** (RF-NUC-91; `@/core/notifications/push`, API revisión 18;
   `docs/cambios/2026-12-10-app-notificaciones-y-push.md`): `devices.setPushToken` y
   `.clearPushToken` (solo credencial de dispositivo) y `devices.testPush`; `notify()` deja
@@ -972,7 +979,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
   (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y si el widget de Listas de la aplicación
   se iguala al de la web.
-- Trazabilidad: `pnpm spec:check` da 397 de 455, con Verificar y cambiar el correo (RF-NUC-176 y 177), Listas para comprar mejor y organizar (RF-LIS-19 a 30), el correo y las preferencias de avisos (RF-NUC-49, 92 y 94), la cuenta y el ciclo de vida del hogar (RF-NUC-14, 17, 26, 28, 33, 141 y 172), con «Primeros pasos» y el código de instalación, «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (62 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (134 del núcleo, con la actividad y la búsqueda, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 398 de 456, con los avisos en Telegram (RF-NUC-178), Verificar y cambiar el correo (RF-NUC-176 y 177), Listas para comprar mejor y organizar (RF-LIS-19 a 30), el correo y las preferencias de avisos (RF-NUC-49, 92 y 94), la cuenta y el ciclo de vida del hogar (RF-NUC-14, 17, 26, 28, 33, 141 y 172), con «Primeros pasos» y el código de instalación, «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (62 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (135 del núcleo, con la actividad y la búsqueda, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»).

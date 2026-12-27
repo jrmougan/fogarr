@@ -15,14 +15,14 @@ const household = (householdId: string, name: string, muted = false): HouseholdN
   icon: null,
   muted,
   rows: [
-    { scope: "reminders", name: "Recordatorios", icon: "Bell", push: true, email: true },
-    { scope: "expenses", name: "Gastos", icon: "Receipt", push: true, email: false },
+    { scope: "reminders", name: "Recordatorios", icon: "Bell", push: true, email: true, chat: true },
+    { scope: "expenses", name: "Gastos", icon: "Receipt", push: true, email: false, chat: true },
   ],
 });
 
 /** Servidor de mentira: guarda como el de verdad y deja retener o rechazar cada escritura. */
 async function show(change: Partial<NotificationPreferences> = {}, onSet?: (index: number) => Promise<Response | undefined>) {
-  const state: NotificationPreferences = { channels: { push: true, email: true }, pushDeviceCount: 1, households: [household("h1", "Casa"), household("h2", "Playa")], ...change };
+  const state: NotificationPreferences = { channels: { push: true, email: true, chat: false }, pushDeviceCount: 1, households: [household("h1", "Casa"), household("h2", "Playa")], ...change };
   const saved: NotificationPreferencesSetInput[] = [];
   await renderWithApp(<AccountNotificationsPage />, {
     fetch: async (request) => {
@@ -90,14 +90,21 @@ describe("RF-NUC-94 (web): preferencias de avisos", () => {
   });
 
   it("la columna de un canal que la instancia no tiene no se enseña, ni se menciona el correo", async () => {
-    await show({ channels: { push: true, email: false } });
+    await show({ channels: { push: true, email: false, chat: false } });
     const table = within(screen.getByRole("table", { name: "Avisos de Casa" }));
     expect(table.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["Avisos de", "Aplicación"]);
     expect(screen.getByTestId("account-notifications").textContent).not.toMatch(/correo/i);
   });
 
+  it("RF-NUC-178: la columna de Telegram sale con un perfil asignado y se guarda sola", async () => {
+    const saved = await show({ channels: { push: false, email: false, chat: true } });
+    await userEvent.click(control("Telegram: Gastos, en Casa"));
+    expect(control("Telegram: Gastos, en Casa").checked).toBe(false);
+    await waitFor(() => expect(saved).toEqual([{ householdId: "h1", rows: [{ scope: "expenses", chat: false }] }]));
+  });
+
   it("sin ningún canal lo explica y no ofrece controles", async () => {
-    await show({ channels: { push: false, email: false } });
+    await show({ channels: { push: false, email: false, chat: false } });
     expect(screen.getByTestId("preferences-no-channels").textContent).toContain("solo llegan a la bandeja");
     expect(screen.queryByRole("switch")).toBeNull();
   });

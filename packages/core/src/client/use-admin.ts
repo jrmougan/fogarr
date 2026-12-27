@@ -75,6 +75,11 @@ export function useUpdateAdminUser() {
   );
 }
 
+/** Aviso de prueba por Telegram a una cuenta. Que no salga es una respuesta, no un error. */
+export function useSendTestChat() {
+  return useMutation(useCoreApi().adminUsers.testChat.mutationOptions());
+}
+
 /** Dispositivos vinculados de una cuenta. */
 export function useAdminDevices(userId: string) {
   const api = useCoreApi();

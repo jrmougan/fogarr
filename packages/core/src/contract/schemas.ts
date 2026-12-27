@@ -836,16 +836,21 @@ export const householdNotificationPreferencesSchema = z.object({
   name: z.string(),
   type: openEnum(HOUSEHOLD_TYPES),
   icon: z.string().nullable(),
-  /** «Silenciar este hogar»: ni push ni correo. Las filas conservan lo elegido. */
+  /** «Silenciar este hogar»: ni push, ni correo, ni Telegram. Las filas conservan lo elegido. */
   muted: z.boolean(),
   /** «Recordatorios» y un módulo activo y accesible por fila, con el nombre ya traducido. */
-  rows: z.array(z.object({ scope: z.string(), name: z.string(), icon: z.string(), push: z.boolean(), email: z.boolean() })),
+  rows: z.array(z.object({ scope: z.string(), name: z.string(), icon: z.string(), push: z.boolean(), email: z.boolean(), /** @since 58 */ chat: z.boolean() })),
 });
 export type HouseholdNotificationPreferences = z.infer<typeof householdNotificationPreferencesSchema>;
 
 export const notificationPreferencesSchema = z.object({
   /** Canales que existen en esta instancia: la columna de uno que no, no se enseña. */
-  channels: z.object({ push: z.boolean(), email: z.boolean() }),
+  channels: z.object({
+    push: z.boolean(),
+    email: z.boolean(),
+    /** @since 58 Telegram a través de Hermes: solo con un perfil asignado a MI cuenta. */
+    chat: z.boolean(),
+  }),
   /** Mis dispositivos con los avisos activados. */
   pushDeviceCount: z.number().int(),
   households: z.array(householdNotificationPreferencesSchema),
@@ -857,7 +862,7 @@ export const notificationPreferencesSetInputSchema = z.object({
   householdId: z.string().min(1).max(64),
   muted: z.boolean().optional(),
   rows: z
-    .array(z.object({ scope: z.enum([REMINDERS_SCOPE, ...MODULE_IDS]), push: z.boolean().optional(), email: z.boolean().optional() }))
+    .array(z.object({ scope: z.enum([REMINDERS_SCOPE, ...MODULE_IDS]), push: z.boolean().optional(), email: z.boolean().optional(), /** @since 58 */ chat: z.boolean().optional() }))
     .max(20)
     .optional(),
 });

@@ -2,7 +2,7 @@ import type { MaintenanceAssigneeMode } from "@fogarr/module-maintenance/domain/
 import { createId } from "@fogarr/core/lib/ids";
 import type { TenantDb } from "@/core/db";
 import type { HouseholdContext } from "@/core/kernel";
-import { cancelPendingEmail, notify } from "@/core/notifications";
+import { cancelPendingDelivery, notify } from "@/core/notifications";
 import { removeRotationFrom, upsertRotationFrom } from "@/core/rotations";
 import { sourceOf } from "./common";
 import { invalid } from "./errors";
@@ -76,7 +76,7 @@ export async function saveAssignment(ctx: HouseholdContext, tx: TenantDb, taskId
 }
 
 /** Hecha, saltada o borrada: el aviso de que se la asignaron ya no hace falta por correo. */
-export const forgetAssigned = (tx: TenantDb, taskId: string): Promise<void> => cancelPendingEmail(tx, { types: ["maintenance.task.assigned"], ref: taskRef(taskId) });
+export const forgetAssigned = (tx: TenantDb, taskId: string): Promise<void> => cancelPendingDelivery(tx, { types: ["maintenance.task.assigned"], ref: taskRef(taskId) });
 
 /** «Te han asignado una tarea», a los asignados fijos nuevos que no sean quien escribe (apartado 8.4). */
 export async function notifyAssigned(ctx: HouseholdContext, tx: TenantDb, row: TaskRow, added: readonly string[]): Promise<void> {

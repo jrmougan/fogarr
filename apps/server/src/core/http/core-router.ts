@@ -17,6 +17,7 @@ import {
   updateAdminUser,
   type AdminCall,
   confirmAdmin,
+  sendTestChat,
   sendTestMail,
   type ConfirmableCall,
 } from "@/core/admin";
@@ -509,6 +510,7 @@ export const coreRouter = api.core.router({
     create: api.core.adminUsers.create.handler(async ({ input, context }) => createAdminUser(await confirmableCall(context), input)),
     update: api.core.adminUsers.update.handler(async ({ input: { userId, ...change }, context }) => updateAdminUser(await confirmableCall(context), userId, change)),
     createResetLink: api.core.adminUsers.createResetLink.handler(async ({ input, context }) => createAdminResetLink(await confirmableCall(context), input.userId)),
+    testChat: api.core.adminUsers.testChat.handler(({ input, context }) => sendTestChat(adminCall(context), input.userId)),
   },
   adminDevices: {
     list: api.core.adminDevices.list.handler(({ input, context }) => listAdminDevices(adminCall(context), input.userId)),

@@ -56,6 +56,7 @@ export const SECURITY_EVENT_KINDS = [
   "admin.resetLinkCreated",
   "admin.twoFactorRemoved",
   "admin.deviceRevoked",
+  "admin.chatProfileSet",
   "admin.householdQuotaSet",
   "admin.settingsChanged",
   "admin.backupRequested",

@@ -36,6 +36,7 @@ export {
   useInstanceStatus,
   useRevokeAdminDevice,
   useRunAdminBackup,
+  useSendTestChat,
   useSendTestMail,
   useSetAdminSettings,
   useUpdateAdminHousehold,

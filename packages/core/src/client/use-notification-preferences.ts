@@ -9,7 +9,7 @@ export function applyPreferenceChange(preferences: NotificationPreferences, chan
     muted: change.muted ?? household.muted,
     rows: household.rows.map((row) => {
       const next = change.rows?.find((candidate) => candidate.scope === row.scope);
-      return next ? { ...row, push: next.push ?? row.push, email: next.email ?? row.email } : row;
+      return next ? { ...row, push: next.push ?? row.push, email: next.email ?? row.email, chat: next.chat ?? row.chat } : row;
     }),
   });
   return { ...preferences, households: preferences.households.map((household) => (household.householdId === change.householdId ? apply(household) : household)) };

@@ -12,6 +12,7 @@ export type AdminEventKind =
   | "admin.resetLinkCreated"
   | "admin.twoFactorRemoved"
   | "admin.deviceRevoked"
+  | "admin.chatProfileSet"
   | "admin.householdQuotaSet"
   | "admin.settingsChanged"
   | "admin.backupRequested"

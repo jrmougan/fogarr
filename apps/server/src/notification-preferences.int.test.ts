@@ -38,11 +38,11 @@ describe.skipIf(!integrationDatabaseAvailable())("preferencias de avisos (Postgr
     await h.db().insertInto("core_member_module_access").values({ householdId: casa.id, memberId: h.memberOf(casa, berta), moduleId: "vehicles", access: "NONE" }).execute();
     const reply = await berta.send("GET", PREFERENCES);
     expect(reply.status, reply.text).toBe(200);
-    expect(reply.json).toMatchObject({ channels: { push: true, email: true }, pushDeviceCount: 1 });
+    expect(reply.json).toMatchObject({ channels: { push: true, email: true, chat: false }, pushDeviceCount: 1 });
     expect(reply.json.households.map((item: { householdId: string }) => item.householdId)).toEqual([casa.id, playa.id]);
     const { rows, muted, name } = householdIn(reply, casa);
     expect([name, muted]).toEqual(["Casa", false]);
-    expect(rows[0]).toEqual({ scope: "reminders", name: "Recordatorios", icon: "Bell", push: true, email: true });
+    expect(rows[0]).toEqual({ scope: "reminders", name: "Recordatorios", icon: "Bell", push: true, email: true, chat: true });
     expect(rows.slice(1).map((row: { scope: string }) => row.scope).sort()).toEqual(["expenses", "lists", "maintenance"]);
     expect(rows.find((row: { scope: string }) => row.scope === "lists")).toMatchObject({ name: "Listas", push: true, email: false });
   });
@@ -65,7 +65,7 @@ describe.skipIf(!integrationDatabaseAvailable())("preferencias de avisos (Postgr
     expect(rowsBefore.find((row: { scope: string }) => row.scope === "lists")).toMatchObject({ push: true, email: true });
     expect(rowsBefore.find((row: { scope: string }) => row.scope === "reminders")).toMatchObject({ push: false, email: true });
     for (let time = 0; time < 2; time += 1) expect((await h.prefer(berta, casa.id, { muted: true })).json).toMatchObject({ muted: true, rows: rowsBefore });
-    expect(await preferenceRows(berta, casa)).toHaveLength(4);
+    expect(await preferenceRows(berta, casa)).toHaveLength(5);
     expect((await h.prefer(berta, casa.id, { muted: false })).json).toMatchObject({ muted: false, rows: rowsBefore });
     expect(householdIn(await berta.send("GET", PREFERENCES), casa).rows).toEqual(rowsBefore);
     // Ni el otro hogar ni la otra persona notan nada.
@@ -143,8 +143,8 @@ describe.skipIf(!integrationDatabaseAvailable())("preferencias de avisos (Postgr
     const left = await ana.send("DELETE", `/api/v1/households/${casa.id}/members/${h.memberOf(casa, berta)}`);
     expect(left.status, left.text).toBe(200);
     expect(await preferenceRows(berta, casa)).toEqual([]);
-    expect(await preferenceRows(berta, playa)).toHaveLength(2);
-    expect(await preferenceRows(ana, casa)).toHaveLength(2);
+    expect(await preferenceRows(berta, playa)).toHaveLength(3);
+    expect(await preferenceRows(ana, casa)).toHaveLength(3);
     expect((await berta.send("GET", PREFERENCES)).json.households).toHaveLength(1);
   });
 });

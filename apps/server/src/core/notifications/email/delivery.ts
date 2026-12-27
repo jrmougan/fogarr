@@ -1,19 +1,16 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Notification } from "@fogarr/core/contract";
-import { REMINDERS_SCOPE } from "@fogarr/core/contract";
 import { isModuleId, type EntityRef } from "@fogarr/core/kernel";
 import { tenantDb } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
-import { documentReadersFrom } from "@/core/document-access";
 import { isOpenToHousehold } from "@/core/entity-visibility";
 import { defineJob } from "@/core/jobs";
 import { logger, type JobDef } from "@/core/kernel";
 import { isMailActive, MailError, mailSettings, mailTranslator, sendMail, webUrl, type MailContent, type MailItem } from "@/core/mail";
-import { notificationsConfig, renderNotifications, visibleNotifications, type NotificationRow } from "../notifications.service";
-import { loadPreferences } from "../preference-store";
-import { admits, isAccountNotice, scopeOf } from "../scope";
+import { notificationsConfig, renderNotifications, type NotificationRow } from "../notifications.service";
+import { isAccountNotice } from "../scope";
+import { stillWorthSending } from "../still-worth";
 import { mayNameInMail } from "./privacy";
-import { isReminderNoticeCurrent, reminderIdOf } from "./reminders";
 import { EMAIL_DELIVER_JOB } from "./state";
 
 // Entrega del canal `EMAIL` (docs/spec/01-nucleo.md, RF-NUC-92). Un correo por destinatario, hogar y
@@ -177,32 +174,6 @@ async function recipientOf({ householdId, recipientMemberId }: Group): Promise<R
   return row?.email ? { ...row, email: row.email } : null;
 }
 
-/** De lo reservado, lo que todavía hay que decirle: sin leer, vigente, visible para él y sin apagar. */
-async function stillWorthSending(rows: readonly ClaimedRow[], { householdId, recipientMemberId }: Group, { userId }: Recipient): Promise<ClaimedRow[]> {
-  const root = getRootDb();
-  const preferencesOf = await loadPreferences(root, [{ householdId, userId }]);
-  const wanted = await visibleNotifications(rows.filter((row) => row.readAt === null && admits(preferencesOf({ householdId, userId }), row.type, "EMAIL")));
-
-  const reminderIds = wanted.flatMap((row) => reminderIdOf(row.dedupeKey) ?? []);
-  const reminders =
-    reminderIds.length === 0
-      ? []
-      : await root.selectFrom("core_reminder").select(["id", "status", "dueDate", "dueAt", "snoozedUntil"]).where("householdId", "=", householdId).where("id", "in", reminderIds).execute();
-  const reminderById = new Map(reminders.map((reminder) => [reminder.id, reminder]));
-
-  const readableDocuments = new Map<string, boolean>();
-  for (const { refModule, refType, refId } of wanted) {
-    if (refModule !== "core" || refType !== "document" || refId === null || readableDocuments.has(refId)) continue;
-    const readers = await documentReadersFrom(tenantDb(root, householdId), refId, { disabledModules: notificationsConfig().disabledModules });
-    readableDocuments.set(refId, readers.includes(recipientMemberId));
-  }
-  return wanted.filter(
-    (row) =>
-      (scopeOf(row.type) !== REMINDERS_SCOPE || isReminderNoticeCurrent(row, reminderById.get(reminderIdOf(row.dedupeKey) ?? ""))) &&
-      (row.refModule !== "core" || row.refType !== "document" || readableDocuments.get(row.refId ?? "") === true),
-  );
-}
-
 const entityOf = ({ refModule, refType, refId }: NotificationRow): EntityRef | null =>
   refModule !== null && refType !== null && refId !== null && isModuleId(refModule) ? { moduleId: refModule, entityType: refType, entityId: refId } : null;
 
@@ -303,7 +274,7 @@ export async function deliverPendingEmail({ now, signal }: DeliverEmailOptions):
     const claimed = await claim(group, now);
     if (claimed.length === 0) continue;
     const recipient = await recipientOf(group);
-    const rows = recipient ? await stillWorthSending(claimed, group, recipient) : [];
+    const rows = recipient ? await stillWorthSending(claimed, { ...group, userId: recipient.userId }, "EMAIL") : [];
     const dropped = claimed.filter((row) => !rows.includes(row));
     await finish(dropped.map((row) => row.id), "SKIPPED");
     result.skipped += dropped.length;

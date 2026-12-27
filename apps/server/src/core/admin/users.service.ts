@@ -1,6 +1,6 @@
 import type { Kysely, Transaction } from "kysely";
 import type { AdminPasswordLink, AdminUser, AdminUserCreated, AdminUserCreateInput, AdminUserListInput, AdminUserUpdateInput, AdminUserUpdateOutput } from "@fogarr/core/contract";
-import { FIRST_PASSWORD_TTL_MS, initialModules, PolicyError, RateLimitedError, type ModuleId } from "@fogarr/core/kernel";
+import { FeatureDisabledError, FIRST_PASSWORD_TTL_MS, initialModules, PolicyError, RateLimitedError, type ModuleId } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
 import { revokeUserApiKeys } from "@/core/api-keys";
 import { instantFromDb, jsonb, type DB } from "@/core/db";
@@ -9,6 +9,7 @@ import { deletePendingPairings, revokeUserDevices } from "@/core/devices";
 import { insertOwnedHousehold } from "@/core/households";
 import { recordAdminEvent, requireInstanceAdmin, type AdminEventKind } from "@/core/instance";
 import { revokeUserInvites } from "@/core/invites";
+import { isChatActive } from "@/core/notifications";
 import { ADMIN_PASSWORD_LINK_RULE, consumeRateLimit } from "@/core/rate-limit";
 import { cancelEmailLinks, deletePasswordResets, deletePendingChallenges, insertUser, issuePasswordReset, lockUser, PASSWORD_RESET_TTL_MS, passwordResetLink, removeTwoFactor } from "@/core/users";
 import { adminConfig, type AdminCall, type ConfirmableCall } from "./config";
@@ -211,8 +212,25 @@ export async function updateAdminUser(call: ConfirmableCall, userId: string, inp
     const target = await lockUser(trx, userId);
     if (!target || target.isGuest) throw userNotFound();
     const isDisabled = target.disabledAt !== null;
-    const update = (values: { disabledAt: Date | null } | { isInstanceAdmin: boolean }) =>
+    const update = (values: { disabledAt: Date | null } | { isInstanceAdmin: boolean } | { chatProfile: string | null }) =>
       trx.updateTable("core_user").set({ ...values, updatedAt: now }).where("id", "=", userId).execute();
+
+    if (input.chatProfile !== undefined) {
+      const chatProfile = input.chatProfile;
+      const current = await trx.selectFrom("core_user").select("chatProfile").where("id", "=", userId).executeTakeFirstOrThrow();
+      // Quitarlo se puede siempre; asignarlo, solo si sirve de algo.
+      if (chatProfile !== null && !isChatActive()) throw new FeatureDisabledError("Esta instancia no envía avisos a Hermes");
+      if (current.chatProfile === chatProfile) return finish();
+      // Las escrituras de administración van de una en una (`lockInstanceAdmins`): nadie lo ocupa entre mirar y escribir.
+      if (chatProfile !== null && (await trx.selectFrom("core_user").select("id").where("chatProfile", "=", chatProfile).executeTakeFirst())) {
+        throw new PolicyError("CHAT_PROFILE_TAKEN", "Otra cuenta ya usa ese perfil");
+      }
+      await update({ chatProfile });
+      await record("admin.chatProfileSet");
+      // Sus avisos salen ahora por otro sitio, que elige otra persona: tiene que saberlo.
+      await notifyAccountOwner(trx, "adminChatProfileChanged", { userId, byUserId, now });
+      return finish();
+    }
 
     if (input.disabled === true) {
       if (userId === byUserId) throw new PolicyError("CANNOT_DISABLE_SELF", "No puedes desactivar tu propia cuenta");
