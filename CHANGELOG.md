@@ -10,6 +10,8 @@ sección **Migración**.
 
 ## [Sin publicar]
 
+## [0.1.2] - 2026-12-29
+
 ### Añadido
 
 - Herramientas MCP para el día a día:
