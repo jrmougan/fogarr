@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
@@ -14,9 +14,9 @@ export interface FakeHermes {
 }
 
 /**
- * Webhook de Hermes de mentira, con lo que importa del de verdad (`gateway/platforms/webhook.py`, v1.0.0):
- * una ruta por perfil, el mismo 404 para una ruta y una firma malas, y el identificador apuntado ANTES
- * de entregar, de modo que repetir una entrega que falló responde `duplicate`.
+ * Webhook de Hermes de mentira, con lo que importa del de verdad (`gateway/platforms/webhook.py`, v1.1.2):
+ * una ruta por perfil, el mismo 404 para una ruta y una firma malas, y cada envío reconocido por lo que
+ * cubre la firma (hora y cuerpo), no por `X-Request-ID`. Uno que falla se olvida, para poder repetirlo.
  */
 export async function startFakeHermes(options: { secret: string; profiles: readonly string[] }): Promise<FakeHermes> {
   const seen = new Set<string>();
@@ -40,9 +40,10 @@ export async function startFakeHermes(options: { secret: string; profiles: reado
     const next = fake.next(profile);
     if (next !== null && typeof next === "object") return void answer(next.status, { error: "no" }, next.headers);
     if (next === "agent") return void answer(202, { status: "accepted" });
-    if (seen.has(`${profile}:${deliveryId}`)) return void answer(200, { status: "duplicate" });
-    seen.add(`${profile}:${deliveryId}`);
+    const identity = `${profile}:${createHash("sha256").update(`${timestamp}.${body}`).digest("hex")}`;
+    if (seen.has(identity)) return void answer(200, { status: "duplicate" });
     if (next === "failed") return void answer(502, { status: "error", error: "Delivery failed" });
+    seen.add(identity);
     fake.delivered.push({ profile, text: String((JSON.parse(body) as { text?: unknown }).text) });
     if (next === "lost") return void request.socket.destroy();
     answer(200, { status: "delivered" });

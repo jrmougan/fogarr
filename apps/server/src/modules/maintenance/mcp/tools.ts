@@ -8,10 +8,11 @@ import { createChore, listChores } from "../server/chores.service";
 import { todayOf } from "../server/common";
 import { listContracts } from "../server/contracts.service";
 import { createIntervention, getAssetHistory } from "../server/interventions.service";
-import { createIssue, listIssues } from "../server/issues.service";
-import { completeTask } from "../server/task-occurrences.service";
+import { followIssue } from "../server/issue-follow-up";
+import { createIssue, getIssue, listIssues, resolveIssue } from "../server/issues.service";
+import { completeTask, skipTask } from "../server/task-occurrences.service";
 import { createTask, listTasks } from "../server/tasks.service";
-import { assetId, completeTaskInput, createAssetInput, createChoreInput, createTaskInput, propertyId, recordInterventionInput, reportIssueInput } from "./schemas";
+import { assetId, completeTaskInput, createAssetInput, createChoreInput, createTaskInput, issueId, propertyId, recordInterventionInput, reportIssueInput, resolveIssueInput, skipTaskInput, updateIssueInput } from "./schemas";
 
 // Herramientas MCP de Mantenimiento (docs/spec/06-mantenimiento.md, RF-MAN-52, RF-MAN-65 y apartado
 // 5.4). Cada una llama a los MISMOS servicios que las rutas de `api/router.ts`; hogar, módulo,
@@ -61,11 +62,21 @@ export const maintenanceTools: readonly McpTool[] = [
   defineMcpTool({
     name: "maintenance_complete_task",
     title: "Completar una tarea de mantenimiento",
-    description: `Marca como hecha la vez que toca de una tarea: deja el trabajo en el historial y, si se repite, programa la siguiente (la devuelve en task). No se puede deshacer. Repetirla con los mismos datos no duplica nada; si otra persona la cerró antes, falla con OCCURRENCE_ALREADY_CLOSED. ${CONFIRM_COST}`,
+    description: `Marca como hecha la vez que toca de una tarea: deja el trabajo en el historial y, si se repite, programa la siguiente (la devuelve en task). No se puede deshacer. Repetirla con los mismos datos no duplica nada; si otra persona la cerró antes, falla con OCCURRENCE_ALREADY_CLOSED. Si esta vez no se va a hacer, maintenance_skip_task. ${CONFIRM_COST}`,
     access: "write",
     permission: "maintenance.task.complete",
     input: completeTaskInput,
     handler: (ctx, input, run) => completeTask(ctx, { ...input, householdId: ctx.householdId }, run.t),
+  }),
+  defineMcpTool({
+    name: "maintenance_skip_task",
+    title: "Saltar una tarea de mantenimiento",
+    description:
+      "Salta la vez que toca de una tarea que NO se ha hecho ni se va a hacer: «este año no toca». Si se repite, programa la siguiente (nextDueDate); si es puntual, queda terminada (status DONE), así que confírmalo antes. No se puede deshacer ni deja trabajo en el historial. Si se ha hecho, maintenance_complete_task. Si esa vez ya estaba cerrada, falla con OCCURRENCE_ALREADY_CLOSED y no salta la siguiente; outcome dice si se hizo (COMPLETED) o se saltó (SKIPPED).",
+    access: "write",
+    permission: "maintenance.task.complete",
+    input: skipTaskInput,
+    handler: (ctx, input, run) => skipTask(ctx, { ...input, householdId: ctx.householdId }, run.t),
   }),
   defineMcpTool({
     name: "maintenance_list_assets",
@@ -108,7 +119,7 @@ export const maintenanceTools: readonly McpTool[] = [
   defineMcpTool({
     name: "maintenance_record_intervention",
     title: "Registrar un trabajo hecho",
-    description: `Apunta en el historial un trabajo ya hecho que no viene de una tarea: una reparación, una instalación, una mejora. Si corresponde a una tarea pendiente, usa maintenance_complete_task; si es por una avería ya apuntada, indica su issueId. ${CONFIRM_COST}`,
+    description: `Apunta en el historial un trabajo ya hecho que no viene de una tarea: una reparación, una instalación, una mejora. Si corresponde a una tarea pendiente, usa maintenance_complete_task; si es por una avería ya apuntada, indica su issueId y, si con eso queda arreglada, usa mejor maintenance_resolve_issue. ${CONFIRM_COST}`,
     access: "write",
     idempotencyKey: "required",
     permission: "maintenance.intervention.create",
@@ -118,7 +129,7 @@ export const maintenanceTools: readonly McpTool[] = [
   defineMcpTool({
     name: "maintenance_report_issue",
     title: "Abrir una incidencia",
-    description: "Apunta una avería o un desperfecto de la casa para seguirlo hasta que se arregle. Mira antes con maintenance_list_issues si ya está apuntado. Para algo ya arreglado, maintenance_record_intervention; para algo que se hace cada cierto tiempo, maintenance_create_task.",
+    description: "Apunta una avería o un desperfecto de la casa para seguirlo hasta que se arregle. Mira antes con maintenance_list_issues si ya está apuntado; si lo está, maintenance_update_issue o maintenance_resolve_issue. Para algo ya arreglado que no estaba apuntado, maintenance_record_intervention; para algo que se hace cada cierto tiempo, maintenance_create_task.",
     access: "write",
     idempotencyKey: "required",
     permission: "maintenance.issue.create",
@@ -128,7 +139,7 @@ export const maintenanceTools: readonly McpTool[] = [
   defineMcpTool({
     name: "maintenance_list_issues",
     title: "Listar incidencias",
-    description: `Averías y desperfectos de la casa con su gravedad (severity), su estado, quién se encarga, el profesional y la visita (appointmentAt). Sin filtros, las que siguen sin resolver, de la más grave a la más leve. Si nextCursor no es null hay más. ${UNTRUSTED}`,
+    description: `Averías y desperfectos de la casa con su gravedad (severity), su estado, quién se encarga, el profesional y la visita (appointmentAt). Sin filtros, las que siguen sin resolver, de la más grave a la más leve. La descripción, los comentarios y los trabajos, en maintenance_get_issue. Si nextCursor no es null hay más. ${UNTRUSTED}`,
     access: "read",
     permission: "maintenance.issue.read",
     input: z.object({
@@ -142,6 +153,33 @@ export const maintenanceTools: readonly McpTool[] = [
       limit,
     }),
     handler: (ctx, input, run) => listIssues(ctx, input, run.t),
+  }),
+  defineMcpTool({
+    name: "maintenance_get_issue",
+    title: "Ver una incidencia",
+    description: `Una incidencia entera: descripción, comentarios, cómo se resolvió (resolution), los trabajos ya apuntados en ella (interventions) y a qué estados puede pasarla la persona (allowedStatuses). ${UNTRUSTED}`,
+    access: "read",
+    permission: "maintenance.issue.read",
+    input: z.object({ issueId }),
+    handler: (ctx, input, run) => getIssue(ctx, { ...input, householdId: ctx.householdId }, run.t),
+  }),
+  defineMcpTool({
+    name: "maintenance_update_issue",
+    title: "Seguir una incidencia",
+    description: "Cambia el estado, la gravedad, la descripción, quién se encarga, el profesional o la visita de una incidencia, también para descartarla o reabrirla. Envía solo lo que cambia. Si ya está arreglada, maintenance_resolve_issue. Una cerrada solo puede pasar a OPEN: a otro estado, falla con INVALID_ISSUE_TRANSITION y no cambia nada.",
+    access: "write",
+    permission: "maintenance.issue.updateOwn",
+    input: updateIssueInput,
+    handler: (ctx, input, run) => followIssue(ctx, input, run.t),
+  }),
+  defineMcpTool({
+    name: "maintenance_resolve_issue",
+    title: "Resolver una incidencia",
+    description: `Cierra una incidencia ya arreglada («ya está arreglada la persiana») y, con intervention, apunta a la vez el trabajo que la arregló. Búscala antes con maintenance_list_issues. Si no se va a arreglar, maintenance_update_issue con DISCARDED. Si ya estaba cerrada, falla con INVALID_ISSUE_TRANSITION sin apuntar nada. Se puede reabrir con maintenance_update_issue, pero el trabajo y su gasto se quedan. ${CONFIRM_COST}`,
+    access: "write",
+    permission: "maintenance.issue.update",
+    input: resolveIssueInput,
+    handler: (ctx, input, run) => resolveIssue(ctx, { ...input, householdId: ctx.householdId }, run.t),
   }),
   defineMcpTool({
     name: "maintenance_list_contracts",
@@ -162,7 +200,7 @@ export const maintenanceTools: readonly McpTool[] = [
   defineMcpTool({
     name: "maintenance_list_chores",
     title: "Listar las tareas del hogar",
-    description: `Tareas cotidianas que se repiten (basura, limpieza, lavadoras), por vencimiento, con a quién le toca (reminder.assigneeMemberIds), quién va después (reminder.rotation.nextMemberId) y la última vez que se hizo. Para marcar una, core_complete_reminder con su reminder.id. ${UNTRUSTED}`,
+    description: `Tareas cotidianas que se repiten (basura, limpieza, lavadoras), por vencimiento, con a quién le toca (reminder.assigneeMemberIds), quién va después (reminder.rotation.nextMemberId) y la última vez que se hizo. Para marcar una, core_complete_reminder con su reminder.id; si esta vez no toca, core_skip_reminder. ${UNTRUSTED}`,
     access: "read",
     permission: "maintenance.task.read",
     input: z.object({}),

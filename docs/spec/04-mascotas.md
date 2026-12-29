@@ -591,13 +591,14 @@ Registradas con `providers.mcp` en `apps/server/src/modules/pets/mcp/tools.ts`. 
 | Herramienta | Hace |
 |---|---|
 | `pets_list_pets` | Mascotas activas con edad, último peso y próximo cuidado |
-| `pets_get_pet` | Ficha completa, medicación activa y pendientes |
-| `pets_list_upcoming_care` | Próximos cuidados del hogar o de una mascota |
+| `pets_get_pet` | Ficha completa, medicación activa, pautas y las tomas y rutinas de hoy o de otro día |
+| `pets_list_upcoming_care` | Qué toca, del hogar o de una mascota: tomas y rutinas de hoy y próximos cuidados. Cada pauta, cita o compra dice con qué herramienta se registra y con qué identificador |
 | `pets_record_weight` | Registra un pesaje |
-| `pets_record_vaccination` · `pets_record_deworming` | Registra y avanza la pauta |
-| `pets_record_vet_visit` | Visita realizada, con coste opcional |
+| `pets_record_vaccination` · `pets_record_deworming` | Registra y avanza la pauta que cumple, y cierra su aviso |
+| `pets_record_vet_visit` | Visita realizada, con coste opcional; una programada pasa a hecha sin duplicarse |
 | `pets_log_dose` · `pets_log_care` | Marca toma o rutina |
-| `pets_record_supply_purchase` | Compra con coste opcional |
+| `pets_undo_dose` | Deshace la marca de una toma (RF-MAS-46 h). Destructiva: la persona la confirma antes |
+| `pets_record_supply_purchase` | Compra con coste opcional; si el suministro no se encuentra, devuelve los que hay |
 | `pets_get_cost_summary` | Gasto por mascota en un rango |
 
 ### 5.4 Descriptor y manifiestos

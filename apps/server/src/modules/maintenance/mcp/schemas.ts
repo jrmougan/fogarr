@@ -13,6 +13,9 @@ import {
   assetSpecSchema,
   idSchema,
   plainDateSchema,
+  resolveIssueSchema,
+  setIssueStatusSchema,
+  skipTaskSchema,
   taskRecurrenceSchema,
 } from "@fogarr/module-maintenance/domain/types";
 
@@ -26,6 +29,9 @@ const task = createTaskSchema.shape;
 const complete = completeTaskSchema.shape;
 const intervention = createInterventionSchema.shape;
 const issue = createIssueSchema.shape;
+const issueStatus = setIssueStatusSchema.shape;
+const resolve = resolveIssueSchema.shape;
+const skip = skipTaskSchema.shape;
 const chore = createChoreSchema.shape;
 const cost = costInputSchema.shape;
 const taskRecurrence = taskRecurrenceSchema.shape;
@@ -82,6 +88,12 @@ export const completeTaskInput = z.object({
   cost: costSchema,
 });
 
+export const skipTaskInput = z.object({
+  taskId,
+  occurrenceSeq: skip.occurrenceSeq.describe("El occurrenceSeq de la tarea tal como la has leído: evita saltar la vez siguiente si alguien ya ha cerrado esta."),
+  reason: skip.reason.describe("Por qué no toca, hasta 500 caracteres. Queda en la actividad del hogar."),
+});
+
 export const createAssetInput = z.object({
   name: asset.name.describe("Nombre, hasta 120 caracteres: «Caldera», «Lavadora»."),
   categoryKey: z
@@ -133,6 +145,36 @@ export const reportIssueInput = z.object({
   contactId: idSchema.optional().describe("Profesional de la agenda (core_find_contact)."),
   appointmentAt: z.iso.datetime({ offset: true }).optional().describe("Visita del profesional, ISO 8601 con desfase horario: 2027-01-15T10:30:00+01:00. fogarr avisa un día y dos horas antes. La zona del hogar: core_get_household."),
   estimatedCostCents: issue.estimatedCostCents.unwrap().unwrap().optional().describe("Presupuesto en céntimos ENTEROS: 95,00 € = 9500. No crea ningún gasto."),
+});
+
+export const updateIssueInput = z.object({
+  issueId,
+  status: issueStatus.status.optional().describe("OPEN (abierta; también reabre una cerrada), IN_PROGRESS (en curso), WAITING (a la espera de un profesional o de un recambio) o DISCARDED (descartada: no se va a arreglar o no era nada)."),
+  waitingFor: issueStatus.waitingFor.unwrap().unwrap().optional().describe("Solo con status WAITING: a qué se espera, hasta 200 caracteres. Para cambiarlo en una que ya está en WAITING, pásala antes a IN_PROGRESS."),
+  severity: issue.severity.describe("LOW (leve), NORMAL, HIGH (grave) o URGENT. URGENT avisa al momento a todo el hogar: úsala solo si la persona lo dice."),
+  description: issue.description.describe("Descripción ENTERA, hasta 4000 caracteres: sustituye a la que haya. Para añadir algo, lee antes la actual (maintenance_get_issue) e inclúyela. null la borra."),
+  assignedToMemberId: issue.assignedToMemberId.describe(`Miembro que se encarga ${MEMBERS}; recibe un aviso. null: nadie.`),
+  contactId: issue.contactId.describe("Profesional de la agenda (core_find_contact). null: ninguno."),
+  appointmentAt: issue.appointmentAt.describe("Visita del profesional, ISO 8601 con desfase horario: 2027-01-15T10:30:00+01:00. fogarr avisa un día y dos horas antes. null la quita. La zona del hogar: core_get_household."),
+});
+
+export const resolveIssueInput = z.object({
+  issueId,
+  resolvedOn: resolve.resolvedOn.describe("Día en que quedó arreglada, AAAA-MM-DD; no puede ser futuro. Por defecto, hoy en la zona horaria del hogar."),
+  resolution: resolve.resolution.unwrap().unwrap().optional().describe("Cómo se arregló, hasta 2000 caracteres."),
+  intervention: z
+    .strictObject({
+      title: intervention.title.optional().describe("Qué se ha hecho, hasta 120 caracteres. Por defecto, el título de la incidencia."),
+      kind: intervention.kind.describe("REPAIR (reparación, por defecto), INSPECTION (revisión), INSTALLATION, REPLACEMENT (sustitución), IMPROVEMENT (mejora) u OTHER."),
+      performedOn: intervention.performedOn.describe("Día en que se hizo, AAAA-MM-DD; no puede ser futuro. Por defecto, resolvedOn."),
+      performedByMemberId: intervention.performedByMemberId.describe(`Quién lo hizo ${MEMBERS}; null si fue un profesional. Por defecto, la persona en cuyo nombre actúas o, si hay profesional, nadie del hogar.`),
+      contactId: intervention.contactId.describe("Profesional que lo hizo (core_find_contact). Por defecto, el de la incidencia; null si no fue él."),
+      notes: intervention.notes.describe("Notas, hasta 4000 caracteres."),
+      durationMinutes: intervention.durationMinutes.describe("Cuánto se tardó, en minutos."),
+      cost: costSchema,
+    })
+    .optional()
+    .describe("El trabajo que la arregló: queda en el historial. {} basta para dejar constancia. No lo pongas si ese trabajo ya está en interventions de maintenance_get_issue: se duplicaría, y su gasto también."),
 });
 
 export const createChoreInput = z.object({

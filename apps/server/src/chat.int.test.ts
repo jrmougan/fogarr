@@ -156,7 +156,9 @@ describe.skipIf(!integrationDatabaseAvailable())("avisos en Telegram (PostgreSQL
     hermes.next = () => "lost";
     expect(await deliver()).toMatchObject({ retried: 1 });
     hermes.next = () => null;
-    expect(await deliver(later(2))).toMatchObject({ sent: 1 });
+    const retryAt = later(2);
+    vi.spyOn(Date, "now").mockReturnValue(retryAt.getTime());
+    expect(await deliver(retryAt)).toMatchObject({ sent: 1 });
     expect(hermes.delivered).toHaveLength(2);
     expect(await statusOf(berta)).toEqual(["SENT", "SENT"]);
   });

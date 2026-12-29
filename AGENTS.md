@@ -366,7 +366,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `defineMcpTool`); el núcleo añade `householdId` e `idempotencyKey`, valida (claves desconocidas,
   error), comprueba hogar, módulo (`MODULE_DISABLED`) y permiso, aplica la idempotencia con la ruta
   `mcp.<herramienta>` y añade `…Formatted` a cada `…Cents`. Las altas exigen `idempotencyKey`.
-  Existen 12 del núcleo (`core_search`; 3 de recordatorios: `core/mcp/reminder-tools.ts`; 3 de imputar gastos, `core/mcp/cost-tools.ts`; `core_find_contact`, de `@/core/contacts`; y `core_list_calendar`, `core/mcp/calendar-tools.ts`), 16 de Gastos, 11 de Listas, 12 de Mantenimiento, 15 de Vehículos y 11 de Mascotas; las de los demás módulos nacen con ellos.
+  Existen 15 del núcleo (`core_search`; 6 de recordatorios: `core/mcp/reminder-tools.ts`; 3 de imputar gastos, `core/mcp/cost-tools.ts`; `core_find_contact`, de `@/core/contacts`; y `core_list_calendar`, `core/mcp/calendar-tools.ts`), 16 de Gastos, 11 de Listas, 16 de Mantenimiento, 15 de Vehículos y 12 de Mascotas; las de los demás módulos nacen con ellos.
   `bootstrap().mcpToolNames` las enumera y cada `mcp*.int.test.ts` falla si queda alguna sin
   ejecutar. Recursos y plantillas (RF-NUC-146): `providers.mcpResources` y `mcpPrompts`, con la misma cadena que las
   herramientas y sin escribir nada; `mcp-prompts.int.test.ts` falla si queda alguno sin ejecutar, y una plantilla solo
@@ -428,7 +428,9 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   por push, al perfil de `core_user.chatProfile`, que solo asigna `/admin/users/{id}`. Hermes apunta el identificador de un
   envío ANTES de entregarlo: `chatFailures` va en él y solo sube cuando Hermes confirma el fallo (502), nunca tras un corte.
   Lo que se comprueba antes de enviar (correo y chat) está en `still-worth.ts`; quien resuelve algo ya avisado llama a
-  `cancelPendingDelivery`, que vale para los dos. Las pruebas usan un Hermes FALSO (`core/testing/hermes.ts`): NADIE ha probado uno real.
+  `cancelPendingDelivery`, que vale para los dos. Desde
+  la v1.1 de Hermes un envío se reconoce por lo firmado (hora y cuerpo): un reintento se firma con la hora del aviso mientras
+  valga (`chat/hermes.ts`). Las pruebas usan un Hermes FALSO (`core/testing/hermes.ts`); el aviso de prueba ha llegado a uno real.
 - **Push** (RF-NUC-91; `@/core/notifications/push`, API revisión 18;
   `docs/cambios/2026-12-10-app-notificaciones-y-push.md`): `devices.setPushToken` y
   `.clearPushToken` (solo credencial de dispositivo) y `devices.testPush`; `notify()` deja

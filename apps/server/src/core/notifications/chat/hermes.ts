@@ -4,9 +4,11 @@ import { postJson, PushHttpError } from "../push/http";
 import { chatSettings } from "./state";
 
 // Envío a Hermes (Nous Research) por su webhook con `deliver_only`: el texto llega a Telegram tal cual,
-// sin pasar por el modelo. Comprobado contra el código de su v0.23.6.
+// sin pasar por el modelo. Comprobado contra el código de su v1.1.2.
 
 const TIMEOUT_MS = 20_000;
+/** Hermes admite una firma de hasta 5 minutos; se deja uno para relojes que no coincidan. */
+const SIGNED_AT_MAX_AGE_MS = 4 * 60_000;
 
 /** Fallo de un envío. Solo un código: lo que diga Hermes no se guarda ni se registra. */
 export class ChatError extends Error {
@@ -52,11 +54,13 @@ function toChatError(error: unknown): ChatError {
 /**
  * Entrega un texto a la persona que habla con `profile`. Lanza `ChatError`.
  *
- * `deliveryId`: Hermes contesta `duplicate` durante una hora a uno que ya ha recibido. Repetirlo tras
- * un corte no duplica el aviso; pero lo recuerda también si la entrega falló (502), y entonces hay
- * que cambiarlo.
+ * Hermes contesta `duplicate` durante una hora a un envío que ya ha recibido, así que repetirlo tras un
+ * corte no duplica el aviso. Desde su v1.1 lo reconoce por lo firmado (hora y cuerpo); antes, por
+ * `X-Request-ID`. Por eso `deliveryId` va en los dos sitios y, mientras la firma siga valiendo, la hora es
+ * la de `createdAt`. Las versiones antiguas lo recuerdan también si la entrega falló (502): entonces hay
+ * que cambiar `deliveryId`.
  */
-export async function sendChat(message: { profile: string; deliveryId: string; text: string; signal?: AbortSignal | undefined }): Promise<void> {
+export async function sendChat(message: { profile: string; deliveryId: string; createdAt: Date; text: string; signal?: AbortSignal | undefined }): Promise<void> {
   const { hermes, fetch } = chatSettings();
   if (!hermes) throw new ChatError("UNEXPECTED");
   let answer: unknown;
@@ -64,9 +68,11 @@ export async function sendChat(message: { profile: string; deliveryId: string; t
     answer = await postJson({
       fetch,
       url: hermesUrl(hermes.url, message.profile),
-      body: { event_type: "notification", text: message.text },
+      body: { event_type: "notification", delivery_id: message.deliveryId, text: message.text },
       headers: (body) => {
-        const timestamp = String(Math.floor(Date.now() / 1000));
+        const now = Date.now();
+        const createdAt = message.createdAt.getTime();
+        const timestamp = String(Math.floor((now - createdAt < SIGNED_AT_MAX_AGE_MS ? createdAt : now) / 1000));
         return {
           "x-request-id": message.deliveryId,
           "x-webhook-timestamp": timestamp,
