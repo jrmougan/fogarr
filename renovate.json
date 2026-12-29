@@ -19,7 +19,7 @@
     },
     {
       "description": "Expo y React Native se actualizan a mano, con `expo install --check`.",
-      "matchPackageNames": ["expo", "expo-*", "@expo/*", "react-native", "react-native-*", "jest-expo"],
+      "matchPackageNames": ["expo", "expo-*", "@expo/*", "react-native", "react-native-*", "@react-native/*", "jest-expo"],
       "enabled": false
     },
     {
