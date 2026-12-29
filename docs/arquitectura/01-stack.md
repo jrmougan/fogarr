@@ -43,7 +43,7 @@ Razones:
 5. **Sincronización con el móvil**: un número de revisión monótono por hogar, base de la sincronización incremental (`05-clientes-y-api.md`, apartado 6).
 6. `pg_dump` da copias coherentes en caliente con un solo comando.
 
-**Capa de acceso: Kysely 0.29.9 sobre `pg`, sin ORM** (sustituye a Prisma 7; decisión en `docs/decisiones/0005-capa-de-datos-kysely.md`, estudio en `0004-estudio-capa-de-datos.md`). Lo que fija esta decisión:
+**Capa de acceso: Kysely 0.29.10 sobre `pg`, sin ORM** (sustituye a Prisma 7; decisión en `docs/decisiones/0005-capa-de-datos-kysely.md`, estudio en `0004-estudio-capa-de-datos.md`). Lo que fija esta decisión:
 
 - **Consultas** con el constructor tipado de Kysely. Los tipos de las tablas están en `apps/server/src/core/db/schema.ts`, que **genera** `kysely-codegen` leyendo una base de datos migrada (`pnpm db:types`) y se versiona; `pnpm build` y `pnpm typecheck` no necesitan base de datos.
 - **Migraciones** en SQL plano, una carpeta por propietario (`apps/server/migrations/<ownerId>/NNNN_<descripcion>.sql`), aplicadas por la orden propia `fogarr migrate` con `pg` (`04-convenciones.md`, apartado 5). No hay CLI de terceros en la imagen.
@@ -62,7 +62,7 @@ Razones:
 | Encaje con oRPC, Better Auth y MCP | Manejadores de ruta | Los tres exponen un manejador `fetch` estándar: se montan sin adaptadores | oRPC tiene adaptador propio; el resto necesita puente |
 | Riesgo | El más conocido para el usuario | La 5.0.0 se publicó el 2026-12-08; la rama 4 solo recibe parches de seguridad hasta abril de 2027 | La 6 ya está en alfa |
 
-Se elige **Hono 5.0.0** con **`@hono/node-server` 2.1.11** por tres motivos:
+Se elige **Hono 5.0.6** con **`@hono/node-server` 2.2.0** por tres motivos:
 
 1. **El marco HTTP queda reducido a pegamento sustituible.** oRPC se monta por su adaptador `fetch` (`@orpc/openapi/fetch`), Better Auth por `auth.handler(request)` y MCP por el transporte web estándar del SDK. Lo único que es propio de Hono son el enrutado, cuatro *middlewares* y el servidor de estáticos; cambiar a Fastify sería reescribir un fichero (`apps/server/src/app.ts`).
 2. **Rama 5 y no rama 4.** La nota de publicación de Hono 5 fija el fin de la rama 4 (solo seguridad, hasta finales de abril de 2027), antes de que fogarr llegue a terceros; empezar en la 4 garantizaba una migración mayor en plena construcción. El uso que hace fogarr de Hono no toca ninguna de las API retiradas en la 5, y `@hono/node-server` 2.x declara compatibilidad con ambas (`hono: ^4 || ^5.0.0-0`). **Repliegue documentado**: si el esqueleto topase con un defecto de la 5.0.x, se fija `hono` 4.13.24 sin cambiar código. **Confirmado por el usuario** (`docs/decisiones/0008-decisiones-de-alcance.md`, punto 2): fogarr se queda en la 5.0.0; el repliegue sigue siendo solo una salida ante un defecto, no una alternativa abierta.
@@ -110,15 +110,15 @@ La API REST versionada (`/api/v1`) es la **única** vía por la que la web y la 
 - **NativeWind**: la versión estable trabaja con Tailwind 3 y la que soporta Tailwind 4 sigue en `rc`. La aplicación móvil usa `StyleSheet` de React Native con los *tokens* de diseño compartidos.
 - **Expo Go**: no se usa ni para desarrollar; se trabaja siempre con *development builds* (`expo-dev-client`).
 - **Actualizaciones OTA (`expo-updates`)** en v1: no (resuelto el 2026-12-20; `05-clientes-y-api.md`, apartado 9).
-- **TypeScript 7, oRPC 2 (beta) y la línea 0.30 de Kysely**: se fijan TypeScript 6.0.3 (la que usa la plantilla de Expo SDK 58), oRPC 1.17.3 y Kysely 0.29.9 (la línea que admite Better Auth, apartado 2.1).
+- **TypeScript 7, oRPC 2 (beta) y la línea 0.30 de Kysely**: se fijan TypeScript 6.0.3 (la que usa la plantilla de Expo SDK 58), oRPC 1.17.4 y Kysely 0.29.10 (la línea que admite Better Auth, apartado 2.1).
 
 ## 3. Versiones fijadas
 
-Gestor de paquetes: **pnpm 12.26.0** con workspaces y catálogo (`pnpm-workspace.yaml`). El `package.json` raíz declara `"packageManager": "pnpm@12.26.0"` y `"engines": { "node": ">=24.11.0 <25" }`. Las versiones se escriben **exactas** (sin `^`) en el catálogo y los paquetes las referencian con `catalog:`; Renovate propone las subidas según la política del apartado 7.
+Gestor de paquetes: **pnpm 12.31.0** con workspaces y catálogo (`pnpm-workspace.yaml`). El `package.json` raíz declara `"packageManager": "pnpm@12.31.0"` y `"engines": { "node": ">=24.11.0 <25" }`. Las versiones se escriben **exactas** (sin `^`) en el catálogo y los paquetes las referencian con `catalog:`; Renovate propone las subidas según la política del apartado 7.
 
 Reglas del monorepo que afectan a versiones:
 
-1. **Una sola versión de React en todo el repositorio, y la marca Expo.** React Native exige la versión exacta de React con la que se compiló. Expo SDK 58 fija `react` 19.3.0 y `react-native` 0.88.1, así que la web usa también `react`/`react-dom` **19.3.0** (no 19.3.1). Con el servidor sin React esta regla ya no es una restricción dura (Vite podría deduplicar con `resolve.dedupe`), pero se mantiene porque los *hooks* compartidos de `packages/` se ejecutan en los dos clientes y una sola versión evita una clase entera de errores. React solo se sube al subir de SDK de Expo.
+1. **Una sola versión de React en todo el repositorio, y la marca Expo.** React Native exige la versión exacta de React con la que se compiló. Expo SDK 58 fija `react` 19.3.0 y `react-native` 0.88.2, así que la web usa también `react`/`react-dom` **19.3.0** (no 19.3.1). Con el servidor sin React esta regla ya no es una restricción dura (Vite podría deduplicar con `resolve.dedupe`), pero se mantiene porque los *hooks* compartidos de `packages/` se ejecutan en los dos clientes y una sola versión evita una clase entera de errores. React solo se sube al subir de SDK de Expo.
 2. **Los paquetes de Expo y los nativos se instalan con `npx expo install`**, que elige la versión compatible con el SDK. Las versiones de la tabla móvil son las que resuelve SDK 58 hoy.
 3. `pnpm-workspace.yaml` fija `nodeLinker: hoisted` (lo que mejor toleran Metro y los módulos nativos). Para compensar, dependency-cruiser prohíbe importar un paquete que no esté declarado en el `package.json` de quien lo importa.
 4. Los paquetes compartidos se consumen **como código fuente TypeScript** (campo `exports` apuntando a `.ts`): Vite los compila como código enlazado del workspace, esbuild los incluye en el paquete del servidor y Metro los resuelve como workspaces. No hay paso de compilación ni artefactos intermedios.
@@ -128,10 +128,10 @@ Reglas del monorepo que afectan a versiones:
 | Pieza | Versión | Notas |
 |---|---|---|
 | Node.js | 24 LTS (`node:24-bookworm-slim` para compilar; la imagen final es `debian:bookworm-slim` con solo el binario `node` copiado de aquella, apartado 6) | Debian slim y no Alpine: evita problemas de `sharp` con musl. Hono 5 exige Node ≥ 22.12 |
-| pnpm | 12.26.0 | Workspaces + catálogo. **No forma parte de la imagen final** |
+| pnpm | 12.31.0 | Workspaces + catálogo. **No forma parte de la imagen final** |
 | PostgreSQL | 18 (imagen `postgres:18-alpine`) | Versión mínima soportada: 16 |
 | Docker Compose | v2 | Servicios `app` y `db` |
-| Expo SDK | 58 (`expo` 58.1.1) | React Native 0.88.1, Nueva Arquitectura |
+| Expo SDK | 58 (`expo` 58.1.5) | React Native 0.88.2, Nueva Arquitectura |
 | EAS CLI | `eas-cli` 28.2.0 | Compilación y envío a tiendas; no es dependencia del repositorio (se usa con `npx`) |
 | Maestro | Sin fijar: se elige y se anota aquí al adoptarlo | Pruebas automatizadas de las pantallas de Listas y Gastos de la aplicación en simulador o dispositivo, **antes del corte con killbill** (AR-3, resuelta el 2026-12-20). Es una herramienta aparte, con su propio instalador: no es un paquete de npm ni entra en el catálogo de pnpm. Todavía no se usa |
 | Xcode / Android SDK | Los que exija Expo SDK 58 | Solo en la máquina de desarrollo o en EAS Build |
@@ -142,37 +142,37 @@ Reglas del monorepo que afectan a versiones:
 |---|---|---|---|
 | `typescript` | 6.0.3 | Apache-2.0 | `strict: true` en todos los paquetes |
 | `react` | 19.3.0 | MIT | Web y móvil (versión que fija Expo SDK 58). El servidor no depende de React |
-| `@types/react` | 19.3.3 | MIT | |
+| `@types/react` | 19.3.4 | MIT | |
 | `zod` | 4.6.7 | MIT | Validación de entradas, contrato de API, variables de entorno, eventos |
-| `@orpc/contract` | 1.17.3 | MIT | Definición del contrato de API (paquetes compartidos) |
-| `@orpc/client`, `@orpc/openapi-client` | 1.17.3 | MIT | Cliente tipado sobre REST (web y móvil) |
-| `@orpc/tanstack-query` | 1.17.3 | MIT | Claves y opciones de consulta derivadas del contrato (`createTanstackQueryUtils`) |
-| `@tanstack/react-query` | 5.108.6 | MIT | Caché y mutaciones en web y móvil |
-| `react-hook-form` / `@hookform/resolvers` | 7.93.0 / 7.0.12 | MIT | Formularios en web y móvil con los esquemas zod compartidos |
+| `@orpc/contract` | 1.17.4 | MIT | Definición del contrato de API (paquetes compartidos) |
+| `@orpc/client`, `@orpc/openapi-client` | 1.17.4 | MIT | Cliente tipado sobre REST (web y móvil) |
+| `@orpc/tanstack-query` | 1.17.4 | MIT | Claves y opciones de consulta derivadas del contrato (`createTanstackQueryUtils`) |
+| `@tanstack/react-query` | 5.108.10 | MIT | Caché y mutaciones en web y móvil |
+| `react-hook-form` / `@hookform/resolvers` | 7.94.0 / 7.0.29 | MIT | Formularios en web y móvil con los esquemas zod compartidos |
 | `date-fns` + `@date-fns/tz` | 4.4.0 / 1.5.0 | MIT | Fechas y zonas horarias (solo a través de `@fogarr/core/lib/dates`) |
-| `use-intl` | 4.15.2 | MIT | Motor de i18n (ICU) **de los tres**: la web y la aplicación usan `use-intl` (proveedor y *hooks* de React); el servidor, `use-intl/core` (`createTranslator`, sin React) |
+| `use-intl` | 4.16.2 | MIT | Motor de i18n (ICU) **de los tres**: la web y la aplicación usan `use-intl` (proveedor y *hooks* de React); el servidor, `use-intl/core` (`createTranslator`, sin React) |
 | `@paralleldrive/cuid2` | 3.3.0 | MIT | Identificadores generados en cliente para creaciones sin conexión |
 
 ### Servidor (`apps/server`)
 
 | Paquete | Versión | Licencia | Uso |
 |---|---|---|---|
-| `hono` | 5.0.0 | MIT | Enrutado HTTP y *middlewares* (`hono/secure-headers`, `hono/body-limit`, `hono/request-id`). El tiempo real (SSE) **no** usa `hono/streaming`: es una ruta del contrato servida por oRPC (`02-arquitectura-modular.md`, apartado 6.11) |
-| `@hono/node-server` | 2.1.11 | MIT | Adaptador de Node (`serve`), estáticos (`@hono/node-server/serve-static`) e IP del cliente (`@hono/node-server/conninfo`) |
-| `kysely` | 0.29.9 | MIT | Constructor de consultas tipado (sin ORM). **Versión exacta, línea 0.29**: no se sube a 0.30 mientras Better Auth no la admita (apartado 7) |
+| `hono` | 5.0.6 | MIT | Enrutado HTTP y *middlewares* (`hono/secure-headers`, `hono/body-limit`, `hono/request-id`). El tiempo real (SSE) **no** usa `hono/streaming`: es una ruta del contrato servida por oRPC (`02-arquitectura-modular.md`, apartado 6.11) |
+| `@hono/node-server` | 2.2.0 | MIT | Adaptador de Node (`serve`), estáticos (`@hono/node-server/serve-static`) e IP del cliente (`@hono/node-server/conninfo`) |
+| `kysely` | 0.29.10 | MIT | Constructor de consultas tipado (sin ORM). **Versión exacta, línea 0.29**: no se sube a 0.30 mientras Better Auth no la admita (apartado 7) |
 | `pg` | 8.23.1 | MIT | Controlador PostgreSQL: el `Pool` de Kysely, el migrador `fogarr migrate` (también `LISTEN/NOTIFY`) |
-| `@orpc/server`, `@orpc/openapi`, `@orpc/zod` | 1.17.3 | MIT | Implementación del contrato, manejador REST (`OpenAPIHandler` de `@orpc/openapi/fetch`) y generación de OpenAPI |
-| `better-auth` | 1.7.30 | MIT | Autenticación web: sesiones en BD, correo+contraseña, OIDC genérico, 2FA. Recibe el mismo `Pool` de `pg` del proceso y usa su adaptador de Kysely interno (`apps/server/src/core/auth/auth.ts`); las tablas `core_user`, `core_session`, `core_account` y `core_verification` las crean las migraciones propias, y una prueba de integración comprueba con el inspector de Better Auth que no les falta nada. Integrado: correo y contraseña. La web usa su cliente (`better-auth/react`) |
-| `@better-auth/api-key` | 1.7.30 | MIT | **No se usa ni se instala**: las claves de API personales tienen implementación propia (`docs/decisiones/0011-claves-de-api-propias.md`). Se queda en el catálogo sin instalar (confirmado el 2026-12-20). Es un **paquete aparte**: `better-auth` 1.7.30 no trae ningún plugin de claves de API |
+| `@orpc/server`, `@orpc/openapi`, `@orpc/zod` | 1.17.4 | MIT | Implementación del contrato, manejador REST (`OpenAPIHandler` de `@orpc/openapi/fetch`) y generación de OpenAPI |
+| `better-auth` | 1.7.32 | MIT | Autenticación web: sesiones en BD, correo+contraseña, OIDC genérico, 2FA. Recibe el mismo `Pool` de `pg` del proceso y usa su adaptador de Kysely interno (`apps/server/src/core/auth/auth.ts`); las tablas `core_user`, `core_session`, `core_account` y `core_verification` las crean las migraciones propias, y una prueba de integración comprueba con el inspector de Better Auth que no les falta nada. Integrado: correo y contraseña. La web usa su cliente (`better-auth/react`) |
+| `@better-auth/api-key` | 1.7.32 | MIT | **No se usa ni se instala**: las claves de API personales tienen implementación propia (`docs/decisiones/0011-claves-de-api-propias.md`). Se queda en el catálogo sin instalar (confirmado el 2026-12-20). Es un **paquete aparte**: `better-auth` 1.7.30 no trae ningún plugin de claves de API |
 | `bcryptjs` | 3.0.3 | BSD-3-Clause | Solo para **verificar** contraseñas migradas de killbill (se re-hashean al iniciar sesión) |
-| `pg-boss` | 12.41.0 | MIT | Cola de trabajos y planificador sobre PostgreSQL. Arrastra como «peer» obligatorio `@opentelemetry/api` (1.10.0, Apache-2.0), que importa aunque no haya telemetría |
-| `expo-server-sdk` | 8.0.0 | MIT | **No se usa ni se instala**: el envío a Expo es un adaptador propio sobre `fetch` (plazo, sin redirecciones, respuesta acotada; `docs/cambios/2026-12-10-app-notificaciones-y-push.md`). Se queda en el catálogo sin instalar (confirmado el 2026-12-20) |
+| `pg-boss` | 12.43.0 | MIT | Cola de trabajos y planificador sobre PostgreSQL. Arrastra como «peer» obligatorio `@opentelemetry/api` (1.10.0, Apache-2.0), que importa aunque no haya telemetría |
+| `expo-server-sdk` | 8.1.0 | MIT | **No se usa ni se instala**: el envío a Expo es un adaptador propio sobre `fetch` (plazo, sin redirecciones, respuesta acotada; `docs/cambios/2026-12-10-app-notificaciones-y-push.md`). Se queda en el catálogo sin instalar (confirmado el 2026-12-20) |
 | `sharp` | 0.35.6 | Apache-2.0 | Normalizado de imágenes y miniaturas |
-| `file-type` | 22.3.0 | MIT | Detección de tipo por bytes mágicos |
-| `nodemailer` | 10.6.4 | MIT-0 | Correo (opcional, SMTP) |
-| `@google/genai` | 3.7.0 | Apache-2.0 | Proveedor OCR Gemini. **Sin instalar todavía**: el proveedor `gemini` llama a la API por HTTP directo (`fetch`) |
-| `@modelcontextprotocol/sdk` | 1.32.2 | MIT | Servidor MCP (`WebStandardStreamableHTTPServerTransport`). **Sin instalar todavía**: entra con la fase 6a (`05-clientes-y-api.md`, apartado 2.6) |
-| `papaparse` | 5.7.1 | MIT | Importación de CSV bancario. **Sin instalar**: Gastos analiza el CSV con un analizador propio y puro (`packages/modules/expenses/src/domain/bank-csv.ts`), con sus límites y pruebas |
+| `file-type` | 22.4.0 | MIT | Detección de tipo por bytes mágicos |
+| `nodemailer` | 10.6.11 | MIT-0 | Correo (opcional, SMTP) |
+| `@google/genai` | 3.12.0 | Apache-2.0 | Proveedor OCR Gemini. **Sin instalar todavía**: el proveedor `gemini` llama a la API por HTTP directo (`fetch`) |
+| `@modelcontextprotocol/sdk` | 1.32.3 | MIT | Servidor MCP (`WebStandardStreamableHTTPServerTransport`). **Sin instalar todavía**: entra con la fase 6a (`05-clientes-y-api.md`, apartado 2.6) |
+| `papaparse` | 5.7.2 | MIT | Importación de CSV bancario. **Sin instalar**: Gastos analiza el CSV con un analizador propio y puro (`packages/modules/expenses/src/domain/bank-csv.ts`), con sus límites y pruebas |
 | `pino` | 10.4.0 | MIT | Registro estructurado |
 
 ### Web (`apps/web`)
@@ -180,17 +180,17 @@ Reglas del monorepo que afectan a versiones:
 | Paquete | Versión | Licencia | Uso |
 |---|---|---|---|
 | `react-dom` | 19.3.0 | MIT | UI web |
-| `vite` | 8.4.2 | MIT | Servidor de desarrollo (con *proxy* hacia el servidor) y compilación a estáticos |
-| `@vitejs/plugin-react` | 6.3.1 | MIT | React en Vite |
-| `@tanstack/react-router` | 1.171.0 | MIT | Enrutador de la SPA |
-| `@tanstack/router-plugin` | 1.170.1 | MIT | Rutas por ficheros y división de código por ruta (`@tanstack/router-plugin/vite`) |
+| `vite` | 8.4.6 | MIT | Servidor de desarrollo (con *proxy* hacia el servidor) y compilación a estáticos |
+| `@vitejs/plugin-react` | 6.4.0 | MIT | React en Vite |
+| `@tanstack/react-router` | 1.172.1 | MIT | Enrutador de la SPA |
+| `@tanstack/router-plugin` | 1.170.3 | MIT | Rutas por ficheros y división de código por ruta (`@tanstack/router-plugin/vite`) |
 | `tailwindcss`, `@tailwindcss/vite` | 4.3.5 | MIT | Estilos web (*plugin* de Vite; ya no se usa `@tailwindcss/postcss`) |
-| `radix-ui` | 1.8.4 | MIT | Primitivas accesibles (diálogos, menús, pestañas). **Biblioteca de componentes**: sistema de diseño propio en `apps/web/src/ui` sobre Radix y Tailwind, con el código en el repositorio (patrón shadcn, sin depender de su CLI) |
-| `lucide-react` | 1.88.0 | ISC | Iconos web (se almacenan por nombre) |
+| `radix-ui` | 1.10.0 | MIT | Primitivas accesibles (diálogos, menús, pestañas). **Biblioteca de componentes**: sistema de diseño propio en `apps/web/src/ui` sobre Radix y Tailwind, con el código en el repositorio (patrón shadcn, sin depender de su CLI) |
+| `lucide-react` | 1.96.0 | ISC | Iconos web (se almacenan por nombre) |
 | `clsx` / `tailwind-merge` / `class-variance-authority` | 2.1.1 / 3.7.3 / 0.7.1 | MIT / MIT / Apache-2.0 | Utilidades de clases |
 | `recharts` | 3.11.3 | MIT | Gráficas web. **Sin instalar todavía**: la analítica de Gastos dibuja sus gráficos en SVG a mano (`apps/web/src/modules/expenses/components/charts.tsx`), sin estilos en línea. Antes de usarla hay que comprobar que no los inyecta |
 | `uqr` | 0.1.3 | MIT | Matriz del código QR de emparejamiento (RF-NUC-154). Sin dependencias; la web dibuja el SVG ella misma (`src/ui/qr-code.tsx`), sin `<style>` ni estilos en línea |
-| `better-auth` | 1.7.30 | MIT | Solo el cliente (`better-auth/react`) para las pantallas de acceso |
+| `better-auth` | 1.7.32 | MIT | Solo el cliente (`better-auth/react`) para las pantallas de acceso |
 
 Se **retiran** respecto a la revisión 2: `next`, `next-intl`, `@tailwindcss/postcss` y `server-only` (y las excepciones `@next/*` de `minimumReleaseAgeExclude`; las excepciones vigentes, con su motivo y su fecha de retirada, están en el apartado 7). De la revisión 1 siguen retiradas `serwist`, `@serwist/next` y `web-push`.
 
@@ -198,35 +198,35 @@ Se **retiran** respecto a la revisión 2: `next`, `next-intl`, `@tailwindcss/pos
 
 | Paquete | Versión (SDK 58) | Uso |
 |---|---|---|
-| `expo` | 58.1.1 | SDK |
-| `react-native` | 0.88.1 | |
-| `expo-router` | 58.0.34 | Navegación por ficheros (misma jerarquía de rutas que la web) |
-| `expo-dev-client` | 58.0.22 | *Development builds* |
-| `expo-camera` | 58.0.14 | Lectura del QR de emparejamiento. Una pantalla de cámara propia para los tickets sería una mejora posterior |
+| `expo` | 58.1.5 | SDK |
+| `react-native` | 0.88.2 | `overrides` de `pnpm-workspace.yaml` lleva `@react-native/metro-config` a esta misma versión: se suben juntas |
+| `expo-router` | 58.1.2 | Navegación por ficheros (misma jerarquía de rutas que la web) |
+| `expo-dev-client` | 58.0.23 | *Development builds* |
+| `expo-camera` | 58.0.15 | Lectura del QR de emparejamiento. Una pantalla de cámara propia para los tickets sería una mejora posterior |
 | `expo-image-picker` | 58.0.10 | Fotografiar con la cámara del sistema o elegir de la galería |
 | `expo-document-picker` | 58.0.5 | Elegir un fichero que no es una imagen (PDF de una póliza, del permiso de circulación, de una factura) en `<AttachmentUploader />`. **Sin instalar todavía**: entra con RF-NUC-173 (fase 4) |
 | `expo-sharing` / `expo-intent-launcher` | 58.0.24 / 58.0.3 | Abrir un PDF adjunto con el visor del sistema: el fichero se descarga con `Authorization` a la caché (`expo-file-system`) y se abre con la vista previa de iOS (`expo-sharing`) o con `ACTION_VIEW` en Android (`expo-intent-launcher`). No se integra ningún visor de PDF propio. **Sin instalar todavía**: entran con RF-NUC-173 (fase 4) |
 | `expo-image-manipulator` | 58.0.16 | Reescalado y conversión a JPEG antes de subir |
 | `expo-image` | 58.0.19 | Imágenes con caché en disco (miniaturas de adjuntos) |
-| `expo-file-system` | 58.0.16 | Ficheros pendientes de subida |
-| `expo-secure-store` | 58.0.3 | Credenciales de dispositivo (Keychain / Keystore) |
-| `expo-sqlite` | 58.0.18 | Caché local, cola de escrituras y almacén clave-valor |
-| `expo-notifications` | 58.1.11 | Permiso, token y recepción de notificaciones push |
-| `expo-web-browser` / `expo-linking` | 58.1.0 / 58.0.17 | Emparejamiento por navegador del sistema y esquema `fogarr://` |
+| `expo-file-system` | 58.0.18 | Ficheros pendientes de subida |
+| `expo-secure-store` | 58.0.4 | Credenciales de dispositivo (Keychain / Keystore) |
+| `expo-sqlite` | 58.0.20 | Caché local, cola de escrituras y almacén clave-valor |
+| `expo-notifications` | 58.1.12 | Permiso, token y recepción de notificaciones push |
+| `expo-web-browser` / `expo-linking` | 58.1.0 / 58.0.18 | Emparejamiento por navegador del sistema y esquema `fogarr://` |
 | `expo-network` | 58.0.6 | Estado de la conexión |
 | `expo-crypto` | 58.0.9 | Aleatoriedad segura (PKCE, identificadores) |
 | `expo-localization` | 58.0.5 | Idioma y zona del dispositivo |
 | `expo-device`, `expo-application`, `expo-constants` | 58.0.5 / 58.1.2 / 58.0.16 | Nombre del dispositivo, versión y compilación de la aplicación |
 | `expo-build-properties` | 58.0.12 | Ajustes nativos (tráfico en red local) |
-| `expo-haptics`, `expo-status-bar`, `expo-splash-screen` | 58.0.8 / 58.0.5 / 58.0.15 | |
+| `expo-haptics`, `expo-status-bar`, `expo-splash-screen` | 58.0.8 / 58.0.6 / 58.0.16 | |
 | `expo-system-ui` | 58.0.7 | Tema claro u oscuro según el sistema (`userInterfaceStyle: "automatic"`) |
-| `react-native-screens` / `react-native-safe-area-context` | 4.30.1 / 5.11.1 | Requeridos por la navegación |
-| `react-native-gesture-handler` / `react-native-reanimated` / `react-native-worklets` | 3.3.0 / 4.7.1 / 0.13.0 | Gestos y animaciones (deslizar para marcar, hojas inferiores) |
+| `react-native-screens` / `react-native-safe-area-context` | 4.31.0 / 5.11.1 | Requeridos por la navegación |
+| `react-native-gesture-handler` / `react-native-reanimated` / `react-native-worklets` | 3.3.0 / 4.7.1 / 0.13.3 | Gestos y animaciones (deslizar para marcar, hojas inferiores) |
 | `react-native-svg` | 15.16.0 | Iconos y gráficas sencillas |
-| `@formatjs/intl-pluralrules` | 7.2.1 | `Intl.PluralRules` para Hermes, que no lo trae (ni hay opción de compilación de Expo que lo añada): sin él, `use-intl` no formatea ningún mensaje ICU con `plural` y pinta la clave. Solo lo carga la aplicación (`src/core/i18n/intl-polyfills.ts`), con los datos de `es`, `gl` y `en`; instala el suyo solo si el motor no tiene uno válido. Sus dependencias (`@formatjs/intl-localematcher`, `@formatjs/bigdecimal`) son también de FormatJS, el autor de `intl-messageformat`, que ya usa `use-intl`. Hermes tiene `NumberFormat`, `DateTimeFormat` y `Collator` (dinero y fechas); no tiene `Locale`, `RelativeTimeFormat`, `ListFormat` ni `DisplayNames`, que la aplicación no usa |
-| `lucide-react-native` | 1.88.0 | Iconos (mismos nombres que `lucide-react`) |
-| `@shopify/flash-list` | 2.3.2 | Listas largas |
-| `@tanstack/react-query-persist-client` / `@tanstack/query-async-storage-persister` | 5.108.6 | Persistencia de la caché de consultas |
+| `@formatjs/intl-pluralrules` | 7.2.2 | `Intl.PluralRules` para Hermes, que no lo trae (ni hay opción de compilación de Expo que lo añada): sin él, `use-intl` no formatea ningún mensaje ICU con `plural` y pinta la clave. Solo lo carga la aplicación (`src/core/i18n/intl-polyfills.ts`), con los datos de `es`, `gl` y `en`; instala el suyo solo si el motor no tiene uno válido. Sus dependencias (`@formatjs/intl-localematcher`, `@formatjs/bigdecimal`) son también de FormatJS, el autor de `intl-messageformat`, que ya usa `use-intl`. Hermes tiene `NumberFormat`, `DateTimeFormat` y `Collator` (dinero y fechas); no tiene `Locale`, `RelativeTimeFormat`, `ListFormat` ni `DisplayNames`, que la aplicación no usa |
+| `lucide-react-native` | 1.96.0 | Iconos (mismos nombres que `lucide-react`) |
+| `@shopify/flash-list` | 2.3.3 | Listas largas |
+| `@tanstack/react-query-persist-client` / `@tanstack/query-async-storage-persister` | 5.108.10 | Persistencia de la caché de consultas |
 
 Todos con licencia MIT o ISC. Las gráficas en móvil se dibujan con `react-native-svg`; no se fija biblioteca de gráficas nativa hasta que una especificación lo exija.
 
@@ -234,20 +234,20 @@ Todos con licencia MIT o ISC. Las gráficas en móvil se dibujan con `react-nati
 
 | Paquete | Versión | Dónde | Uso |
 |---|---|---|---|
-| `@types/node` | 24.19.4 | servidor, raíz | |
+| `@types/node` | 24.19.5 | servidor, raíz | |
 | `@types/react-dom` | 19.3.0 | web | |
 | `@types/pg` | 8.23.1 | servidor | |
 | `kysely-codegen` | 0.20.0 | servidor | Genera `apps/server/src/core/db/schema.ts` a partir de una base de datos migrada (`pnpm db:types`; `pnpm db:types:check` en CI). Licencia MIT. **No va en la imagen** |
 | `esbuild` | 0.28.2 | servidor | Empaqueta el servidor y la CLI en `apps/server/dist` (apartado 6) |
-| `tsx` | 4.23.15 | servidor, raíz | Solo en desarrollo: `tsx watch` del servidor y scripts del repositorio. **No va en la imagen** |
+| `tsx` | 4.23.16 | servidor, raíz | Solo en desarrollo: `tsx watch` del servidor y scripts del repositorio. **No va en la imagen** |
 | `vitest` | 5.1.2 | servidor, web y paquetes | Pruebas unitarias y de integración |
-| `@testing-library/react` / `@testing-library/dom` / `@testing-library/user-event` / `jsdom` | 16.3.3 / 10.4.2 / 14.6.14 / 31.0.1 | web y paquetes | Pruebas de componentes web y de *hooks* compartidos |
-| `@playwright/test` | 1.65.2 | web | Pruebas de extremo a extremo de la web contra el servidor real |
-| `jest` / `jest-expo` | 30.5.2 / 58.0.16 | móvil | Pruebas de pantallas y componentes nativos |
+| `@testing-library/react` / `@testing-library/dom` / `@testing-library/user-event` / `jsdom` | 16.3.3 / 10.4.2 / 14.6.15 / 31.2.0 | web y paquetes | Pruebas de componentes web y de *hooks* compartidos |
+| `@playwright/test` | 1.66.1 | web | Pruebas de extremo a extremo de la web contra el servidor real |
+| `jest` / `jest-expo` | 30.5.2 / 58.0.18 | móvil | Pruebas de pantallas y componentes nativos |
 | `@testing-library/react-native` | 14.1.1 | móvil | |
-| `oxlint` | 1.97.0 | raíz | Linter (como killbill) |
-| `dependency-cruiser` | 18.9.0 | raíz | Verificación de límites entre módulos, capas y paquetes |
-| `mysql2` | 3.26.1 | servidor (`optionalDependencies`, no `devDependencies`) | Solo para `fogarr import-killbill`. La imagen normal se construye con `--no-optional`; la imagen `importer` lo incluye (apartado 6) |
+| `oxlint` | 1.99.0 | raíz | Linter (como killbill) |
+| `dependency-cruiser` | 18.9.1 | raíz | Verificación de límites entre módulos, capas y paquetes |
+| `mysql2` | 3.27.0 | servidor (`optionalDependencies`, no `devDependencies`) | Solo para `fogarr import-killbill`. La imagen normal se construye con `--no-optional`; la imagen `importer` lo incluye (apartado 6) |
 
 Todas las licencias son permisivas y compatibles con la licencia del proyecto (véase `03-tenancy-y-seguridad.md`, apartado 8.1, que trata además la publicación en tiendas).
 
@@ -341,20 +341,11 @@ El criterio de salida de la fase 0 (`05-clientes-y-api.md`, apartado 8.1) pedía
 | **Expo SDK** | **Una subida al año**, la que obligue Apple para seguir publicando. React y React Native solo se suben con el SDK |
 | **Versiones mayores** de cualquier dependencia | Solo con ventana planificada y nota en `CHANGELOG.md`; nunca dentro de un cambio funcional |
 | **Menores y parches** | Renovate las agrupa semanalmente; se aceptan con `pnpm check`, `test:int` y `test:e2e` en verde |
-| **Seguridad** | Se aplican fuera de calendario. La antigüedad mínima de publicación de pnpm (`minimumReleaseAge`) sigue activa; cada excepción se justifica y se retira cuando deja de hacer falta (lista vigente bajo esta tabla) |
+| **Seguridad** | Se aplican fuera de calendario. La antigüedad mínima de publicación de pnpm (`minimumReleaseAge`) sigue activa; cada excepción se justifica y se retira cuando deja de hacer falta (apartado 7.1) |
 | **PostgreSQL** | La imagen lleva `postgresql-client` de la **misma versión mayor** que el servidor de base de datos recomendado. Subir de versión mayor de PostgreSQL es un procedimiento documentado y probado (`03-tenancy-y-seguridad.md`, apartado 8.4), no un cambio de etiqueta |
 
 ### 7.1 Excepciones vigentes a la antigüedad mínima de publicación
 
-La fuente es el bloque `minimumReleaseAgeExclude` de `pnpm-workspace.yaml` (con su comentario). Cada excepción vale solo para la versión exacta indicada.
+**Ninguna.** El bloque `minimumReleaseAgeExclude` que nació con el repositorio (`oxlint`, `use-intl`, `hono`, `vite` y `radix-ui` con sus paquetes `@radix-ui/*`) se retiró en el mantenimiento de dependencias de enero de 2027, antes de su fecha límite (2027-01-08).
 
-| Paquetes | Motivo | Retirada |
-|---|---|---|
-| `oxlint` 1.97.0 y sus binarios `@oxlint/binding-*`; `use-intl` | Versiones exactas fijadas en el apartado 3 que eran más recientes que el umbral al crear el repositorio | Con el bloque entero |
-| `hono` 5.0.0 | Rama mayor publicada el mismo día en que se adoptó (apartado 2.2). Es la excepción de más riesgo: se revisó el paquete publicado y existe repliegue a 4.13.24. La rama está **confirmada por el usuario** (`docs/decisiones/0008-decisiones-de-alcance.md`, punto 2; cierra AR-1) | Con el bloque entero |
-| `vite` 8.4.2 | Versión fijada al crear `apps/web` | Con el bloque entero |
-| `radix-ui` 1.8.4 y sus paquetes `@radix-ui/*` (unos 55) | El metapaquete fija versiones exactas de todos ellos, publicadas a la vez | Con el bloque entero |
-
-**Decidido el 2026-12-20: se retiran ya, en un cambio propio**, sin esperar a la fecha límite.
-
-**Fecha límite de retirada: antes del 2027-01-08** (marca `# RETIRAR ANTES DE:` en `pnpm-workspace.yaml`). `pnpm deps:check` (`scripts/check-release-age-exceptions.mjs`, parte de `pnpm check` y del CI) falla si el bloque existe sin fecha o si la fecha ha pasado: entonces se borra el bloque y se ejecuta `pnpm install`; si pnpm rechaza todavía alguna versión, se deja solo esa, con su motivo y una fecha nueva. No se añaden excepciones nuevas sin revisar el paquete y sin anotarlas aquí.
+Si hace falta una nueva, va en ese bloque de `pnpm-workspace.yaml`, vale solo para la versión exacta indicada, lleva su motivo aquí y una fecha (`# RETIRAR ANTES DE: AAAA-MM-DD`). `pnpm deps:check` (`scripts/check-release-age-exceptions.mjs`, parte de `pnpm check` y del CI) falla si el bloque existe sin fecha o si la fecha ha pasado: entonces se borra el bloque y se ejecuta `pnpm install`; si pnpm rechaza todavía alguna versión, se deja solo esa, con su motivo y una fecha nueva.

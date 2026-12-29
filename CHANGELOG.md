@@ -10,6 +10,11 @@ sección **Migración**.
 
 ## [Sin publicar]
 
+### Seguridad
+
+- Dependencias al día. Hono pasa a 5.0.6, que corrige varios fallos de seguridad (rutas, validación y respuestas en
+  flujo a peticiones `HEAD`).
+
 ## [0.1.2] - 2026-12-29
 
 ### Añadido

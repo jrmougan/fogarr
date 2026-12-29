@@ -195,7 +195,7 @@ Hay tres formas de identificarse ante el servidor, y las tres acaban en el mismo
 
 ### 5.1 Web y claves de API
 
-Biblioteca: **Better Auth 1.7.30** con su adaptador de Kysely sobre el mismo `Pool` de `pg` que usa el servidor y con las tablas `core_*` creadas por las migraciones SQL propias (combinación comprobada aparte; la integración sigue pendiente). Configuración en `apps/server/src/core/auth/auth.ts` (`baseURL` = `FOGARR_URL`, `basePath` = `/api/auth`, `trustedOrigins` = solo el origen de `FOGARR_URL`). Se monta en Hono con su manejador estándar, sin adaptador:
+Biblioteca: **Better Auth 1.7.32** con su adaptador de Kysely sobre el mismo `Pool` de `pg` que usa el servidor y con las tablas `core_*` creadas por las migraciones SQL propias (combinación comprobada aparte; la integración sigue pendiente). Configuración en `apps/server/src/core/auth/auth.ts` (`baseURL` = `FOGARR_URL`, `basePath` = `/api/auth`, `trustedOrigins` = solo el origen de `FOGARR_URL`). Se monta en Hono con su manejador estándar, sin adaptador:
 
 ```ts
 // apps/server/src/app.ts
