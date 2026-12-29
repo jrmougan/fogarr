@@ -1,5 +1,7 @@
 import { dosesOn } from "@fogarr/module-pets/domain/medication-schedule";
-import { ValidationError } from "@fogarr/core/kernel";
+import type { PetCarePlanKind } from "@fogarr/module-pets/domain/enums";
+import type { UpcomingItem } from "@fogarr/module-pets/domain/types";
+import { NotFoundError, ValidationError } from "@fogarr/core/kernel";
 import { toPlainTime, zonedInstant, type PlainDate } from "@fogarr/core/lib/dates";
 import { normalizeText } from "@fogarr/core/lib/text";
 import { createContact, listContacts } from "@/core/contacts";
@@ -8,6 +10,7 @@ import { careTaskQuery, type CareTaskRow } from "../server/routine-reminders";
 import { isCurrent, petQuery } from "../server/common";
 import { doseReminders, medicationQuery, type MedicationRow } from "../server/dose-reminders";
 import { notFound } from "../server/errors";
+import { fitsPlan } from "../server/health-support";
 import { supplyQuery, type SupplyRow } from "../server/supply-reminders";
 
 // Un agente conoce las cosas por su nombre: aquí se encuentra de cuál habla. Nunca se elige por él entre
@@ -78,13 +81,48 @@ export async function findSupply(ctx: HouseholdContext, given: string, pet: stri
   const petId = pet === undefined ? null : await findPet(ctx, pet);
   const names = await petNames(ctx);
   const rows = (await supplyQuery(ctx.db).orderBy("name").orderBy("id").execute()).filter((row) => petId === null || row.petId === null || row.petId === petId);
+  const describe = (row: SupplyRow) => ({ id: row.id, name: row.name, brand: row.brand, pet: row.petId === null ? null : names.get(row.petId) });
+  const usable = rows.filter((row) => row.isActive);
+  // Se dice «pienso» y se llama por su marca: como ninguna herramienta los lista, el error dice cuáles hay.
+  if (!rows.some((row) => row.id === given) && !usable.some((row) => normalizeText(row.name).includes(normalizeText(given)))) {
+    throw new NotFoundError("Suministro: no existe en este hogar", { field: "supply", candidates: usable.slice(0, MAX_CANDIDATES).map(describe) });
+  }
   return pick(rows, given, {
     field: "supply",
     what: "Suministro",
     many: "Hay varios suministros que coinciden: repite con el id de uno",
     name: (row) => row.name,
     usable: (row) => row.isActive,
-    describe: (row) => ({ id: row.id, name: row.name, brand: row.brand, pet: row.petId === null ? null : names.get(row.petId) }),
+    describe,
+  });
+}
+
+/** Una visita de esa mascota, por su id; de otra, 404 como una inventada. */
+export async function assertVisitOf(ctx: HouseholdContext, petId: string, visitId: string): Promise<void> {
+  const row = await ctx.db.selectFrom("pets_vet_visit").select("id").where("id", "=", visitId).where("petId", "=", petId).executeTakeFirst();
+  if (!row) throw notFound("Visita");
+}
+
+/** Las herramientas que registran lo que cumple una pauta de ese tipo. */
+export const recordToolsFor = (kind: PetCarePlanKind): string[] => [
+  ...(fitsPlan("VACCINATION", kind) ? ["pets_record_vaccination"] : []),
+  ...(fitsPlan("BOTH", kind) ? ["pets_record_deworming"] : []),
+  ...(fitsPlan("VISIT", kind) ? ["pets_record_vet_visit"] : []),
+];
+
+/** A cada próximo cuidado, el id que pide la herramienta que lo cierra y, en pautas, citas y compras, cuál es (`recordWith`). */
+export async function withRecordTools(ctx: HouseholdContext, items: readonly UpcomingItem[]) {
+  // El id de un próximo cuidado es `<tipo>:<id de lo suyo>`.
+  const idOf = (item: UpcomingItem) => item.id.slice(item.id.indexOf(":") + 1);
+  const planIds = items.filter((item) => item.kind === "CARE_PLAN").map(idOf);
+  const kinds = new Map(planIds.length === 0 ? [] : (await ctx.db.selectFrom("pets_care_plan").select(["id", "kind"]).where("id", "in", planIds).execute()).map((row) => [row.id, row.kind]));
+  return items.map((item) => {
+    const id = idOf(item);
+    const kind = kinds.get(id);
+    if (item.kind === "CARE_PLAN" && kind) return { ...item, carePlanId: id, recordWith: recordToolsFor(kind) };
+    if (item.kind === "VISIT") return { ...item, visitId: id, recordWith: ["pets_record_vet_visit"] };
+    if (item.kind === "RESTOCK") return { ...item, supplyId: id, recordWith: ["pets_record_supply_purchase"] };
+    return item;
   });
 }
 

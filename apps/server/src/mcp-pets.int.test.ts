@@ -24,7 +24,7 @@ const day = (days: number) => addToPlainDate(today(), { days });
 const dose = (extra: Args = {}) => ({ medication: "Pastilla A", date: day(-1), time: "08:00", status: "GIVEN", idempotencyKey: createId(), ...extra });
 
 /** Argumentos válidos de CADA herramienta (sin `householdId`). Una nueva sin entrada aquí hace fallar las baterías. */
-const VALID_ARGS: Record<string, (ids: { petId: string; medicationId: string; careTaskId: string; supplyId: string }) => Args> = {
+const VALID_ARGS: Record<string, (ids: { petId: string; medicationId: string; careTaskId: string; supplyId: string; doseId: string }) => Args> = {
   pets_list_pets: () => ({}),
   pets_get_pet: ({ petId }) => ({ pet: petId }),
   pets_list_upcoming_care: ({ petId }) => ({ pet: petId }),
@@ -33,11 +33,12 @@ const VALID_ARGS: Record<string, (ids: { petId: string; medicationId: string; ca
   pets_record_deworming: ({ petId }) => ({ pet: petId, type: "BOTH", idempotencyKey: createId() }),
   pets_record_vet_visit: ({ petId }) => ({ pet: petId, idempotencyKey: createId() }),
   pets_log_dose: ({ medicationId }) => dose({ medication: medicationId }),
+  pets_undo_dose: ({ doseId }) => ({ doseId }),
   pets_log_care: ({ careTaskId }) => ({ routine: careTaskId, date: day(-1), idempotencyKey: createId() }),
   pets_record_supply_purchase: ({ supplyId }) => ({ supply: supplyId, idempotencyKey: createId() }),
   pets_get_cost_summary: ({ petId }) => ({ pet: petId }),
 };
-const LIMITED_TOOLS = ["pets_list_pets", "pets_get_pet", "pets_list_upcoming_care", "pets_record_weight", "pets_log_dose", "pets_log_care"];
+const LIMITED_TOOLS = ["pets_list_pets", "pets_get_pet", "pets_list_upcoming_care", "pets_record_weight", "pets_log_dose", "pets_undo_dose", "pets_log_care"];
 
 describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de Mascotas (PostgreSQL)", () => {
   let database: FreshDatabase;
@@ -83,12 +84,14 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
   const seeded = async () => {
     const ana = await mcp.household({ modules: ["expenses", "pets"] });
     const { householdId } = ana;
-    const ids = { petId: createId(), medicationId: createId(), careTaskId: createId(), supplyId: createId() };
+    const ids = { petId: createId(), medicationId: createId(), careTaskId: createId(), supplyId: createId(), doseId: createId() };
     const createdAt = new Date(Date.now() - 10 * 86_400_000);
     await integrationDb().insertInto("pets_pet").values({ id: ids.petId, householdId, name: "Nube", speciesKey: "dog" }).execute();
     await integrationDb().insertInto("pets_medication").values({ id: ids.medicationId, householdId, petId: ids.petId, name: "Pastilla A", schedule: "DAILY_TIMES", timesOfDay: ["08:00"], startDate: day(-10), createdAt }).execute();
     await integrationDb().insertInto("pets_care_task").values({ id: ids.careTaskId, householdId, petId: ids.petId, kind: "WALK", title: "Paseo", daysOfWeek: [1, 2, 3, 4, 5, 6, 7], timesOfDay: ["08:00"], createdAt }).execute();
     await integrationDb().insertInto("pets_supply").values({ id: ids.supplyId, householdId, petId: ids.petId, name: "Pienso A", category: "FOOD", packageQuantity: 12_000, packageUnit: "GRAM", dailyConsumption: 300, restockMode: "ESTIMATED", createdAt }).execute();
+    // Una toma de más, ya apuntada por Ana: no toca las previstas.
+    await integrationDb().insertInto("pets_medication_dose").values({ id: ids.doseId, householdId, petId: ids.petId, medicationId: ids.medicationId, status: "GIVEN", loggedAt: createdAt, loggedByMemberId: ana.memberId }).execute();
     return { ana, client: await as(ana), ids };
   };
   const contact = async (householdId: string, name: string, kinds = ["vetClinic"]) => {
@@ -133,9 +136,93 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
     expect(await (await as(berta)).ok("pets_log_dose", dose({ status: "SKIPPED" }))).toMatchObject({ id: first.id, alreadyLogged: true, status: "GIVEN", loggedByMemberId: first.loggedByMemberId });
     expect((await client.call("pets_log_dose", dose({ time: "09:00" }))).code).toBe("VALIDATION_ERROR");
     expect(await client.ok("pets_log_dose", dose({ time: undefined, date: undefined, unscheduled: true }))).toMatchObject({ scheduledAt: null });
-    expect(await integrationDb().selectFrom("pets_medication_dose").select("id").where("householdId", "=", ana.householdId).execute()).toHaveLength(2);
+    expect(await integrationDb().selectFrom("pets_medication_dose").select("id").where("householdId", "=", ana.householdId).where("id", "<>", ids.doseId).execute()).toHaveLength(2);
     const sheet = await client.ok("pets_get_pet", { pet: "Nube" });
     expect(sheet).toMatchObject({ medications: [{ id: ids.medicationId }], careTasks: [{ id: ids.careTaskId }], carePlans: [] });
+  });
+
+  it("RF-MAS-124 y RF-MAS-46 h (MCP): deshacer una toma la deja sin confirmar; repetirlo no hace nada más, y se puede volver a marcar", async () => {
+    const { ana, client, ids } = await seeded();
+    const due = zonedInstant(day(-1), "08:00", TZ);
+    const reminder = createId();
+    await integrationDb().insertInto("core_reminder").values({ id: reminder, householdId: ana.householdId, refModule: "pets", refType: "medication", refId: ids.medicationId, title: "Aviso A", kind: "pets.medication.dose", dedupeKey: `pets:medication:${ids.medicationId}:08:00`, dueAt: due, status: "UNCONFIRMED", missedPolicy: "CONFIRM", overdueNotifyMinutes: 60, updatedAt: new Date() }).execute();
+    const status = async () => (await integrationDb().selectFrom("core_reminder").select("status").where("id", "=", reminder).executeTakeFirstOrThrow()).status;
+    const marked = await client.ok("pets_log_dose", dose({ loggedAt: due.toISOString() }));
+    expect(await status()).toBe("DONE");
+    // El id se encuentra también después, mirando ese día.
+    const seen = async () => (await client.ok("pets_get_pet", { pet: "Nube", date: day(-1) })).today;
+    expect(await seen()).toMatchObject({ date: day(-1), unconfirmedDoses: [] });
+    expect((await seen()).items.find((item: { kind: string }) => item.kind === "DOSE")).toMatchObject({ status: "DONE", time: "08:00", log: { id: marked.id, canUndo: true } });
+
+    const key = createId();
+    expect(await client.ok("pets_undo_dose", { doseId: marked.id, idempotencyKey: key })).toEqual({ id: marked.id, deleted: true });
+    expect(await status()).toBe("UNCONFIRMED");
+    expect((await seen()).unconfirmedDoses).toMatchObject([{ medicationId: ids.medicationId, scheduledAt: due.toISOString() }]);
+    const after = await dump();
+    // El reintento del agente responde lo mismo; una petición nueva, que ya no está.
+    expect(await client.ok("pets_undo_dose", { doseId: marked.id, idempotencyKey: key })).toEqual({ id: marked.id, deleted: true });
+    expect((await client.call("pets_undo_dose", { doseId: marked.id })).code).toBe("NOT_FOUND");
+    expect((await client.call("pets_undo_dose", { doseId: ids.medicationId })).code).toBe("NOT_FOUND");
+    expect(await dump()).toEqual(after);
+
+    expect(await client.ok("pets_log_dose", dose({ status: "SKIPPED" }))).toMatchObject({ status: "SKIPPED", alreadyLogged: false });
+    expect(await status()).toBe("SKIPPED");
+  });
+
+  it("RF-MAS-124 (MCP): solo deshacer una toma se anuncia como destructiva, y cada parámetro se explica", async () => {
+    const ana = await mcp.household({ modules: ["pets"] });
+    const session = await mcp.connect(await mcp.createKey(ana.userId));
+    const tools = (await session.listTools()).tools.filter((tool) => tool.name.startsWith("pets_"));
+    await session.close();
+    expect(tools.filter((tool) => tool.annotations?.destructiveHint).map((tool) => tool.name)).toEqual(["pets_undo_dose"]);
+    for (const name of ["pets_undo_dose", "pets_get_pet", "pets_record_vet_visit"]) {
+      const properties = Object.entries(tools.find((tool) => tool.name === name)?.inputSchema.properties ?? {});
+      for (const [field, schema] of properties.filter(([key]) => key !== "notes")) expect((schema as { description?: string }).description, `${name}.${field}`).toBeTruthy();
+    }
+  });
+
+  it("RF-MAS-124, RF-MAS-31 y RF-NUC-175 (MCP): de «hecho» al aviso de una pauta se llega a su herramienta con carePlanId, y el aviso se cierra", async () => {
+    const { ana, client, ids } = await seeded();
+    const cases = [
+      { kind: "VACCINATION", recordWith: ["pets_record_vaccination"], args: { name: "Vacuna A" } },
+      { kind: "DEWORMING_EXTERNAL", recordWith: ["pets_record_deworming"], args: { type: "EXTERNAL" } },
+      { kind: "CHECKUP", recordWith: ["pets_record_vet_visit"], args: {} },
+    ] as const;
+    for (const { kind, recordWith, args } of cases) {
+      const [planId, reminderId] = [createId(), createId()];
+      await integrationDb().insertInto("pets_care_plan").values({ id: planId, householdId: ana.householdId, petId: ids.petId, kind, name: `Pauta ${kind}`, intervalValue: 1, intervalUnit: "YEAR", manualDueDate: today(), nextDueDate: today() }).execute();
+      await integrationDb().insertInto("core_reminder").values({ id: reminderId, householdId: ana.householdId, refModule: "pets", refType: "carePlan", refId: planId, kind: "pets.carePlan", dedupeKey: `pets:carePlan:${planId}`, title: "Aviso A", dueDate: today(), updatedAt: new Date() }).execute();
+      const refused = await client.call("core_complete_reminder", { reminderId });
+      expect(refused.code, kind).toBe("REMINDER_NEEDS_RECORD");
+      expect(JSON.stringify(refused), kind).toContain(planId);
+      const listed = (await client.ok("pets_list_upcoming_care", { pet: "Nube" })).items.find((item: { carePlanId?: string }) => item.carePlanId === planId);
+      expect(listed, kind).toMatchObject({ kind: "CARE_PLAN", recordWith });
+      expect((await client.ok("pets_get_pet", { pet: "Nube" })).carePlans.find((plan: { id: string }) => plan.id === planId), kind).toMatchObject({ recordWith });
+      expect(await client.ok(recordWith[0], { pet: "Nube", carePlanId: planId, ...args, idempotencyKey: createId() }), kind).toMatchObject({ carePlanId: planId });
+      expect(await integrationDb().selectFrom("core_reminder").select("status").where("id", "=", reminderId).executeTakeFirstOrThrow(), kind).toEqual({ status: "DONE" });
+    }
+  });
+
+  it("RF-MAS-124 y RF-MAS-51 c (MCP): ir a una cita programada la da por hecha sin duplicarla; otra vez, dice que ya lo está", async () => {
+    const { ana, client, ids } = await seeded();
+    const [visitId, otherPet] = [createId(), createId()];
+    await integrationDb().insertInto("pets_pet").values({ id: otherPet, householdId: ana.householdId, name: "Trufa", speciesKey: "cat" }).execute();
+    await integrationDb().insertInto("pets_vet_visit").values({ id: visitId, householdId: ana.householdId, petId: ids.petId, status: "SCHEDULED", visitDate: day(-1), reason: "DENTAL", createdAt: new Date() }).execute();
+    expect((await client.ok("pets_list_upcoming_care")).items).toMatchObject([{ kind: "VISIT", visitId, recordWith: ["pets_record_vet_visit"] }]);
+    const went = (extra: Args = {}) => ({ pet: "Nube", visitId, weightKg: 12, idempotencyKey: createId(), ...extra });
+    expect((await client.call("pets_record_vet_visit", went({ pet: "Trufa" }))).code).toBe("NOT_FOUND");
+    expect(await client.ok("pets_record_vet_visit", went())).toMatchObject({ id: visitId, status: "COMPLETED", visitDate: day(-1), reason: "DENTAL", weightGrams: 12_000 });
+    expect((await client.call("pets_record_vet_visit", went())).code).toBe("PET_VISIT_ALREADY_COMPLETED");
+    expect(await integrationDb().selectFrom("pets_vet_visit").select("id").where("householdId", "=", ana.householdId).execute()).toEqual([{ id: visitId }]);
+  });
+
+  it("RF-MAS-124 y RF-MAS-102 (MCP): «qué toca hoy» de todas las mascotas sale en una sola llamada, con tomas y rutinas", async () => {
+    const { client, ids } = await seeded();
+    const { today: now, items } = await client.ok("pets_list_upcoming_care");
+    expect(now.date).toBe(today());
+    expect(Array.isArray(items)).toBe(true);
+    await client.ok("pets_log_care", { routine: "Paseo", date: today(), idempotencyKey: createId() });
+    expect((await client.ok("pets_list_upcoming_care")).today.items).toContainEqual(expect.objectContaining({ kind: "ROUTINE", careTaskId: ids.careTaskId, status: "DONE" }));
   });
 
   it("RF-MAS-46 f y RF-NUC-175 (MCP): de una toma sin confirmar hay que decir cuándo se dio, y una pauta no se marca sin su registro", async () => {
@@ -230,7 +317,9 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
     const many = await client.call("pets_record_supply_purchase", buy({ supply: "pienso" }));
     expect(many.code).toBe("VALIDATION_ERROR");
     for (const id of [ids.supplyId, other]) expect(JSON.stringify(many)).toContain(id);
-    expect((await client.call("pets_record_supply_purchase", buy({ supply: "Arena" }))).code).toBe("NOT_FOUND");
+    const none = await client.call("pets_record_supply_purchase", buy({ supply: "Arena" }));
+    expect(none.code).toBe("NOT_FOUND");
+    for (const id of [ids.supplyId, other]) expect(JSON.stringify(none)).toContain(id);
     expect((await client.call("pets_record_supply_purchase", buy({ createExpense: false }))).code).toBe("VALIDATION_ERROR");
     expect((await client.call("pets_record_supply_purchase", buy({ purchasedOn: day(5) }))).code).toBe("VALIDATION_ERROR");
     expect(await dump()).toEqual(before);
@@ -243,7 +332,11 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
     expect((await limited.call("pets_record_vet_visit", { ...argsOf("pets_record_vet_visit", ids), vet: "Nueva" })).code).toBe("FORBIDDEN");
     for (const name of toolNames().filter((tool) => !LIMITED_TOOLS.includes(tool))) expect((await limited.call(name, argsOf(name, ids))).code, name).toBe("FORBIDDEN");
     expect(await dump()).toEqual(before);
-    for (const name of LIMITED_TOOLS) await limited.ok(name, argsOf(name, ids));
+    // La marca es de Ana: LIMITED deshace las suyas, no las de otra persona.
+    expect((await limited.call("pets_undo_dose", argsOf("pets_undo_dose", ids))).code).toBe("FORBIDDEN");
+    expect(await dump()).toEqual(before);
+    const own = await limited.ok("pets_log_dose", argsOf("pets_log_dose", ids));
+    for (const name of LIMITED_TOOLS) await limited.ok(name, argsOf(name, { ...ids, doseId: own.id }));
   });
 
   it("RNF-NUC-01, RF-NUC-147 y RNF-MAS-01 (MCP): con lo de otro hogar responden NOT_FOUND, y con el módulo desactivado MODULE_DISABLED; no escriben nada", async () => {
@@ -264,7 +357,7 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
   it("RF-NUC-147: cada herramienta registrada de Mascotas se ha ejecutado de verdad en este fichero", async () => {
     const { client, ids } = await seeded();
     for (const name of toolNames()) await client.ok(name, argsOf(name, ids));
-    expect(toolNames()).toHaveLength(11);
+    expect(toolNames()).toHaveLength(12);
     expect(toolNames().filter((name) => !mcp.succeeded.has(name))).toEqual([]);
   });
 });
