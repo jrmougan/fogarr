@@ -215,7 +215,7 @@ Encaje en la hoja de ruta (`05-clientes-y-api.md`, apartado 8.1): Mantenimiento 
 | RF-MAN-49 | **Pantalla de inicio del módulo.** Resumen: tareas vencidas, próximas, incidencias abiertas, garantías y contratos que vencen pronto | MVP | (a) Cada bloque muestra como máximo 5 entradas y un enlace «Ver todo». (b) Con todo al día muestra un estado vacío positivo. (c) Respeta la vivienda seleccionada |
 | RF-MAN-50 | **Widgets del panel del hogar.** «Mantenimiento pendiente» e «Incidencias abiertas» | MVP | Se declaran en `dashboard` del descriptor, con un componente en la web y otro en la aplicación (apartado 8.7), y solo se pintan si el miembro tiene `maintenance.task.read` / `maintenance.issue.read` |
 | RF-MAN-51 | **Búsqueda global.** Elementos, contratos e incidencias aparecen en la búsqueda del núcleo | v1 | El proveedor de búsqueda devuelve `{ ref, title, subtitle }` y solo datos del hogar del contexto. Los contactos los encuentra el núcleo (RF-NUC-165) |
-| RF-MAN-52 | **Herramientas MCP** (lista en el apartado 5.4) | MVP | Se entregan con el módulo desde el primer día: cada herramienta, en la misma entrega que la función que usa. Las herramientas llaman a los servicios del módulo, aplican los mismos permisos y llevan los importes en céntimos enteros (RF-NUC-144) |
+| RF-MAN-52 | **Herramientas MCP** (lista en el apartado 5.4) | MVP | Se entregan con el módulo desde el primer día: cada herramienta, en la misma entrega que la función que usa. Las herramientas llaman a los servicios del módulo, aplican los mismos permisos y llevan los importes en céntimos enteros (RF-NUC-144). Por chat se puede abrir, seguir, resolver, descartar y reabrir una incidencia, y ver, completar y saltar una tarea. Donde un coste pueda crear un gasto, la descripción pide decir antes el importe y quién paga |
 | RF-MAN-53 | **Exportación del hogar.** El módulo aporta su JSON a la exportación ZIP del hogar | v1 | `providers.export` devuelve todas las tablas del módulo para el hogar; los adjuntos los aporta el núcleo |
 | RF-MAN-54 | **Ajustes del módulo por hogar.** Antelaciones por defecto de tareas, garantías y contratos; duración de la garantía legal; vivienda por defecto | v1 | Esquema zod en el descriptor; valores por defecto en el apartado 4.7. La pantalla de ajustes es `solo web` |
 | RF-MAN-55 | **Etiquetas QR por elemento** que abren su ficha al escanearlas | futuro | — |
@@ -1072,12 +1072,16 @@ Registradas con `providers.mcp` del manifiesto de servidor (`apps/server/src/mod
 |---|---|---|
 | `maintenance_list_tasks` (filtros: vivienda, vencidas, próximos N días, asignado) | `listTasks` | `maintenance.task.read` |
 | `maintenance_complete_task` | `completeTask` | `maintenance.task.complete` |
+| `maintenance_skip_task` | `skipTask` | `maintenance.task.complete` |
 | `maintenance_create_task` | `createTask` | `maintenance.task.create` |
 | `maintenance_list_assets` / `maintenance_get_asset` (incluye garantía e historial resumido) | `listAssets`, `getAsset` | `maintenance.asset.read` |
 | `maintenance_create_asset` | `createAsset` | `maintenance.asset.create` |
 | `maintenance_list_chores` / `maintenance_create_chore` | `listChores`, `createChore` | `maintenance.task.read` / `maintenance.chore.manage` |
 | `maintenance_report_issue` | `createIssue` | `maintenance.issue.create` |
 | `maintenance_list_issues` | `listIssues` | `maintenance.issue.read` |
+| `maintenance_get_issue` (descripción, comentarios y trabajos) | `getIssue` | `maintenance.issue.read` |
+| `maintenance_update_issue` (estado salvo resuelta, gravedad, descripción, responsable, profesional y visita, en una transacción) | `updateIssue`, `changeIssueStatus` | `maintenance.issue.updateOwn` |
+| `maintenance_resolve_issue` (con el trabajo y su coste, opcionales) | `resolveIssue` | `maintenance.issue.update` |
 | `maintenance_record_intervention` (admite `contactId`) | `createIntervention` | `maintenance.intervention.create` |
 | `maintenance_list_contracts` (con próximos vencimientos) | `listContracts` | `maintenance.contract.read` |
 
