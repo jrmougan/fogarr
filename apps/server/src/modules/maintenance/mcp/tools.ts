@@ -200,7 +200,7 @@ export const maintenanceTools: readonly McpTool[] = [
   defineMcpTool({
     name: "maintenance_list_chores",
     title: "Listar las tareas del hogar",
-    description: `Tareas cotidianas que se repiten (basura, limpieza, lavadoras), por vencimiento, con a quién le toca (reminder.assigneeMemberIds), quién va después (reminder.rotation.nextMemberId) y la última vez que se hizo. Para marcar una, core_complete_reminder con su reminder.id. ${UNTRUSTED}`,
+    description: `Tareas cotidianas que se repiten (basura, limpieza, lavadoras), por vencimiento, con a quién le toca (reminder.assigneeMemberIds), quién va después (reminder.rotation.nextMemberId) y la última vez que se hizo. Para marcar una, core_complete_reminder con su reminder.id; si esta vez no toca, core_skip_reminder. ${UNTRUSTED}`,
     access: "read",
     permission: "maintenance.task.read",
     input: z.object({}),

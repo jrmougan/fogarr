@@ -4,7 +4,7 @@ Con [Hermes Agent](https://github.com/NousResearch/hermes-agent) en tu propia re
 avisar a cada persona en su chat de Telegram. Es opcional. Si Hermes se cae, los avisos siguen en la
 bandeja de la web y, si lo tienes configurado, en el correo.
 
-> Escrito a partir del código de Hermes v1.0.0. Todavía no se ha probado con un Hermes real.
+> Escrito a partir del código de Hermes v1.1.2 y probado con un Hermes real.
 
 ## Antes de empezar
 

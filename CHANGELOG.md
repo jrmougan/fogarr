@@ -10,6 +10,21 @@ sección **Migración**.
 
 ## [Sin publicar]
 
+### Añadido
+
+- Herramientas MCP para el día a día:
+  - Recordatorios: posponer, omitir y editar (`core_snooze_reminder`, `core_skip_reminder`, `core_update_reminder`).
+  - Mantenimiento: ver, seguir y resolver una incidencia, y saltar una tarea (`maintenance_get_issue`,
+    `maintenance_update_issue`, `maintenance_resolve_issue`, `maintenance_skip_task`).
+  - Mascotas: deshacer una toma marcada por error (`pets_undo_dose`).
+- `core_list_reminders` encuentra el recordatorio de un aviso por el identificador de su enlace (`refId`) y da la hora
+  en la zona del hogar. `pets_list_upcoming_care` incluye las tomas y rutinas de hoy.
+
+### Corregido
+
+- Por MCP, una cita del veterinario ya programada se da por hecha sin duplicarla (`pets_record_vet_visit` con `visitId`).
+- Con Hermes 1.1 o posterior, un aviso podía llegar dos veces a Telegram si se cortaba la conexión al enviarlo.
+
 ## [0.1.1] - 2026-12-27
 
 ### Añadido

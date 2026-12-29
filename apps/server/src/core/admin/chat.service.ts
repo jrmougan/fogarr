@@ -18,7 +18,7 @@ export async function sendTestChat(call: AdminCall, userId: string): Promise<Adm
   const verdict = await consumeRateLimit(`admin-chat-test:${byUserId}`, TEST_CHAT_RULE, call.now);
   if (!verdict.allowed) throw new RateLimitedError("Demasiados avisos de prueba", { retryAfterSeconds: verdict.retryAfterSeconds });
   try {
-    await sendChat({ profile: user.chatProfile, deliveryId: `test:${createId()}`, text: `🔔 ${chatTranslator(user.locale)("core.notifications.chat.test")}` });
+    await sendChat({ profile: user.chatProfile, deliveryId: `test:${createId()}`, createdAt: new Date(), text: `🔔 ${chatTranslator(user.locale)("core.notifications.chat.test")}` });
     return { sent: true, error: null };
   } catch (error) {
     if (!(error instanceof ChatError)) throw error;

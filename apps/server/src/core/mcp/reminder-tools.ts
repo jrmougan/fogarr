@@ -131,7 +131,7 @@ export const reminderTools: readonly McpTool[] = [
   defineMcpTool({
     name: "core_skip_reminder",
     title: "Omitir un recordatorio",
-    description: "«Esta semana no toca»: cierra esta vez SIN darla por hecha. Si se repite, crea la siguiente y la devuelve en next, y si va por turnos, el turno pasa a la siguiente persona. Vale también para los de un módulo; en ellos next puede ser null aunque se repita, porque la siguiente la programa el módulo. Uno que no se repite queda cerrado para siempre: si solo quieren que avise más tarde, core_snooze_reminder. Si ya se hizo, core_complete_reminder. No se puede deshacer. Repetirla sobre uno ya cerrado responde REMINDER_NOT_PENDING: no omitas entonces el siguiente.",
+    description: "«Esta semana no toca»: cierra esta vez SIN darla por hecha. Si se repite, crea la siguiente y la devuelve en next, y si va por turnos, el turno pasa a la siguiente persona. Vale también para los de un módulo; en ellos next puede ser null aunque se repita, porque la siguiente la programa el módulo (una tarea de mantenimiento, mejor con maintenance_skip_task). Uno que no se repite queda cerrado para siempre: si solo quieren que avise más tarde, core_snooze_reminder. Si ya se hizo, core_complete_reminder. No se puede deshacer. Repetirla sobre uno ya cerrado responde REMINDER_NOT_PENDING: no omitas entonces el siguiente.",
     access: "write",
     permission: "core.reminder.complete",
     input: z.object({ reminderId }),

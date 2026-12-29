@@ -155,7 +155,7 @@ export async function deliverPendingChat({ now, signal }: { now: Date; signal?: 
       continue;
     }
     try {
-      await sendChat({ profile: recipient.profile, deliveryId: `${row.id}:${row.chatFailures}`, text: await textOf(row, recipient), signal });
+      await sendChat({ profile: recipient.profile, deliveryId: `${row.id}:${row.chatFailures}`, createdAt: row.createdAt, text: await textOf(row, recipient), signal });
     } catch (error) {
       const failure = error instanceof ChatError ? error : new ChatError("UNEXPECTED");
       if (failure !== error) logger.error({ job: CHAT_DELIVER_JOB, err: error }, "no se ha podido preparar un aviso para Hermes");

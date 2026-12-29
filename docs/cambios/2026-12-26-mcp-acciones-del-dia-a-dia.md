@@ -24,6 +24,7 @@ existen: falta exponerlos.
 | `core_snooze_reminder` | «Recuérdamelo mañana» |
 | `core_skip_reminder` | «Esta semana no toca» |
 | `core_update_reminder` | Cambiar título, fecha o asignados |
+| `maintenance_get_issue` | Ver una incidencia entera antes de cambiarla |
 | `maintenance_update_issue` | Cambiar estado, gravedad, descripción o responsable |
 | `maintenance_resolve_issue` | «Ya está arreglada la persiana» |
 | `maintenance_skip_task` | Saltar una tarea periódica |
@@ -32,6 +33,8 @@ existen: falta exponerlos.
 | `vehicles_update_odometer_reading` | Corregir una lectura |
 | `pets_undo_dose` | Deshacer una toma marcada por error |
 
+- **Hecho (2026-12-29)**: todas menos las tres de Vehículos. Además, `pets_record_vet_visit` admite una cita ya
+  programada (`visitId`) y `pets_list_upcoming_care` trae lo de hoy.
 - Cada una llama al mismo servicio que su ruta, con los mismos permisos y errores.
 - Las herramientas de lectura devuelven los `id` que necesitan las nuevas; lo que falte se añade.
 - `pets_undo_dose` se marca como destructiva: la persona la confirma antes.
@@ -50,9 +53,10 @@ existen: falta exponerlos.
 ## Tareas
 
 - [ ] Requisitos y catálogos de herramientas al día en `docs/spec`.
-- [ ] Herramientas del núcleo.
-- [ ] Herramientas de Mantenimiento, Vehículos y Mascotas.
-- [ ] Recuento de herramientas en `AGENTS.md`.
+- [x] Herramientas del núcleo.
+- [x] Herramientas de Mantenimiento y Mascotas.
+- [ ] Herramientas de Vehículos.
+- [x] Recuento de herramientas en `AGENTS.md`.
 
 ## Verificación
 
