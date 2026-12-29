@@ -129,7 +129,11 @@ export function createGuardedRun(deps: McpDeps): GuardedRun {
       return { ok: true, value: await body({ household, input, t, locale, coreCall }) };
     } catch (error) {
       const t = deps.translator(locale);
-      if (isDomainError(error)) return fail(error.code, domainErrorMessage(t, error.code, target.moduleId), error.data);
+      if (isDomainError(error)) {
+        // Una herramienta puede decir con cuál seguir (`data.instead`): entonces ese es el mensaje, y no el de la web.
+        const instead = error.data?.["instead"];
+        return fail(error.code, typeof instead === "string" ? instead : domainErrorMessage(t, error.code, target.moduleId), error.data);
+      }
       deps.logger.error({ requestId: call.requestId, [target.kind]: target.name, err: error }, label.failed);
       return fail(INTERNAL_ERROR, t("errors.unknown"));
     } finally {
