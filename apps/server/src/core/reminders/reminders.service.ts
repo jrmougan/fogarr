@@ -35,7 +35,7 @@ import { readableDocumentIds, readableDocumentsAmong, unreadableEntities } from 
 import { isSeenBy, loadVisibilityRules, whereRefVisible, type VisibilityRule } from "@/core/entity-visibility";
 import { notifyFrom, pathOf } from "@/core/notifications";
 import { requirePermission } from "@/core/permissions";
-import { completionFormOf, completionPathOf } from "./completion-form";
+import { completionFormOf, completionPathOf, isSkippable } from "./completion-form";
 import { ReminderError } from "./config";
 import { assertFuture, type PortOptions } from "./port";
 import { assertRotationFields, deleteRotation, eligibilityOf, insertRotation, loadRotation, loadRotations, updateRotation, type RotationFields, type RotationRecord } from "./rotation-store";
@@ -182,6 +182,7 @@ function toReminder(ctx: HouseholdContext, record: ReminderRecord, { translate }
     showInCalendar: record.showInCalendar,
     overdueNotifyMinutes: record.overdueNotifyMinutes,
     canComplete: open && ctx.can("core.reminder.complete") && !readOnly,
+    canSkip: isSkippable(record),
     completionForm: form ? { path: open ? completionPathOf(ctx, form, record) : null } : null,
     canUpdate: pending && mine && ctx.can("core.reminder.update"),
     canDelete: mine && ctx.can("core.reminder.delete"),
@@ -443,8 +444,8 @@ interface CloseCall {
   timeZone?: string | undefined;
   /** Sobre la fila bloqueada: 404 si no se ve, 403 si no se puede marcar. */
   check: (tx: TenantDb, record: ReminderRecord | null) => Promise<ReminderRecord>;
-  /** Ya abierto y a punto de completarse: 409 si solo lo cierra un registro de su módulo (RF-NUC-175). */
-  beforeComplete?: ((record: ReminderRecord) => void) | undefined;
+  /** Aún abierto: 409 si solo lo cierra un registro de su módulo o no se puede omitir (RF-NUC-175). */
+  beforeClose?: ((record: ReminderRecord) => void) | undefined;
 }
 
 /** Margen entre el reloj de un dispositivo y el del servidor. */
@@ -482,7 +483,7 @@ async function closeIn(db: TenantDb, source: Omit<ReminderSource, "db">, reminde
     const current = await call.check(tx, await lockReminder(tx, { id: reminderId }));
     if (call.kind === "complete" && current.status === "DONE") return { reminder: current, next: await pendingOfSeries(tx, current.seriesId) };
     if (current.status !== "PENDING" && current.status !== "UNCONFIRMED") throw notPending();
-    if (call.kind === "complete") call.beforeComplete?.(current);
+    call.beforeClose?.(current);
     // Solo una toma lleva hora: callarlo en las demás guardaría algo distinto de lo dicho.
     if (call.doneAt !== undefined && current.missedPolicy !== "CONFIRM") throw new ValidationError("Solo una toma lleva la hora a la que se hizo: usa completedOn", { field: "doneAt" });
     if (call.kind === "complete" && (current.status === "UNCONFIRMED" || call.doneAt !== undefined)) {
@@ -529,6 +530,14 @@ function assertCompletable(ctx: HouseholdContext, record: ReminderRecord): void 
   });
 }
 
+/** RF-NUC-175 e: lo que recuerda seguiría pendiente en su ficha sin que nadie volviera a avisar. */
+function assertSkippable(ctx: HouseholdContext, record: ReminderRecord): void {
+  if (isSkippable(record)) return;
+  throw new PolicyError("REMINDER_NOT_SKIPPABLE", "No se puede omitir: seguiría pendiente y nadie volvería a avisar. Posponlo o, si ya no hace falta, cámbialo en su ficha", {
+    path: pathOf(ctx.householdId, record.ref),
+  });
+}
+
 interface MarkOptions extends PortOptions {
   /** Por las rutas del núcleo (API y MCP): `origin: "USER"` y la regla de RF-NUC-169 i. */
   fromCore?: boolean | undefined;
@@ -547,7 +556,7 @@ export async function complete(ctx: HouseholdContext, reminderId: string, option
     doneAt: options.doneAt,
     asksDoneAt: options.asksDoneAt,
     timeZone: ctx.household.timezone,
-    beforeComplete: options.fromCore ? (record) => assertCompletable(ctx, record) : undefined,
+    beforeClose: options.fromCore ? (record) => assertCompletable(ctx, record) : undefined,
     origin: options.fromCore ? "USER" : "MODULE",
     check: checkFor(ctx, options.fromCore === true),
   });
@@ -555,12 +564,16 @@ export async function complete(ctx: HouseholdContext, reminderId: string, option
 
 const actorOf = (ctx: HouseholdContext) => ({ householdId: ctx.householdId, now: ctx.now, actor: { kind: ctx.actor.kind, memberId: ctx.member.id } });
 
-/** Omite la ocurrencia: queda en el historial y, si se repite, se crea la siguiente. Una sin confirmar, sola. */
+/**
+ * Omite la ocurrencia: queda en el historial y, si se repite, se crea la siguiente. Una sin confirmar, sola.
+ * Desde el núcleo, la que dejaría algo pendiente sin avisar responde 409 `REMINDER_NOT_SKIPPABLE` (RF-NUC-175 e).
+ */
 export async function skip(ctx: HouseholdContext, reminderId: string, options: MarkOptions = {}): Promise<Closed> {
   requirePermission(ctx, "core.reminder.complete");
   return closeIn(options.tx ?? ctx.db, actorOf(ctx), reminderId, {
     kind: "skip",
     timeZone: ctx.household.timezone,
+    beforeClose: options.fromCore ? (record) => assertSkippable(ctx, record) : undefined,
     origin: options.fromCore ? "USER" : "MODULE",
     check: checkFor(ctx, options.fromCore === true),
   });

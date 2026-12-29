@@ -624,7 +624,7 @@ describe("RF-NUC-169 (web): rutinas y tomas sin confirmar", () => {
     await waitFor(() => expect(server.unconfirmedReads.at(-1)).toBe("?status=UNCONFIRMED&assignee=m1"));
   });
 
-  it("RF-NUC-175: «Hecho» de lo que se cierra registrándolo abre su formulario sin tocar nada; sin permiso, solo se puede omitir o posponer", async () => {
+  it("RF-NUC-175: «Hecho» de lo que se cierra registrándolo abre su formulario sin tocar nada; sin permiso, solo se puede posponer", async () => {
     const server = fakeServer([reminder("v", "Vacuna A", "2026-12-20", { completionForm: { path: "/h/h1/pets/care-plans/cp1/record" } }), reminder("w", "Vacuna B", "2026-12-20", { completionForm: { path: null } })]);
     push.mockClear();
     await renderWithApp(<RemindersPage household={household} />, { fetch: server.fetch });
@@ -635,6 +635,16 @@ describe("RF-NUC-169 (web): rutinas y tomas sin confirmar", () => {
     await user.click(within(item("Vacuna A")).getByTestId("reminder-done"));
     expect(push).toHaveBeenCalledWith("/h/h1/pets/care-plans/cp1/record");
     expect(server.writes).toEqual([]);
+  });
+
+  it("RF-NUC-175 (e): lo que no se puede omitir no ofrece «Omitir»; lo demás, sí", async () => {
+    const server = fakeServer([reminder("v", "Vacuna A", "2026-12-20", { canSkip: false }), reminder("b", "Basura", "2026-12-20")]);
+    await renderWithApp(<RemindersPage household={household} />, { fetch: server.fetch });
+    await screen.findByText("Vacuna A");
+    for (const title of ["Vacuna A", "Basura"]) await user.click(within(item(title)).getByTestId("reminder-more"));
+    expect(within(item("Vacuna A")).queryByTestId("reminder-skip")).toBeNull();
+    expect(within(item("Vacuna A")).getByTestId("reminder-snooze")).toBeDefined();
+    expect(within(item("Basura")).getByTestId("reminder-skip")).toBeDefined();
   });
 
   it("RF-NUC-169 (i): con `canComplete: false` no hay botones de marcar", async () => {

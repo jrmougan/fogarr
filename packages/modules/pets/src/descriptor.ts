@@ -79,10 +79,10 @@ export const petsDescriptor: ModuleDescriptor = {
   entities: [
     { type: "pet", labelKey: "pets.entity.pet", icon: "PawPrint", attachable: true, remindable: false, costable: false, costAllocationPermission: "pets.supply.manage", readPermission: "pets.pet.read", href: (id) => `/pets/${id}` },
     // Al gasto pasa SOLO la factura; nunca un informe ni una analítica.
-    child("vetVisit", "Stethoscope", { attachable: true, remindable: true, costable: true, costReceiptRoles: ["invoice"], href: (id) => `/pets/visits/${id}` }),
+    child("vetVisit", "Stethoscope", { attachable: true, remindable: true, unskippableReminders: ["pets.vetVisit"], costable: true, costReceiptRoles: ["invoice"], href: (id) => `/pets/visits/${id}` }),
     child("medication", "Pill", { remindable: true, href: (id) => `/pets/medications/${id}` }),
     // «Hecho» abre el registro que la cumple (vacuna, desparasitación o visita): sin él, seguiría vencida en la ficha.
-    child("carePlan", "CalendarClock", { remindable: true, reminderForms: [{ kind: "pets.carePlan", permission: "pets.health.create", href: (id) => `/pets/care-plans/${id}/record` }] }),
+    child("carePlan", "CalendarClock", { remindable: true, unskippableReminders: ["pets.carePlan"], reminderForms: [{ kind: "pets.carePlan", permission: "pets.health.create", href: (id) => `/pets/care-plans/${id}/record` }] }),
     child("vaccination", "Syringe", { attachable: true }),
     child("deworming", "Bug", {}),
     child("careTask", "Footprints", { remindable: true, readPermission: "pets.care.read" }),

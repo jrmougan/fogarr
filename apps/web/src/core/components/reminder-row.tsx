@@ -121,6 +121,8 @@ export function ReminderRow({
   const markable = actions.writable && actions.canComplete && reminder.canComplete !== false;
   const completes = markable && pending;
   const confirms = markable && unconfirmed;
+  // Un servidor anterior no lo dice: entonces se podía omitir todo.
+  const skips = completes && reminder.canSkip !== false;
   const edits = actions.writable && reminder.canUpdate;
   const removes = actions.writable && reminder.canDelete;
 
@@ -197,9 +199,11 @@ export function ReminderRow({
                         {t("core.reminders.action.doneOther")}
                       </Button>
                     )}
-                    <Button variant="secondary" onClick={() => run.skip(reminder)} disabled={run.busy} aria-label={t("core.reminders.action.skipOf", { title })} data-testid="reminder-skip">
-                      {t("core.reminders.action.skip")}
-                    </Button>
+                    {skips ? (
+                      <Button variant="secondary" onClick={() => run.skip(reminder)} disabled={run.busy} aria-label={t("core.reminders.action.skipOf", { title })} data-testid="reminder-skip">
+                        {t("core.reminders.action.skip")}
+                      </Button>
+                    ) : null}
                   </>
                 ) : null}
                 {edits ? (

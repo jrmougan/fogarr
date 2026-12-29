@@ -30,22 +30,30 @@ const reminderId = z.string().min(1).max(64).describe("Id del recordatorio (core
 const withTime = <T extends Reminder>(ctx: HouseholdContext, reminder: T) => ({ ...reminder, dueTime: reminder.dueAt === null ? null : toPlainTime(new Date(reminder.dueAt), ctx.household.timezone) });
 const closedWithTime = (ctx: HouseholdContext, { reminder, next }: ReminderClosed) => ({ reminder: withTime(ctx, reminder), next: next && withTime(ctx, next) });
 
+const GUIDED = ["REMINDER_NOT_MANUAL", "REMINDER_NEEDS_RECORD", "REMINDER_NOT_SKIPPABLE"] as const;
+type GuidedCode = (typeof GUIDED)[number];
+const isGuided = (code: string): code is GuidedCode => (GUIDED as readonly string[]).includes(code);
+
 /** Qué herramienta hace, para cada tipo de recordatorio de un módulo, lo que el núcleo no puede. */
-const MODULE_TOOLS: Record<string, Partial<Record<"REMINDER_NOT_MANUAL" | "REMINDER_NEEDS_RECORD", string>>> = {
+const MODULE_TOOLS: Record<string, Partial<Record<GuidedCode, string>>> = {
   "lists.todo": { REMINDER_NOT_MANUAL: "Es una tarea de una lista: cámbiala con lists_update_item. Su itemId es entityId; su listId, el de la lista que lo contiene (lists_list_lists y lists_get_list)." },
   "pets.carePlan": {
     REMINDER_NEEDS_RECORD:
       "Sigue pendiente: se cierra solo al registrar lo que se hizo. Regístralo con pets_record_vaccination, pets_record_deworming o pets_record_vet_visit, según lo que se hizo, con carePlanId = entityId. Si ninguna encaja, en la web (path).",
+    REMINDER_NOT_SKIPPABLE: "No se omite: la pauta seguiría pendiente y nadie volvería a avisar. Para otro día, core_snooze_reminder. Si ya no hace falta o cambia su fecha, en la web (path).",
+  },
+  "pets.vetVisit": {
+    REMINDER_NOT_SKIPPABLE: "No se omite: la cita seguiría programada y nadie volvería a avisar. Para que avise más tarde, core_snooze_reminder. Si fueron, pets_record_vet_visit con visitId = entityId. Cambiarla de día o anularla, en la web (path).",
   },
 };
-const IN_THE_WEB = "Ninguna herramienta cambia este recordatorio: su fecha y sus asignados salen de su ficha y se cambian allí, en la web (path). Para que avise más tarde, core_snooze_reminder; si esta vez no toca, core_skip_reminder.";
+const IN_THE_WEB = "Ninguna herramienta cambia este recordatorio: su fecha y sus asignados salen de su ficha y se cambian allí, en la web (path). Para que avise más tarde, core_snooze_reminder; si esta vez no toca y canSkip no es false, core_skip_reminder.";
 
 /** El mismo error del servicio; si el recordatorio lo gobierna un módulo, `data.instead` (y el mensaje) dice con qué seguir. */
 async function guided<T>(ctx: HouseholdContext, id: string, options: ReminderTextOptions, call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch (error) {
-    if (!(error instanceof PolicyError) || (error.code !== "REMINDER_NOT_MANUAL" && error.code !== "REMINDER_NEEDS_RECORD")) throw error;
+    if (!(error instanceof PolicyError) || !isGuided(error.code)) throw error;
     const { kind, ref, path } = await getReminder(ctx, id, options);
     const instead = MODULE_TOOLS[kind]?.[error.code] ?? (error.code === "REMINDER_NOT_MANUAL" ? IN_THE_WEB : undefined);
     throw new PolicyError(error.code, error.message, { path, moduleId: ref?.moduleId, entityId: ref?.entityId, ...error.data, ...(instead ? { instead } : {}) });
@@ -131,11 +139,11 @@ export const reminderTools: readonly McpTool[] = [
   defineMcpTool({
     name: "core_skip_reminder",
     title: "Omitir un recordatorio",
-    description: "«Esta semana no toca»: cierra esta vez SIN darla por hecha. Si se repite, crea la siguiente y la devuelve en next, y si va por turnos, el turno pasa a la siguiente persona. Vale también para los de un módulo; en ellos next puede ser null aunque se repita, porque la siguiente la programa el módulo (una tarea de mantenimiento, mejor con maintenance_skip_task). Uno que no se repite queda cerrado para siempre: si solo quieren que avise más tarde, core_snooze_reminder. Si ya se hizo, core_complete_reminder. No se puede deshacer. Repetirla sobre uno ya cerrado responde REMINDER_NOT_PENDING: no omitas entonces el siguiente.",
+    description: "«Esta semana no toca»: cierra esta vez SIN darla por hecha. Si se repite, crea la siguiente y la devuelve en next, y si va por turnos, el turno pasa a la siguiente persona. Vale también para los de un módulo, salvo si canSkip=false (vacunas, desparasitaciones, citas del veterinario: REMINDER_NOT_SKIPPABLE, y data.instead dice qué hacer); en ellos next puede ser null aunque se repita, porque la siguiente la programa el módulo (una tarea de mantenimiento, mejor con maintenance_skip_task). Uno que no se repite queda cerrado para siempre: si solo quieren que avise más tarde, core_snooze_reminder. Si ya se hizo, core_complete_reminder. No se puede deshacer. Repetirla sobre uno ya cerrado responde REMINDER_NOT_PENDING: no omitas entonces el siguiente.",
     access: "write",
     permission: "core.reminder.complete",
     input: z.object({ reminderId }),
-    handler: async (ctx, input, run) => closedWithTime(ctx, await skipReminder(ctx, input.reminderId, { translate: run.t })),
+    handler: (ctx, input, run) => guided(ctx, input.reminderId, { translate: run.t }, async () => closedWithTime(ctx, await skipReminder(ctx, input.reminderId, { translate: run.t }))),
   }),
   defineMcpTool({
     name: "core_update_reminder",

@@ -153,12 +153,16 @@ describe.skipIf(!integrationDatabaseAvailable())("mascotas: cartilla y pautas (P
     // Ya hecho, completarlo devuelve lo mismo.
     expect((await ok(h.ana, "POST", `${url}/complete`, {})).reminder.status).toBe("DONE");
 
-    // «Omitir» sigue igual, y las demás pautas también piden su registro.
+    // Tampoco se omite (RF-NUC-175 e), y las demás pautas también piden su registro.
     for (const kind of ["DEWORMING_INTERNAL", "CHECKUP"]) {
       const plan = await ok(h.ana, "POST", home.P("/care-plans"), { petId, kind, name: "Pauta D", intervalValue: 1, intervalUnit: "MONTH", nextDueDate: today });
       const [reminder] = await h.reminders("carePlan", plan.id);
       await fails(h.ana, "POST", `${api}/${reminder?.id}/complete`, {}, 409, "REMINDER_NEEDS_RECORD");
-      expect((await ok(h.ana, "POST", `${api}/${reminder?.id}/skip`, {})).reminder.status).toBe("SKIPPED");
+      const skipped = await h.ana.send("POST", `${api}/${reminder?.id}/skip`, {});
+      expect(skipped.status).toBe(409);
+      expect(skipped.json).toMatchObject({ code: "REMINDER_NOT_SKIPPABLE", data: { path: expect.stringContaining(plan.id) } });
+      expect(await ok(h.ana, "GET", `${api}/${reminder?.id}`)).toMatchObject({ status: "PENDING", canSkip: false });
+      expect((await ok(h.ana, "POST", `${api}/${reminder?.id}/snooze`, { until: day(2) })).status).toBe("PENDING");
     }
   });
 

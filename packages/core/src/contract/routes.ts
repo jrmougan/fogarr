@@ -184,6 +184,8 @@ const FEATURE_DISABLED = { status: 403, message: "Función no disponible" } as c
 /** Ya está hecho, omitido o cancelado (RF-NUC-83). */
 /** Se completa registrando lo que se hizo (RF-NUC-175). `data`: `{ path }`, el formulario, o `null`. */
 const REMINDER_NEEDS_RECORD = { status: 409, message: "Este recordatorio se cierra al registrar lo que se hizo" } as const;
+/** Omitirlo dejaría pendiente lo que recuerda sin que nadie avise (RF-NUC-175 e). */
+const REMINDER_NOT_SKIPPABLE = { status: 409, message: "Este recordatorio no se puede omitir" } as const;
 const REMINDER_NOT_PENDING = { status: 409, message: "El recordatorio ya no está pendiente" } as const;
 /** Lo creó un módulo: se cambia desde su entidad (RF-NUC-84). */
 const REMINDER_NOT_MANUAL = { status: 409, message: "Este recordatorio se gestiona desde su módulo" } as const;
@@ -993,7 +995,7 @@ export const coreContract = {
       .output(reminderClosedSchema),
     skip: base
       .meta({ module: "core", permission: "core.reminder.complete", since: 27 })
-      .errors({ REMINDER_NOT_PENDING })
+      .errors({ REMINDER_NOT_PENDING, REMINDER_NOT_SKIPPABLE })
       .route({ method: "POST", path: householdRoute("/reminders/{reminderId}/skip"), summary: "Omite un recordatorio; si se repite, crea el siguiente" })
       .input(reminderParams)
       .output(reminderClosedSchema),

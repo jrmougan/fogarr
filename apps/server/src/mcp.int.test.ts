@@ -432,8 +432,11 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: protocolo y núc
     expect(needs).toMatchObject({ entityId: "pauta", path: `/h/${householdId}/pets/care-plans/pauta/record` });
     expect(needs.instead).toContain("pets_record_vaccination");
     expect(await mcp.ok(ana.key, "core_snooze_reminder", { householdId, reminderId: plan, until: day(1) })).toMatchObject({ status: "PENDING", dueOn: day(0) });
-    expect(await mcp.ok(ana.key, "core_skip_reminder", { householdId, reminderId: plan })).toMatchObject({ reminder: { status: "SKIPPED" }, next: null });
-    expect((await reminderRows(householdId)).find((row) => row.id === itv)).toMatchObject({ status: "PENDING", dueDate: day(4) });
+    expect((await fail("core_skip_reminder", { reminderId: plan }, "REMINDER_NOT_SKIPPABLE")).instead).toContain("core_snooze_reminder");
+    const visit = await insertReminder(householdId, { kind: "pets.vetVisit", refModule: "pets", refType: "vetVisit", refId: "cita", title: "Cita A", dueDate: day(1) });
+    expect((await fail("core_skip_reminder", { reminderId: visit }, "REMINDER_NOT_SKIPPABLE")).instead).toContain("pets_record_vet_visit");
+    expect((await reminderRows(householdId)).filter((row) => [plan, visit].includes(row.id)).map((row) => row.status)).toEqual(["PENDING", "PENDING"]);
+    expect(await mcp.ok(ana.key, "core_skip_reminder", { householdId, reminderId: itv })).toMatchObject({ reminder: { status: "SKIPPED", canSkip: true }, next: null });
   });
 
   it("RF-NUC-145 (visita al veterinario, solo descrito): completar su aviso lo cierra pero NO da la visita por hecha, y la herramienta avisa de ello", async () => {

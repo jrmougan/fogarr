@@ -38,6 +38,9 @@ export function validateManifests(
         if (!entity.remindable || !form.kind.startsWith(`${id}.`)) problems.push(`${id}: reminderForms de "${entity.type}" exige remindable y un kind del módulo: ${form.kind}`);
         if (!manifest.descriptor.permissions.some((permission) => permission.key === form.permission)) problems.push(`${id}: permiso no declarado en reminderForms: ${form.permission}`);
       }
+      for (const kind of entity.unskippableReminders ?? []) {
+        if (!entity.remindable || !kind.startsWith(`${id}.`)) problems.push(`${id}: unskippableReminders de "${entity.type}" exige remindable y un kind del módulo: ${kind}`);
+      }
       if (!manifest.resolvers[entity.type]) problems.push(`${id}: falta el resolutor de "${entity.type}"`);
     }
     for (const type of Object.keys(manifest.resolvers)) {

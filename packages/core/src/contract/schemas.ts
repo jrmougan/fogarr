@@ -1425,6 +1425,8 @@ export const reminderSchema = z.object({
    * que lo cierra. `path: null`: no puedo registrarlo (o ya está cerrado). `null`: se completa como siempre. @since 43
    */
   completionForm: z.object({ path: z.string().nullable() }).nullable().optional(),
+  /** `false`: no se puede omitir, porque lo que recuerda seguiría pendiente sin avisar (RF-NUC-175 e). @since 59 */
+  canSkip: z.boolean().optional(),
   /** ¿Puedo editarlo? Solo los manuales pendientes; por debajo de `ADMIN`, los propios o asignados. */
   canUpdate: z.boolean(),
   canDelete: z.boolean(),
