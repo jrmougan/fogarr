@@ -1,6 +1,6 @@
 # Los avisos de vacunas y citas no se omiten
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #123)
 
 ## Por qué
 
