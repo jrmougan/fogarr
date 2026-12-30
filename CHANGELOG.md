@@ -10,6 +10,8 @@ sección **Migración**.
 
 ## [Sin publicar]
 
+## [0.1.3] - 2026-12-30
+
 ### Corregido
 
 - El aviso de una vacuna, una desparasitación o una cita del veterinario ya no se puede omitir, ni en la web ni por MCP:
