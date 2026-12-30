@@ -6,6 +6,12 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 59 (sin publicar)
+
+Recordatorios que no se omiten (`docs/cambios/2026-12-29-recordatorios-que-no-se-omiten.md`; RF-NUC-175 e).
+
+- `Reminder` gana `canSkip`. `reminders.skip` responde 409 `REMINDER_NOT_SKIPPABLE` cuando es `false`.
+
 ## Revisión 58 (sin publicar)
 
 Avisos en Telegram a través de Hermes (`docs/cambios/2026-12-26-avisos-por-hermes.md`; RF-NUC-178).

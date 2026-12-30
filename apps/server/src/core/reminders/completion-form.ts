@@ -1,4 +1,4 @@
-import type { ReminderFormDef } from "@fogarr/core/kernel";
+import type { EntityDef, ReminderFormDef } from "@fogarr/core/kernel";
 import type { HouseholdContext } from "@/core/kernel";
 import { remindersConfig } from "./config";
 import type { ReminderRecord } from "./store";
@@ -8,11 +8,14 @@ import type { ReminderRecord } from "./store";
 
 type Target = Pick<ReminderRecord, "kind" | "ref">;
 
-export function completionFormOf({ kind, ref }: Target): ReminderFormDef | undefined {
+function entityOf(ref: Target["ref"]): EntityDef | undefined {
   if (ref === null || ref.moduleId === "core") return undefined;
-  const entity = remindersConfig().descriptors?.find((descriptor) => descriptor.id === ref.moduleId)?.entities.find((candidate) => candidate.type === ref.entityType);
-  return entity?.reminderForms?.find((form) => form.kind === kind);
+  return remindersConfig().descriptors?.find((descriptor) => descriptor.id === ref.moduleId)?.entities.find((candidate) => candidate.type === ref.entityType);
 }
+
+export const completionFormOf = ({ kind, ref }: Target): ReminderFormDef | undefined => entityOf(ref)?.reminderForms?.find((form) => form.kind === kind);
+
+export const isSkippable = ({ kind, ref }: Target): boolean => !entityOf(ref)?.unskippableReminders?.includes(kind);
 
 /** Dónde se registra, o `null` si quien pregunta no puede hacerlo. */
 export function completionPathOf(ctx: HouseholdContext, form: ReminderFormDef, { ref }: Target): string | null {

@@ -459,7 +459,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `noticedUntil` en la misma transacción: repetirlo no duplica. Web: `/h/{id}/reminders`, alta y
   edición de los manuales y widget «Próximamente». Hoy los declaran Mantenimiento, Vehículos y Mascotas. Un tipo declarado en `EntityDef.reminderForms`
   (RF-NUC-175; las pautas de Mascotas) no se completa desde el núcleo: 409 `REMINDER_NEEDS_RECORD` y sigue
-  pendiente; «Hecho» abre el formulario de `completionForm.path` y lo cierra el módulo al guardar. Una toma
+  pendiente; los de `unskippableReminders` (pautas y citas de Mascotas) no se omiten (`REMINDER_NOT_SKIPPABLE`, `canSkip`); «Hecho» abre el formulario de `completionForm.path` y lo cierra el módulo al guardar. Una toma
   sin confirmar queda a su hora prevista salvo `doneAt`, así que `completedAt` no siempre es cuándo se marcó. Una entidad con `privateReminderTitles` en su descriptor no
   deja el título de sus recordatorios en la actividad. Faltan: la pantalla y la cola en la aplicación
   (`reminders.complete` ya es `offline`), resumen semanal,

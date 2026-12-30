@@ -99,7 +99,7 @@ export interface PermissionDef {
 /**
  * Un recordatorio que no se da por hecho sin más (RF-NUC-175): «Hecho» abre este formulario, y es el módulo
  * quien cierra el recordatorio al guardar el registro. Completarlo desde el núcleo responde 409
- * `REMINDER_NEEDS_RECORD`. Omitir y posponer siguen igual.
+ * `REMINDER_NEEDS_RECORD`. Posponer sigue igual; omitir lo decide `unskippableReminders`.
  */
 export interface ReminderFormDef {
   /** `kind` del recordatorio, p. ej. "pets.carePlan". */
@@ -153,6 +153,11 @@ export interface EntityDef {
   searchableReminders?: false;
   /** Recordatorios de esta entidad que solo se completan guardando un registro del módulo (RF-NUC-175). */
   reminderForms?: readonly ReminderFormDef[];
+  /**
+   * `kind` de los recordatorios que no se omiten: lo que recuerdan seguiría pendiente en su ficha sin que
+   * nadie volviera a avisar. Omitirlos desde el núcleo responde 409 `REMINDER_NOT_SKIPPABLE` (RF-NUC-175 e).
+   */
+  unskippableReminders?: readonly string[];
   /** Ruta relativa a /h/[householdId], p. ej. `/vehicles/${id}`. */
   href: (entityId: string) => string;
 }

@@ -10,6 +10,11 @@ sección **Migración**.
 
 ## [Sin publicar]
 
+### Corregido
+
+- El aviso de una vacuna, una desparasitación o una cita del veterinario ya no se puede omitir, ni en la web ni por MCP:
+  seguía pendiente y nadie volvía a avisar. Se pospone, o se cambia en su ficha.
+
 ### Seguridad
 
 - Dependencias al día. Hono pasa a 5.0.6, que corrige varios fallos de seguridad (rutas, validación y respuestas en

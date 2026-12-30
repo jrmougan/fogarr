@@ -2300,6 +2300,7 @@
     "REMINDER_NOT_PENDING": "Este recordatorio ya está hecho u omitido",
     "DONE_AT_REQUIRED": "Nadie marcó esta toma a su hora. Pregunta a la persona a qué hora se dio de verdad y envíala: no des por buena la prevista",
     "REMINDER_NEEDS_RECORD": "No se marca sin más: se cierra solo al registrar lo que se hizo. Sigue pendiente. Regístralo desde su ficha en la web de fogarr",
+    "REMINDER_NOT_SKIPPABLE": "No se puede omitir: seguiría pendiente y nadie volvería a avisar. Posponlo o, si ya no hace falta, cámbialo en su ficha",
     "REMINDER_NOT_MANUAL": "Este recordatorio se cambia desde su módulo",
     "PROPOSAL_ALREADY_DECIDED": "Alguien ya ha añadido o descartado esta propuesta",
     "LIST_NOT_FOUND": "Esa lista no existe o no la puedes ver",

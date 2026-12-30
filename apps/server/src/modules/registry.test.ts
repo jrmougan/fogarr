@@ -142,6 +142,14 @@ describe("validateManifests", () => {
     expect(problems).toContain("pets.nadie.create");
   });
 
+  it("RF-NUC-175 (e): lo que no se omite exige una entidad con recordatorios y un tipo propio", () => {
+    const entity = { type: "pet", labelKey: "pets.entity.pet", icon: "PawPrint", href: () => "/pets", attachable: false, remindable: true, costable: false } as const;
+    const problemsOf = (kind: string) =>
+      validateManifests([manifest({ descriptor: makeDescriptor("pets", { entities: [{ ...entity, unskippableReminders: [kind] }] }), resolvers: { pet: async () => async () => ({}) } as never })]).join("\n");
+    expect(problemsOf("lists.otro")).toContain("lists.otro");
+    expect(problemsOf("pets.cita")).not.toContain("pets.cita");
+  });
+
   it("RF-NUC-55 (eventos consumidos): consumir un evento que nadie emite, o dos veces el mismo, es un problema; los del núcleo y los de otro módulo valen", () => {
     const handler = async () => async () => {};
     const emitter = manifest({

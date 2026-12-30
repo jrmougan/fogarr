@@ -1,7 +1,7 @@
 {
   "info": {
     "title": "fogarr API",
-    "version": "1.58",
+    "version": "1.59",
     "description": "API REST de fogarr. Dentro de /api/v1 solo hay cambios aditivos; `x-api-revision` es la revisión del contrato.",
     "license": {
       "name": "AGPL-3.0-or-later"
@@ -62814,6 +62814,9 @@
                               }
                             ]
                           },
+                          "canSkip": {
+                            "type": "boolean"
+                          },
                           "canUpdate": {
                             "type": "boolean"
                           },
@@ -63854,6 +63857,9 @@
                         }
                       ]
                     },
+                    "canSkip": {
+                      "type": "boolean"
+                    },
                     "canUpdate": {
                       "type": "boolean"
                     },
@@ -64737,6 +64743,9 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "canSkip": {
+                      "type": "boolean"
                     },
                     "canUpdate": {
                       "type": "boolean"
@@ -65795,6 +65804,9 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "canSkip": {
+                      "type": "boolean"
                     },
                     "canUpdate": {
                       "type": "boolean"
@@ -67334,6 +67346,9 @@
                             }
                           ]
                         },
+                        "canSkip": {
+                          "type": "boolean"
+                        },
                         "canUpdate": {
                           "type": "boolean"
                         },
@@ -67687,6 +67702,9 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "canSkip": {
+                              "type": "boolean"
                             },
                             "canUpdate": {
                               "type": "boolean"
@@ -68637,6 +68655,9 @@
                             }
                           ]
                         },
+                        "canSkip": {
+                          "type": "boolean"
+                        },
                         "canUpdate": {
                           "type": "boolean"
                         },
@@ -68990,6 +69011,9 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "canSkip": {
+                              "type": "boolean"
                             },
                             "canUpdate": {
                               "type": "boolean"
@@ -69345,6 +69369,31 @@
                         "message": {
                           "type": "string",
                           "default": "El recordatorio ya no está pendiente"
+                        },
+                        "data": {}
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "defined": {
+                          "const": true
+                        },
+                        "code": {
+                          "const": "REMINDER_NOT_SKIPPABLE"
+                        },
+                        "status": {
+                          "const": 409
+                        },
+                        "message": {
+                          "type": "string",
+                          "default": "Este recordatorio no se puede omitir"
                         },
                         "data": {}
                       },
@@ -69936,6 +69985,9 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "canSkip": {
+                      "type": "boolean"
                     },
                     "canUpdate": {
                       "type": "boolean"
@@ -71713,6 +71765,9 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "canSkip": {
+                                    "type": "boolean"
                                   },
                                   "canUpdate": {
                                     "type": "boolean"
@@ -296115,6 +296170,9 @@
                                       }
                                     ]
                                   },
+                                  "canSkip": {
+                                    "type": "boolean"
+                                  },
                                   "canUpdate": {
                                     "type": "boolean"
                                   },
@@ -336402,6 +336460,9 @@
                                   }
                                 ]
                               },
+                              "canSkip": {
+                                "type": "boolean"
+                              },
                               "canUpdate": {
                                 "type": "boolean"
                               },
@@ -337484,6 +337545,9 @@
                             }
                           ]
                         },
+                        "canSkip": {
+                          "type": "boolean"
+                        },
                         "canUpdate": {
                           "type": "boolean"
                         },
@@ -338430,6 +338494,9 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "canSkip": {
+                          "type": "boolean"
                         },
                         "canUpdate": {
                           "type": "boolean"
@@ -339508,6 +339575,9 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "canSkip": {
+                          "type": "boolean"
                         },
                         "canUpdate": {
                           "type": "boolean"
@@ -368405,5 +368475,5 @@
       }
     }
   },
-  "x-api-revision": 58
+  "x-api-revision": 59
 }
