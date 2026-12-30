@@ -15,7 +15,7 @@ ENV PNPM_HOME=/pnpm \
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
- && npm install -g pnpm@12.26.0
+ && npm install -g pnpm@12.31.0
 WORKDIR /repo
 COPY . .
 # Solo el servidor, la web y lo que necesitan (no las dependencias nativas de la aplicación).
