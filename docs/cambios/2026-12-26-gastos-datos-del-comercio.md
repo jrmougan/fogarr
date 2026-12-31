@@ -1,6 +1,6 @@
 # Datos del comercio y del ticket en un gasto
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #133)
 
 ## Por qué
 
