@@ -23,7 +23,8 @@ datos genérica: ninguna cubre todo sin rehacer los repartos, los permisos o los
    si queda en la conversación, por el proveedor del modelo. Los de seguridad de la cuenta no dicen
    de qué son.
 4. **La web es el panel y el respaldo.** Conserva todas las pantallas de edición.
-5. **La aplicación nativa se congela**, sin borrarla.
+5. **La aplicación nativa se congela**, sin borrarla. Desde el 2026-12-31 tampoco se comprueba en
+   cada cambio: solo si se toca, o a mano (`pnpm check:mobile`). Descongelarla empieza por ahí.
 6. **killbill se apaga** cuando los tickets de prueba cuadren, la segunda persona del hogar lleve dos
    semanas manejándose en Telegram sin ayuda y las dos den el visto bueno. Sustituye a «fase 4
    terminada» y a las pruebas con Maestro; lo demás de `0014` sigue igual.

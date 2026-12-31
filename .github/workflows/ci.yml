@@ -115,43 +115,12 @@ jobs:
         run: pnpm --filter @fogarr/web exec playwright install --with-deps chromium
       # Compila web y servidor, arranca el servidor compilado sirviendo la web y la recorre.
       - run: pnpm test:e2e
-      # El código de conexión y credenciales de la aplicación (sin React Native) contra el
-      # servidor ya compilado: emparejamiento, renovación y revocación de verdad.
-      - name: La aplicación contra el servidor real
-        run: pnpm --filter @fogarr/mobile test:int
       - uses: actions/upload-artifact@v7.0.2
         if: failure()
         with:
           name: playwright-traces
           path: apps/web/test-results
           retention-days: 7
-
-  mobile:
-    name: La aplicación empaqueta
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      # Avisa sin bloquear: el resultado depende de lo que Expo publique cada día, y sus
-      # parches no se suben hasta cumplir la antigüedad mínima de publicación (Renovate).
-      - name: Versiones de dependencias de Expo
-        working-directory: apps/mobile
-        run: pnpm exec expo install --check || echo "::warning title=Dependencias de Expo::Hay versiones recomendadas más nuevas que las fijadas (expo install --check)."
-      - name: Pruebas de la aplicación
-        working-directory: apps/mobile
-        run: pnpm test
-      - name: Empaquetado JavaScript (sin compilación nativa)
-        working-directory: apps/mobile
-        run: pnpm exec expo export --platform android --output-dir dist
-      # Valida `app.config.ts` y los config plugins generando los proyectos nativos (sin compilarlos).
-      - name: Proyectos nativos (expo prebuild)
-        working-directory: apps/mobile
-        run: pnpm exec expo prebuild --no-install --platform all
 
   docker:
     name: Imagen del servidor

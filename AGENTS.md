@@ -98,6 +98,7 @@ Requisitos: Node 24 y pnpm 12 (`corepack enable`). Docker para la base de datos 
 ```bash
 pnpm install
 pnpm check            # lint + lint:boundaries + typecheck + test + i18n:check + api:check + spec:check + deps:check
+pnpm check:mobile     # fronteras, tipos y pruebas de la aplicación; fuera de `check` porque está congelada (`0015`)
 pnpm build            # web (vite build) + servidor (esbuild); sin base de datos
 pnpm dev              # servidor (API, :3000) y Vite (web, :5173, con proxy de /api) en paralelo
 pnpm dev:server       # solo el servidor   ·   pnpm dev:web   solo la web
