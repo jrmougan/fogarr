@@ -1,6 +1,6 @@
 # Aviso cuando otra persona apunta un gasto que me afecta
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #135)
 
 ## Por qué
 
