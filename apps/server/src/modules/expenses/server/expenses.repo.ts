@@ -3,6 +3,7 @@ import { jsonArrayFrom } from "kysely/helpers/postgres";
 import type { EntityRef } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
 import { chargesFor, type Guardianship, type SplitCharge } from "@fogarr/module-expenses/domain/guardians";
+import { EMPTY_PURCHASE, purchaseSearchText, type Purchase } from "@fogarr/module-expenses/domain/purchase";
 import type { SplitPart } from "@fogarr/module-expenses/domain/splits";
 import { keysetPage, sumInt, type TenantDatabase, type TenantDb } from "@/core/db";
 import type { SearchQuery } from "@/core/kernel";
@@ -36,6 +37,11 @@ const EXPENSE_COLUMNS = [
   "expenses_expense.splitStrategy",
   "expenses_expense.notes",
   "expenses_expense.receiptAttachmentId",
+  "expenses_expense.merchantName",
+  "expenses_expense.merchantAddress",
+  "expenses_expense.merchantTaxId",
+  "expenses_expense.receiptNumber",
+  "expenses_expense.purchaseTime",
   "expenses_expense.seriesId",
   "expenses_expense.occurrenceDate",
   "expenses_expense.originModule",
@@ -46,8 +52,8 @@ const EXPENSE_COLUMNS = [
 ] as const;
 
 /**
- * El texto buscado en un gasto (RF-GAS-07, RF-GAS-62): cada palabra, en la descripción o en alguna
- * línea de su ticket. Es la MISMA condición en la lista y en la búsqueda del hogar, cuyo «Ver más»
+ * El texto buscado en un gasto (RF-GAS-07, RF-GAS-62): cada palabra, en la descripción, en el
+ * comercio, la dirección o el número de ticket, o en alguna línea de su ticket. Es la MISMA condición en la lista y en la búsqueda del hogar, cuyo «Ver más»
  * lleva a la lista.
  */
 export function expenseTextMatches(eb: ExpressionBuilder<TenantDatabase, "expenses_expense">, query: SearchQuery) {
@@ -55,7 +61,7 @@ export function expenseTextMatches(eb: ExpressionBuilder<TenantDatabase, "expens
     query.words.map((word) => {
       const single = { text: word, words: [word] };
       return eb.or([
-        matchesSearch(eb, { stored: ["expenses_expense.descriptionSearch"] }, single),
+        matchesSearch(eb, { stored: ["expenses_expense.descriptionSearch", "expenses_expense.purchaseSearch"] }, single),
         eb(
           "expenses_expense.id",
           "in",
@@ -177,6 +183,30 @@ export function findExpense(db: TenantDb, id: string) {
 export async function findExpensesWithSplits(db: TenantDb, ids: readonly string[]): Promise<ExpenseRow[]> {
   if (ids.length === 0) return [];
   return selectExpenses(db).where("expenses_expense.id", "in", ids).execute();
+}
+
+/** Los datos de la compra de una fila; `null` si no tiene ninguno. */
+export function purchaseOf({ merchantName, merchantAddress, merchantTaxId, receiptNumber, purchaseTime }: Purchase): Purchase | null {
+  const purchase = { merchantName, merchantAddress, merchantTaxId, receiptNumber, purchaseTime };
+  return Object.values(purchase).some((value) => value !== null) ? purchase : null;
+}
+
+/** Las columnas de los datos de la compra, con la derivada para buscar. */
+export const purchaseColumns = (purchase: Purchase | null) => ({ ...(purchase ?? EMPTY_PURCHASE), purchaseSearch: purchaseSearchText(purchase) });
+
+/** Los demás gastos de esa fecha e importe con NIF y número de ticket, del más antiguo al más reciente. */
+export function findTicketCandidates(db: TenantDb, expense: { id: string; date: string; amountCents: number }) {
+  return db
+    .selectFrom("expenses_expense")
+    .select(["id", "merchantTaxId", "receiptNumber"])
+    .where("date", "=", expense.date)
+    .where("amountCents", "=", expense.amountCents)
+    .where("id", "!=", expense.id)
+    .where("merchantTaxId", "is not", null)
+    .where("receiptNumber", "is not", null)
+    .orderBy("createdAt")
+    .orderBy("id")
+    .execute();
 }
 
 /** De qué entidad de otro módulo procede el gasto (RF-GAS-57); `null` si se registró en Gastos. */

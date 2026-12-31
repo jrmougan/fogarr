@@ -265,6 +265,23 @@ describe.skipIf(!integrationDatabaseAvailable())("herramientas MCP de Gastos (Po
     expect(row.expenseId).toBe(created.id);
   });
 
+  it("RF-GAS-58 (CA4): del ticket leído por el agente al gasto: líneas y datos del comercio, sin foto ni lectura; un segundo igual avisa y se guarda", async () => {
+    const { householdId, ana } = await scene();
+    const purchase = { merchantName: "Súper Ejemplo", merchantTaxId: "B00000000", receiptNumber: "42-1", purchaseTime: "18:42" };
+    const args = { householdId, description: "Súper", amountCents: 1425, purchase, receipt: { lines: [{ description: "ANCHOAS", unitPriceCents: 1425, totalCents: 1425 }] } };
+    const hits = providerHits;
+    const created = await mcp.ok<Expense>(ana.key, "expenses_create_expense", { ...args, idempotencyKey: newKey() });
+    expect(created).toMatchObject({ purchase: { ...purchase, merchantAddress: null }, possibleDuplicateId: null, receiptAttachmentId: null, receiptLineCount: 1 });
+    expect(providerHits).toBe(hits);
+    const again = await mcp.ok<Expense>(ana.key, "expenses_create_expense", { ...args, idempotencyKey: newKey() });
+    expect(again.possibleDuplicateId).toBe(created.id);
+    const edited = await mcp.ok<Expense>(ana.key, "expenses_update_expense", { householdId, expenseId: again.id, purchase: { receiptNumber: null } });
+    expect(edited).toMatchObject({ purchase: { merchantName: "Súper Ejemplo", receiptNumber: null }, possibleDuplicateId: null });
+    const { items } = await mcp.ok<{ items: Expense[] }>(ana.key, "expenses_list_expenses", { householdId, q: "42-1 ejemplo" });
+    expect(items.map((item) => item.id)).toEqual([created.id]);
+    expect((await mcp.callTool(ana.key, "expenses_create_expense", { ...args, purchase: { cardNumber: "1" }, idempotencyKey: newKey() })).code).toBe("VALIDATION_ERROR");
+  });
+
   it("RF-GAS-58 (CA3): alta mínima, edición y borrado cambian el gasto y los saldos de verdad", async () => {
     const { householdId, ana, luis, eva } = await scene();
     const initial = await balancesOf(ana);

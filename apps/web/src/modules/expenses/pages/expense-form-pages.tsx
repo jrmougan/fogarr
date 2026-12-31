@@ -29,12 +29,13 @@ export function NotWritable({ onDone }: { onDone(): void }) {
 }
 
 /**
- * Alta de un gasto (`/expenses/new`, RF-GAS-01). Al guardar vuelve al inicio del módulo.
+ * Alta de un gasto (`/expenses/new`, RF-GAS-01). Al guardar vuelve al inicio del módulo,
+ * salvo que parezca un ticket ya apuntado (RF-GAS-01 CA9): abre el gasto (`onDuplicate`), que lo avisa.
  * Con más de un hogar se elige el de destino (RF-GAS-03 CA3): cambiarlo lleva al alta de
  * ese hogar, con sus categorías y sus miembros. `?household=personal` (`preferPersonal`)
  * lleva al hogar personal; `?scan=1` (`scan`), al ticket.
  */
-export function ExpenseNewPage({ household, preferPersonal = false, scan = false, onDone, onHousehold }: { household: HouseholdView; preferPersonal?: boolean; scan?: boolean; onDone(): void; onHousehold(householdId: string): void }) {
+export function ExpenseNewPage({ household, preferPersonal = false, scan = false, onDone, onDuplicate, onHousehold }: { household: HouseholdView; preferPersonal?: boolean; scan?: boolean; onDone(): void; onDuplicate?(expenseId: string): void; onHousehold(householdId: string): void }) {
   const t = useTranslations();
   const households = useHouseholds();
   // Solo los hogares en los que se puede escribir; el actual va siempre.
@@ -57,7 +58,7 @@ export function ExpenseNewPage({ household, preferPersonal = false, scan = false
           options={targets.map((item) => ({ value: item.id, label: item.type === "PERSONAL" ? t("expenses.form.householdPersonal", { name: item.name }) : item.name }))}
         />
       ) : null}
-      {household.status === "ACTIVE" ? <ExpenseForm key={household.id} household={household} focusReceipt={scan} onSaved={onDone} onCancel={onDone} /> : <NotWritable onDone={onDone} />}
+      {household.status === "ACTIVE" ? <ExpenseForm key={household.id} household={household} focusReceipt={scan} onSaved={(saved) => (saved.possibleDuplicateId && onDuplicate ? onDuplicate(saved.id) : onDone())} onCancel={onDone} /> : <NotWritable onDone={onDone} />}
     </div>
   );
 }

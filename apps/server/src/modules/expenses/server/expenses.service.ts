@@ -4,6 +4,7 @@ import { createId, isClientId } from "@fogarr/core/lib/ids";
 import { DEFAULT_CATEGORY_KEY, searchText } from "@fogarr/module-expenses/domain/categories";
 import { guardiansForEdit } from "@fogarr/module-expenses/domain/guardians";
 import { latestExpenseDate } from "@fogarr/module-expenses/domain/policy";
+import { applyPurchase, samePurchase, sameTicket } from "@fogarr/module-expenses/domain/purchase";
 import {
   assertAssigneesParticipate,
   computeExpenseSplit,
@@ -28,7 +29,7 @@ import { requirePermission } from "@/core/permissions";
 import { loadEffectiveCategories } from "./categories.service";
 import { creationFingerprint } from "./creation-fingerprint";
 import { ExpenseInputError, fromDomain, isUniqueViolation, requireActiveHousehold } from "./errors";
-import { findExpense, findExpenses, findReceiptLines, insertShares, originOf, replaceShares, sharesOf, summarizeExpenses, writeTags, type ExpenseFilters, type ExpenseRow, type ExpenseShares, type ReceiptLineRow } from "./expenses.repo";
+import { findExpense, findExpenses, findReceiptLines, findTicketCandidates, insertShares, originOf, purchaseColumns, purchaseOf, replaceShares, sharesOf, summarizeExpenses, writeTags, type ExpenseFilters, type ExpenseRow, type ExpenseShares, type ReceiptLineRow } from "./expenses.repo";
 import { assumedDebts, rebalanceGuardians } from "./guardians.service";
 import { publishExpenseLedger } from "./ledger";
 import { lockActiveMembers, lockExpenseAndOrigin } from "./locks";
@@ -128,6 +129,7 @@ function toExpense(row: ExpenseRow, members: readonly HouseholdMember[], t: Tran
     occurrenceDate: row.occurrenceDate,
     origin: origin === null ? null : (origins.get(entityRefKey(origin)) ?? { ...origin }),
     allocation: allocations.get(row.id) ?? null,
+    purchase: purchaseOf(row),
     createdAt: instantFromDb(row.createdAt),
     updatedAt: instantFromDb(row.updatedAt),
   };
@@ -196,7 +198,14 @@ async function toExpenseDetail(ctx: HouseholdContext, db: TenantDb, row: Expense
   if (ctx.can("expenses.settlement.read")) expense.affectsSettledBalance = await coveredBySettlement(db, row);
   // Se borran con él: quien vaya a borrarlo debe saber cuántos (RF-GAS-05 CA7).
   expense.documentCount = (await countDocumentsOf(db, expenseRef(row.id), [row.id])).get(row.id) ?? 0;
+  expense.possibleDuplicateId = await possibleDuplicateOf(db, row);
   return expense;
+}
+
+/** El gasto más antiguo que parece el mismo ticket (RF-GAS-01 CA9), o `null`. Solo avisa: puede ser legítimo. */
+async function possibleDuplicateOf(db: TenantDb, row: ExpenseRow): Promise<string | null> {
+  if (row.merchantTaxId === null || row.receiptNumber === null) return null;
+  return (await findTicketCandidates(db, row)).find((candidate) => sameTicket(candidate, row))?.id ?? null;
 }
 
 function plainDate(value: string): string {
@@ -399,6 +408,7 @@ function sameCreation(existing: Expense, input: ExpenseCreateInput): boolean {
   if (input.categoryId !== undefined && existing.categoryId !== input.categoryId) return false;
   if (input.paidByMemberId !== undefined && existing.paidByMemberId !== input.paidByMemberId) return false;
   if (input.notes !== undefined && existing.notes !== (input.notes?.trim() || null)) return false;
+  if (input.purchase !== undefined && !samePurchase(existing.purchase ?? null, fromDomain(() => applyPurchase(null, input.purchase)))) return false;
   if (input.tagIds !== undefined) {
     const tags = new Set(existing.tags.map((tag) => tag.id));
     if (tags.size !== new Set(input.tagIds).size || input.tagIds.some((id) => !tags.has(id))) return false;
@@ -477,6 +487,7 @@ export async function createExpense(ctx: HouseholdContext, input: ExpenseCreateI
   const amountCents = validAmount(input.amountCents);
   const date = input.date === undefined ? todayIn(ctx.household.timezone, ctx.now) : options.keepDate ? plainDate(input.date) : validDate(ctx, input.date);
   const notes = validNotes(input.notes);
+  const purchase = fromDomain(() => applyPurchase(null, input.purchase));
   const lines = validLines(input.receipt) ?? [];
   const recurrence = input.recurrence === undefined ? null : validRecurrence(ctx, input.recurrence);
   const id = input.id ?? createId();
@@ -518,6 +529,7 @@ export async function createExpense(ctx: HouseholdContext, input: ExpenseCreateI
           createdByMemberId: ctx.member.id,
           splitStrategy: parts.strategy,
           notes,
+          ...purchaseColumns(purchase),
           receiptAttachmentId,
           clientInputHash: fingerprint,
           ...(provenance ? { originModule: provenance.origin.moduleId, originType: provenance.origin.entityType, originId: provenance.origin.entityId } : {}),
@@ -619,6 +631,8 @@ export async function updateExpense(ctx: HouseholdContext, input: ExpenseUpdateI
     const amountCents = input.amountCents === undefined ? row.amountCents : validAmount(input.amountCents);
     const date = input.date === undefined || input.date === row.date ? row.date : validDate(ctx, input.date);
     const notes = input.notes === undefined ? row.notes : validNotes(input.notes);
+    const storedPurchase = purchaseOf(row);
+    const purchase = fromDomain(() => applyPurchase(storedPurchase, input.purchase));
     const categoryId = input.categoryId === undefined || input.categoryId === row.categoryId ? row.categoryId : await validCategory(tx, input.categoryId);
     const paidByMemberId = input.paidByMemberId === undefined || input.paidByMemberId === row.paidByMemberId ? row.paidByMemberId : validPayer(members, input.paidByMemberId);
     const tagIds = input.tagIds === undefined ? null : await validTags(tx, input.tagIds);
@@ -681,13 +695,13 @@ export async function updateExpense(ctx: HouseholdContext, input: ExpenseUpdateI
     const shares =
       parts !== null && splitsChanged ? sharesOf(parts, guardiansForEdit(storedShares, await loadGuardians(tx, members), members.map((member) => member.id))) : storedShares;
     const tagsChanged = tagIds !== null && JSON.stringify([...tagIds].sort()) !== JSON.stringify(row.tags.map((tag) => tag.id).sort());
-    const contentChanged = Object.keys(changes).length > 0 || splitsChanged || tagsChanged || attachmentChanged || scanId !== null || notes !== row.notes;
+    const contentChanged = Object.keys(changes).length > 0 || splitsChanged || tagsChanged || attachmentChanged || scanId !== null || notes !== row.notes || !samePurchase(purchase, storedPurchase);
     if (!contentChanged && recurrenceAction === null) return toExpenseDetail(ctx, tx, row, members, t);
 
     if (contentChanged) {
       await tx
         .updateTable("expenses_expense")
-        .set({ description, descriptionSearch: searchText(description), amountCents, date, categoryId, paidByMemberId, splitStrategy: splitStrategy as typeof row.splitStrategy, notes, receiptAttachmentId, updatedAt: ctx.now })
+        .set({ description, descriptionSearch: searchText(description), amountCents, date, categoryId, paidByMemberId, splitStrategy: splitStrategy as typeof row.splitStrategy, notes, ...purchaseColumns(purchase), receiptAttachmentId, updatedAt: ctx.now })
         .where("id", "=", row.id)
         .execute();
       if (splitsChanged) await replaceShares(tx, row.id, shares, ctx.now);

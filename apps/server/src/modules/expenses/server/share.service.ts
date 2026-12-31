@@ -15,7 +15,7 @@ import { requirePermission } from "@/core/permissions";
 import { lockSeries } from "@/core/reminders";
 import { loadEffectiveCategories } from "./categories.service";
 import { ExpenseInputError, requireActiveHousehold } from "./errors";
-import { findExpense, type ExpenseRow } from "./expenses.repo";
+import { purchaseOf, findExpense, type ExpenseRow } from "./expenses.repo";
 import { createExpense, eraseExpense, expenseRef, getReceiptLines, reloadExpense } from "./expenses.service";
 import { lockActiveMembers, lockExpenseAndOrigin } from "./locks";
 import { loadMembers } from "./members";
@@ -122,6 +122,7 @@ async function move(from: HouseholdContext, to: HouseholdContext, input: Expense
       amountCents: row.amountCents,
       date: row.date,
       notes: row.notes,
+      purchase: purchaseOf(row),
       categoryId,
       tagIds,
       ...(input.paidByMemberId === undefined ? {} : { paidByMemberId: input.paidByMemberId }),

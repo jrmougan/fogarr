@@ -55,12 +55,12 @@ function expense(origin: ExpenseOrigin | null): Expense {
   } as Expense;
 }
 
-function fakeServer(origin: ExpenseOrigin | null = null, documentCount?: number) {
+function fakeServer(origin: ExpenseOrigin | null = null, documentCount?: number, extra: Partial<Expense> = {}) {
   const lists: URLSearchParams[] = [];
   const module = (id: string, name: string, enabled: boolean) => ({ id, name, enabled, allowed: true, icon: "Box", version: 1 });
   const fetch = async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
-    if (url.pathname === `${BASE}/expenses/expenses/e1`) return Response.json({ ...expense(origin), ...(documentCount === undefined ? {} : { documentCount }) });
+    if (url.pathname === `${BASE}/expenses/expenses/e1`) return Response.json({ ...expense(origin), ...(documentCount === undefined ? {} : { documentCount }), ...extra });
     if (url.pathname === `${BASE}/expenses/expenses`) {
       lists.push(url.searchParams);
       return Response.json({ items: [expense(origin)], nextCursor: null, summary: { count: 1, totalCents: 4200 } });
@@ -91,9 +91,9 @@ function inRouter(page: () => React.ReactElement) {
   return { router, ui: <RouterProvider router={router as never} /> };
 }
 
-async function detail(origin: ExpenseOrigin | null, documentCount?: number) {
+async function detail(origin: ExpenseOrigin | null, documentCount?: number, extra: Partial<Expense> = {}) {
   const { router, ui } = inRouter(() => <ExpenseDetailPage household={household} registry={registry} expenseId="e1" onRemoved={() => undefined} />);
-  const view = await renderWithApp(ui, { fetch: fakeServer(origin, documentCount).fetch });
+  const view = await renderWithApp(ui, { fetch: fakeServer(origin, documentCount, extra).fetch });
   await screen.findByTestId("expense-detail");
   return { router, view };
 }
@@ -144,6 +144,18 @@ describe("procedencia en el detalle del gasto", () => {
     await detail(null, 0);
     await userEvent.click(screen.getByTestId("expense-delete"));
     expect(screen.queryByTestId("expense-documents-warning")).toBeNull();
+  });
+});
+
+describe("datos de la compra en el detalle del gasto", () => {
+  it("RF-GAS-06 CA4, RF-GAS-01 CA9 (web): enseña solo los datos que hay y enlaza el gasto que parece el mismo ticket", async () => {
+    const { view } = await detail(null, 0, { purchase: { merchantName: "Súper Ejemplo", merchantAddress: null, merchantTaxId: null, receiptNumber: "42-1", purchaseTime: null }, possibleDuplicateId: "e2" });
+    expect(within(screen.getByTestId("expense-purchase")).getAllByRole("definition", { hidden: true }).map((item) => item.textContent)).toEqual(["Súper Ejemplo", "42-1"]);
+    expect(within(screen.getByTestId("expense-duplicate")).getByRole("link", { name: "Ver el otro gasto" }).getAttribute("href")).toBe("/h/h1/expenses/e2");
+    view.unmount();
+    await detail(null, 0, { purchase: null, possibleDuplicateId: null });
+    expect(screen.queryByTestId("expense-purchase")).toBeNull();
+    expect(screen.queryByTestId("expense-duplicate")).toBeNull();
   });
 });
 

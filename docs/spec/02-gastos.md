@@ -93,6 +93,8 @@ Un miembro registra un gasto con descripción (1–200 caracteres), importe (> 0
 - CA5: las etiquetas viajan en la propia alta (en killbill eran N llamadas posteriores, kb05 RN-37).
 - CA6: el alta acepta un `id` generado en el cliente (cuid2); si ya existe en el hogar un gasto con ese `id` y el mismo contenido, se devuelve el existente; con otro contenido (o si el `id` ya lo usa otro hogar), 409 `CONFLICT` con `data.reason = "expense-id-reused"`. «Mismo contenido» es la misma ENTRADA que la del alta original: el servidor guarda con el gasto la huella de esa entrada (`clientInputHash`, §4.2) y compara el reenvío con ella, no con el gasto tal como esté después; lo que el cliente dejó al valor por defecto no viaja y no cuenta. Así, el reenvío de un alta ya guardada devuelve el gasto aunque alguien lo haya editado o el hogar haya pasado después a `SETTLING` (en un hogar archivado el núcleo rechaza toda escritura, RF-NUC-25). Los gastos creados antes de guardar la huella se comparan con su contenido explícito actual. Es lo que permite encolarla sin conexión en la aplicación (RF-GAS-75). (NUEVO; huella, 2026-12-11)
 - CA7: el alta y la edición congelan la pertenencia al hogar durante su transacción: la baja simultánea de quien paga o participa espera a que el gasto se confirme, o el gasto ve la baja ya confirmada y responde 422 (`INVALID_PAYER`, `SPLIT_MEMBER_INVALID`). Ningún gasto se guarda a nombre de alguien cuya baja se confirmó antes que él. (NUEVO, 2026-12-11)
+- CA8: admite los datos de la compra, todos opcionales: comercio (≤ 120), dirección (≤ 200), NIF del comercio (≤ 32), número de ticket (≤ 64) y hora local impresa (`HH:MM`). Son textos no fiables: se limpian de caracteres de control e invisibles, y no van a la actividad, a los avisos ni al registro. Uno no válido, 422 `INVALID_PURCHASE`. (NUEVO, 2026-12-31)
+- CA9: si otro gasto del hogar tiene el mismo NIF, número de ticket (los dos sin contar separadores ni mayúsculas), fecha e importe, la respuesta lo avisa con su `id` (`possibleDuplicateId`). No impide guardar. Sin NIF o sin número no se compara. La web abre entonces el gasto recién guardado, que enlaza el otro. (NUEVO, 2026-12-31)
 
 **RF-GAS-02 · Fecha del gasto informable y editable · MVP · NUEVO**
 La fecha es una fecha civil (`YYYY-MM-DD`) separada del instante de registro. killbill no permite fijarla (kb01 R-09).
@@ -114,6 +116,7 @@ Se pueden cambiar descripción, importe, fecha, categoría, pagador, notas, etiq
 - CA4: `amountCents: 0` devuelve 422 (killbill lo ignoraba en silencio, kb02 R-11).
 - CA5: si el gasto cambió desde que se cargó el formulario (`expectedUpdatedAt` distinto), 409 `EXPENSE_CONFLICT`. `expectedUpdatedAt` es opcional: sin él no se comprueba. Web y aplicación fijan la versión al abrir el formulario: volver a leer el gasto mientras se edita (al recuperar el foco, al vaciar la cola de escrituras) no borra lo tecleado ni cambia la versión enviada. Tras el 409 ofrecen «Volver a cargar», que lee el gasto otra vez y abre el formulario con la versión nueva. (NUEVO; previsto para v1 y adelantado al MVP con las liquidaciones, 2026-12-10; recuperación en los clientes, 2026-12-11)
 - CA6: si el gasto es anterior a una liquidación `CONFIRMED` en la que paga o cobra quien lo pagó o alguien con parte en él (confirmada después de registrar el gasto, o con fecha posterior a la suya), web y aplicación avisan al editarlo de que cambiará un saldo ya liquidado. Lo decide el servidor (`affectsSettledBalance` en el detalle); la edición sigue permitida y el saldo se corrige solo. (NUEVO, 2026-12-10)
+- CA7: de los datos de la compra (RF-GAS-01 CA8) cambia solo lo que se envía; `null` quita uno, o todos. (NUEVO, 2026-12-31)
 
 **RF-GAS-05 · Eliminar un gasto · MVP**
 Borra el gasto con sus partes, líneas, vínculos de etiquetas y su asiento; el saldo se corrige solo (kb02 RN-56).
@@ -130,9 +133,10 @@ Detalle con importe, fecha, pagador, «Añadido por» si difiere, parte de cada 
 - CA1: el desglose muestra para cada línea a quién está asignada (N personas).
 - CA2: la imagen solo se sirve a miembros del hogar (ruta autenticada del núcleo).
 - CA3 (v1): un gasto sin procedencia ofrece «Imputar a…» a quien puede editarlo y registrar costes en algún módulo; ya imputado, dice a qué («Imputado a: …») y permite cambiarlo o quitarlo (RF-NUC-174). Antes de borrar uno imputado se avisa de que su importe deja de contar allí.
+- CA4: enseña los datos de la compra que tenga, plegados, y si parece repetido (RF-GAS-01 CA9), el aviso con el enlace al otro. (NUEVO, 2026-12-31)
 
 **RF-GAS-07 · Listado y filtros en servidor · MVP**
-Cronología de gastos y liquidaciones mezclados por fecha descendente (kb05 RN-55), paginada por cursor. Filtros: texto (cada palabra, en cualquier orden y sin distinguir mayúsculas ni acentos, en la descripción o en una línea de su ticket: lo mismo que la búsqueda del hogar, RF-GAS-62), categorías (OR), periodo (semana móvil, mes, año, rango), pagador (NUEVO), etiqueta (NUEVO), módulo de origen (NUEVO; la API ya lo admite y las pantallas lo ofrecen en v1, cuando haya gastos con procedencia: RF-GAS-57; incluye los imputados a una entidad de ese módulo, RF-NUC-174), «con ticket».
+Cronología de gastos y liquidaciones mezclados por fecha descendente (kb05 RN-55), paginada por cursor. Filtros: texto (cada palabra, en cualquier orden y sin distinguir mayúsculas ni acentos, en la descripción, en el comercio, su dirección o el número de ticket, o en una línea de su ticket: lo mismo que la búsqueda del hogar, RF-GAS-62), categorías (OR), periodo (semana móvil, mes, año, rango), pagador (NUEVO), etiqueta (NUEVO), módulo de origen (NUEVO; la API ya lo admite y las pantallas lo ofrecen en v1, cuando haya gastos con procedencia: RF-GAS-57; incluye los imputados a una entidad de ese módulo, RF-NUC-174), «con ticket».
 - CA1: con 5000 gastos, la primera página responde sin cargar el resto (killbill cargaba todo en memoria).
 - CA2: al filtrar por categoría, etiqueta o texto las liquidaciones no aparecen.
 - CA3: el resumen (número de resultados e importe total) cuenta solo gastos y se calcula en servidor.
@@ -141,7 +145,7 @@ Cronología de gastos y liquidaciones mezclados por fecha descendente (kb05 RN-5
 
 **RF-GAS-08 · Pasar un gasto personal a un hogar compartido · v1 (antes MVP; `0008`, punto 3)**
 Existe en el servidor y en la web (revisión 51; `docs/cambios/2026-12-20-gastos-dinero-entre-personas.md`). Equivale a «Compartir» de killbill (kb02 RN-53 a RN-55; `POST /api/expenses/[id]/share`). Mueve el gasto del hogar `PERSONAL` del usuario a otro hogar suyo en estado `ACTIVE`, donde no sea invitado. Es la única operación de Gastos que toca dos hogares: el servicio recibe los dos `HouseholdContext` del mismo actor (el de origen y el de destino, cada uno con su comprobación de pertenencia y permiso) y hace todo en una transacción (`inBothHouseholds` de `@/core/households`).
-- CA1: el gasto conserva importe, fecha, descripción, notas, líneas y ticket; el pagador pasa a ser el miembro del usuario en el hogar destino.
+- CA1: el gasto conserva importe, fecha, descripción, notas, datos de la compra, líneas y ticket; el pagador pasa a ser el miembro del usuario en el hogar destino.
 - CA6: **ticket**. El adjunto no se mueve ni se vuelve a subir: Gastos llama a `attachments.copyToHousehold(ctxOrigen, ctxDestino, attachmentId)` del núcleo (`01-nucleo.md` §5.6, RF-NUC-78), que crea en el hogar destino un adjunto nuevo con copia del fichero y de la miniatura; después lo enlaza al gasto con `role: "receipt"` y desenlaza el de origen, que la purga del núcleo elimina. Si la copia falla, la transacción entera se revierte, el gasto sigue siendo personal y no queda ningún fichero suelto. La copia lleva un nombre neutro: el del fichero original no pasa.
 - CA7: **`importFingerprint`**. La huella es única por hogar y su ámbito cambia con el tipo de hogar (§4.2), así que no es trasladable: en el destino queda a `NULL`. Para que reimportar el mismo extracto en el hogar personal no vuelva a crear el gasto que se compartió, la huella de origen se conserva en una fila de `expenses_import_tombstone` (`householdId` del hogar personal, `importFingerprint`, `movedExpenseId`; único `(householdId, importFingerprint)`), que la importación (RF-GAS-53 CA2) consulta igual que consulta los gastos existentes. Es el comportamiento de killbill, donde el gasto compartido conservaba su huella de usuario.
 - CA2: en el diálogo se eligen reparto y pagador (NUEVO; killbill aplicaba siempre partes iguales o por líneas, kb02 R-35). Por defecto, el reparto predeterminado del destino.
@@ -259,7 +263,7 @@ La respuesta del modelo es entrada no fiable: se valida con zod contra el esquem
 **RF-GAS-24 · Confirmación por el usuario · MVP**
 Tras un escaneo correcto se muestra «Ticket detectado»: tienda, fecha leída, número de productos, las 8 primeras líneas, «…y N más», total del ticket y suma de líneas. Botones «Usar estos datos» y «Descartar» (kb03 RN-35, RN-36).
 - CA1: «Descartar» deja el formulario intacto.
-- CA2: «Usar estos datos» rellena importe, líneas, categoría sugerida (con insignia «Auto» hasta que el usuario la cambie), fecha (NUEVO) y la descripción con la tienda **solo si estaba vacía** (kb03 RN-32).
+- CA2: «Usar estos datos» rellena importe, líneas, categoría sugerida (con insignia «Auto» hasta que el usuario la cambie), fecha (NUEVO) y la descripción y el comercio (RF-GAS-01 CA8) con la tienda, cada uno **solo si estaba vacío** (kb03 RN-32).
 - CA3: en edición también hay confirmación (killbill sobrescribía directamente, kb03 §6.3).
 
 **RF-GAS-25 · Desglose editable · MVP**
@@ -490,11 +494,11 @@ El CSV se analiza en el navegador con un analizador propio del dominio compartid
 
 **RF-GAS-54 · Exportación CSV · MVP**
 Descarga de los gastos del hogar con filtro de fechas (kb05 RN-50 a RN-53).
-- CA1: columnas `fecha,descripcion,importe,categoria,pagado_por,mi_parte,notas` (paridad) más `etiquetas` y una columna `parte_<miembro>` por participante (NUEVO).
+- CA1: columnas `fecha,descripcion,importe,categoria,pagado_por,mi_parte,notas` (paridad) más `etiquetas` y una columna `parte_<miembro>` por participante (NUEVO). Al final, siempre, `comercio`, `direccion_comercio`, `nif_comercio`, `numero_ticket` y `hora_compra`, vacías si no se saben (NUEVO, 2026-12-31).
 - CA2: la fecha es la fecha civil del gasto (killbill la sacaba en UTC y podía diferir un día).
 - CA3: toda celda que empiece por `=`, `+`, `-`, `@`, tabulador o retorno lleva `'` delante; comillas según RFC 4180.
 - CA4: opciones: incluir liquidaciones, BOM para Excel (NUEVO). Funciona también en el hogar personal (NUEVO) y en hogares archivados.
-- CA5: formato: UTF-8, separador `,`, decimales con punto y dos cifras, fin de línea CRLF, de la fecha más reciente a la más antigua. Van entre comillas las celdas con coma, punto y coma, comillas, tabulador o salto de línea. `mi_parte` es la de quien exporta (`0.00` si no participa). Hay una columna `parte_<nombre>` por cada miembro con parte en algún gasto exportado, en el orden canónico de miembros; vacía donde no participa. Con liquidaciones, se añaden al final las `CONFIRMED` del rango (categoría «Liquidación», `pagado_por` el deudor) y una última columna `tipo` (`gasto` o `liquidacion`). (NUEVO)
+- CA5: formato: UTF-8, separador `,`, decimales con punto y dos cifras, fin de línea CRLF, de la fecha más reciente a la más antigua. Van entre comillas las celdas con coma, punto y coma, comillas, tabulador o salto de línea. `mi_parte` es la de quien exporta (`0.00` si no participa). Hay una columna `parte_<nombre>` por cada miembro con parte en algún gasto exportado, en el orden canónico de miembros; vacía donde no participa. Con liquidaciones, se añaden al final las `CONFIRMED` del rango (categoría «Liquidación», `pagado_por` el deudor) y una columna `tipo` (`gasto` o `liquidacion`) detrás de las partes. (NUEVO)
 - CA6: la respuesta es una descarga (`Content-Disposition: attachment; filename="fogarr-gastos-<hoy>.csv"`, sin datos del usuario en el nombre; `Cache-Control: no-store`; `X-Content-Type-Options: nosniff`) y está acotada: con más de 50 000 gastos en el rango responde 422 `EXPORT_TOO_LARGE` y hay que estrechar las fechas. Exige `expenses.export.run` también con el hogar archivado. (NUEVO; valores confirmados el 2026-12-18)
 
 **RF-GAS-55 · Analítica · MVP (paridad) / v1 (CA2)**
@@ -528,6 +532,7 @@ Catálogo de §5.6. Las herramientas llaman a los servicios del módulo, exigen 
 - CA1: un agente puede crear un gasto con líneas de ticket asignadas y la imagen adjunta (en killbill no podía, kb03 §5.6).
 - CA2: crear una liquidación devuelve su `id`, de modo que se puede encadenar la confirmación.
 - CA3: una prueba de integración ejecuta cada herramienta de extremo a extremo (en killbill solo se comprobaba el registro).
+- CA4: el alta y la edición aceptan los datos de la compra (RF-GAS-01 CA8), sin foto ni lectura: el agente puede haber leído él el ticket. Su descripción pide no inventar lo que no se lee y no enviar números de tarjeta. (NUEVO, 2026-12-31)
 
 **RF-GAS-59 · Migración desde killbill · MVP**
 `fogarr import-killbill` migra los datos de gastos según el anexo C.
@@ -550,7 +555,7 @@ Los tres avisos de pagos (declarado, confirmado y rechazado), dentro de fogarr, 
 Implementa `providers.export`: un JSON con todas las entidades del módulo (importes en céntimos) y referencias a adjuntos. No salen las respuestas del lector de tickets, las huellas de importación ni los hashes internos. El borrado del hogar (RF-NUC-28) está por construir.
 
 **RF-GAS-62 · Búsqueda global · v1**
-Implementa `providers.search` sobre descripción de gastos y nombres de líneas de ticket. El resultado es el gasto, una vez, con su categoría de subtítulo y sin importes; «ver más» abre la lista con el mismo texto y las mismas coincidencias (RF-GAS-07).
+Implementa `providers.search` sobre descripción de gastos, comercio, dirección, número de ticket y nombres de líneas de ticket. El resultado es el gasto, una vez, con su categoría de subtítulo y sin importes; «ver más» abre la lista con el mismo texto y las mismas coincidencias (RF-GAS-07).
 
 **RF-GAS-75 · Captura sin conexión en la aplicación · v1 · NUEVO**
 Figuraba como futuro; la arquitectura de clientes lo convierte en requisito (`05-clientes-y-api.md` §6: Gastos es de nivel `queue`). Solo en la aplicación: se puede apuntar un gasto rápido, con la foto de su ticket, sin cobertura. La foto va siempre unida a un gasto: no se encola un ticket suelto. Detalle en §6.6.
@@ -613,6 +618,8 @@ Los cuatro primeros valores de `ExpenseSplitStrategy` y los tres primeros de est
 | `importFingerprint` | String? | sha256 de fila importada |
 | `clientInputHash` | String? | sha256 (hex) de la entrada de un alta con `id` de cliente (sin `id` ni hogar, claves ordenadas); nulo en el resto y en los anteriores al 2026-12-11. No sale en la API (RF-GAS-01 CA6) |
 | `originModule`, `originType`, `originId` | String? | `EntityRef` de procedencia (costes); los tres o ninguno |
+| `merchantName`, `merchantAddress`, `merchantTaxId`, `receiptNumber`, `purchaseTime` | String? | Datos de la compra (RF-GAS-01 CA8), con CHECK de longitud y de `HH:MM` |
+| `purchaseSearch` | String? | Derivada de comercio, dirección y número, para buscar. No sale en la API |
 
 Índices: `(householdId, date DESC, id DESC)`, `(householdId, categoryId, date)`, `(householdId, paidByMemberId)`, `(householdId, seriesId)`, `(householdId, originModule, originType, originId)`. Únicos: `(householdId, importFingerprint)`, `(householdId, seriesId, occurrenceDate)`.
 Huella de importación: `sha256("<ámbito>|<dateISO>|<amountCents>|<descripción recortada y en minúsculas>")`, añadiendo `|<n>` solo para la segunda y siguientes filas idénticas de un mismo lote (n ≥ 1). `<ámbito>` es el `userId` en hogares `PERSONAL` (compatible con killbill) y el `householdId` en el resto.
@@ -863,6 +870,7 @@ Cuerpo de alta:
 - `id` (opcional, no aparece en el ejemplo): cuid2 generado por el cliente con `createId()` de `@fogarr/core/lib/ids`. El servidor valida el formato y lo usa; si ya existe en el hogar con el mismo contenido devuelve el gasto existente (RF-GAS-01 CA6). Las líneas y las partes no llevan identificador de cliente.
 - `split` omitido = reparto predeterminado del hogar. `participants[].value`: céntimos (`CUSTOM`), puntos básicos (`PERCENT`), peso (`SHARES`); sin valor en `EQUAL`, `ITEMIZED` y `EXCLUSIVE` (un único participante = beneficiario).
 - `receipt.lines` se puede enviar con cualquier estrategia; solo `ITEMIZED` las usa para repartir. En `PATCH`, `receipt.lines: []` vacía el desglose y `receipt.attachmentId: null` quita la imagen.
+- `purchase` (opcional, revisión 60): `{ merchantName?, merchantAddress?, merchantTaxId?, receiptNumber?, purchaseTime? }`. En `PATCH`, lo que no se envía no cambia y `null` lo quita.
 - `recurrence` crea la serie con este gasto como primera ocurrencia; en `PATCH`, `recurrence: null` la termina.
 
 ### 5.3 Liquidaciones y saldos

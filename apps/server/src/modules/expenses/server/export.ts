@@ -48,12 +48,14 @@ export const expensesExporter = tableExporter({
       entity: "expense",
       columns: [
         "id", "date", "description", "notes", "amountCents", "currency", "categoryId", "paidByMemberId", "splitStrategy", "receiptAttachmentId",
+        "merchantName", "merchantAddress", "merchantTaxId", "receiptNumber", "purchaseTime",
         "seriesId", "occurrenceDate", "originModule", "originType", "originId", "createdByMemberId", "createdAt", "updatedAt",
       ],
       omit: {
         clientInputHash: "hash interno para reconocer un alta repetida",
         importFingerprint: "huella interna de la importación de CSV",
         descriptionSearch: "derivada de `description`, para buscar",
+        purchaseSearch: "derivada de los datos del comercio, para buscar",
       },
     }),
     exportTable({

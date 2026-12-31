@@ -15,6 +15,7 @@ import { ColorDot } from "../components/color-dot";
 import { ExpenseAllocationRow } from "../components/expense-allocation";
 import { GuardianCharges } from "../components/guardian-charges";
 import { OriginValue, useOriginTitle } from "../components/origin-value";
+import { DuplicateNotice, PurchaseDetails } from "../components/purchase-fields";
 import { SettledBalanceNotice } from "../components/settled-balance-notice";
 import { SettlingNotice } from "../components/settling-notice";
 import { ShareExpense, SharedNotice, type SharedExpense } from "../components/share-expense";
@@ -88,6 +89,7 @@ export function ExpenseDetailPage({ household, registry, expenseId, onRemoved }:
     <div className="flex flex-col gap-4" data-testid="expense-detail">
       {back}
       <SettlingNotice household={household} />
+      {data.possibleDuplicateId ? <DuplicateNotice householdId={household.id} expenseId={data.possibleDuplicateId} /> : null}
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-xl font-bold break-words">{data.description}</h1>
@@ -275,6 +277,8 @@ export function ExpenseDetailPage({ household, registry, expenseId, onRemoved }:
           </div>
         </Card>
       ) : null}
+
+      {data.purchase ? <PurchaseDetails purchase={data.purchase} /> : null}
 
       <ActivityTimeline household={household} entity={{ moduleId: "expenses", entityType: "expense", entityId: data.id }} />
 

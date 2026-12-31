@@ -6,7 +6,15 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
-## Revisión 59 (sin publicar)
+## Revisión 60 (sin publicar)
+
+Datos del comercio y del ticket en un gasto (`docs/cambios/2026-12-26-gastos-datos-del-comercio.md`; RF-GAS-01 CA8 y CA9).
+
+- `expenses.create` y `.update` admiten `purchase` (comercio, dirección, NIF, número de ticket y hora): 422 `INVALID_PURCHASE`.
+- `Expense` gana `purchase` y, al leer uno solo, al crearlo y al editarlo, `possibleDuplicateId`.
+- El CSV de gastos gana cinco columnas, detrás de las que había.
+
+## Revisión 59
 
 Recordatorios que no se omiten (`docs/cambios/2026-12-29-recordatorios-que-no-se-omiten.md`; RF-NUC-175 e).
 

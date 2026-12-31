@@ -85,6 +85,7 @@
       "INVALID_CATEGORY": "La categoría no existe en este hogar",
       "INVALID_PAYER": "Quien paga debe ser un miembro activo del hogar",
       "INVALID_NOTES": "Las notas no pueden pasar de 2000 caracteres",
+      "INVALID_PURCHASE": "Alguno de los datos de la compra es demasiado largo o la hora no es válida",
       "INVALID_TAG": "Una de las etiquetas no existe en este hogar",
       "INVALID_ID": "El identificador no es válido",
       "SPLIT_SUM_MISMATCH": "Los importes del reparto no suman el total",
@@ -645,6 +646,16 @@
         "closingFromMe": "Debes {amount} a {to}",
         "closing": "{from} debe {amount} a {to}"
       }
+    },
+    "purchase": {
+      "title": "Datos de la compra",
+      "merchantName": "Comercio",
+      "merchantAddress": "Dirección",
+      "merchantTaxId": "NIF del comercio",
+      "receiptNumber": "Número de ticket",
+      "purchaseTime": "Hora",
+      "duplicate": "Ya hay otro gasto con el mismo ticket, fecha e importe. Si es el mismo, elimina uno.",
+      "duplicateLink": "Ver el otro gasto"
     },
     "receipt": {
       "title": "Ticket",

@@ -746,10 +746,10 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: importación, exportac
 
       const lines = reply.text.split("\r\n");
       // Las columnas de parte, en orden canónico de miembros y solo de quien tiene parte en algo.
-      expect(lines[0]).toBe("fecha,descripcion,importe,categoria,pagado_por,mi_parte,notas,etiquetas,parte_Ana,parte_Dani,parte_Carlos,parte_Nico");
+      expect(lines[0]).toBe("fecha,descripcion,importe,categoria,pagado_por,mi_parte,notas,etiquetas,parte_Ana,parte_Dani,parte_Carlos,parte_Nico,comercio,direccion_comercio,nif_comercio,numero_ticket,hora_compra");
       // Más reciente primero; `mi_parte` es la de Carlos, que exporta: 0.00 donde no participa.
-      expect(lines[1]).toBe(`${daysAgo(1)},Cena,30.01,${(await categoryByKey(home, "other")).name},Carlos,0.00,,,,15.01,,15.00`);
-      expect(reply.text).toContain(`${daysAgo(2)},"'=HYPERLINK(""http://example.invalid"";""pulsa"")",10.00,${food.name},Ana,4.00,"'-nota con, coma\ny salto",'=etiqueta,6.00,,4.00,\r\n`);
+      expect(lines[1]).toBe(`${daysAgo(1)},Cena,30.01,${(await categoryByKey(home, "other")).name},Carlos,0.00,,,,15.01,,15.00,,,,,`);
+      expect(reply.text).toContain(`${daysAgo(2)},"'=HYPERLINK(""http://example.invalid"";""pulsa"")",10.00,${food.name},Ana,4.00,"'-nota con, coma\ny salto",'=etiqueta,6.00,,4.00,,,,,,\r\n`);
       // Ninguna celda empieza por un carácter de fórmula.
       const parsed = parseCsv(reply.text);
       expect(parsed.delimiter).toBe(",");
@@ -797,10 +797,10 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: importación, exportac
 
       const withSettlements = await exportOf(home, ana, "?includeSettlements=true");
       const lines = withSettlements.text.split("\r\n");
-      expect(lines[0]?.endsWith(",tipo")).toBe(true);
-      expect(lines.filter((line) => line.endsWith(",gasto"))).toHaveLength(3);
+      expect(lines[0]?.endsWith(",tipo,comercio,direccion_comercio,nif_comercio,numero_ticket,hora_compra")).toBe(true);
+      expect(lines.filter((line) => line.endsWith(",gasto,,,,,"))).toHaveLength(3);
       // Solo la confirmada (la única que mueve el saldo), con su nota neutralizada.
-      expect(lines.filter((line) => line.endsWith(",liquidacion"))).toEqual([`${daysAgo(5)},Pago de Carlos a Ana,25.00,Liquidación,Carlos,,'=nota,,,,,,liquidacion`]);
+      expect(lines.filter((line) => line.endsWith(",liquidacion,,,,,"))).toEqual([`${daysAgo(5)},Pago de Carlos a Ana,25.00,Liquidación,Carlos,,'=nota,,,,,,liquidacion,,,,,`]);
 
       for (const query of ["?from=2024-02-31", "?to=ayer", `?from=${daysAgo(1)}&to=${daysAgo(2)}`]) {
         const invalid = await exportOf(home, ana, query);
@@ -832,7 +832,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: importación, exportac
       const own = await exportOf(personal, ana, "?includeSettlements=true");
       expect(own.status, own.text).toBe(200);
       expect(own.text).toContain("Personal exportado,5.55,");
-      expect(own.text.split("\r\n")[0]).toBe("fecha,descripcion,importe,categoria,pagado_por,mi_parte,notas,etiquetas,parte_Ana,tipo");
+      expect(own.text.split("\r\n")[0]).toBe("fecha,descripcion,importe,categoria,pagado_por,mi_parte,notas,etiquetas,parte_Ana,tipo,comercio,direccion_comercio,nif_comercio,numero_ticket,hora_compra");
       expect((await exportOf(personal, berta)).status).toBe(404);
     });
 

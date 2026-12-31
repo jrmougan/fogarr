@@ -22,6 +22,7 @@ function ExpenseNewRoute() {
       preferPersonal={search.household === "personal"}
       scan={search.scan === 1}
       onHousehold={toHousehold}
+      onDuplicate={(expenseId) => void navigate({ to: "/h/$householdId/expenses/$expenseId", params: { householdId: household.id, expenseId } })}
       onDone={() => void navigate({ to: "/h/$householdId/expenses", params: { householdId: household.id } })}
     />
   );
