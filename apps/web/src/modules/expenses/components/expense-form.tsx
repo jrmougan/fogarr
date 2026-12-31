@@ -18,6 +18,7 @@ import { guardianshipForDraft } from "@fogarr/module-expenses/domain/guardian-dr
 import { latestExpenseDate } from "@fogarr/module-expenses/domain/policy";
 import { followsLinesAtStart, itemizesAfterAssigning, receiptSubmission } from "@fogarr/module-expenses/domain/receipt-draft";
 import { defaultDraft, draftFromSplits, formatAmountInput, type SplitDraft } from "@fogarr/module-expenses/domain/split-draft";
+import { purchaseDraft } from "@fogarr/module-expenses/domain/purchase";
 import { recalculateExpenseSplit } from "@fogarr/module-expenses/domain/receipt";
 import { SplitError, type SplitPart } from "@fogarr/module-expenses/domain/splits";
 import { EXPENSE_RECURRING_UNITS, MAX_RECURRENCE_EVERY, type ExpenseRecurringUnit } from "@fogarr/module-expenses/domain/recurring";
@@ -27,6 +28,7 @@ import { errorCode, failureText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, cn, SelectField, TextField } from "@/ui";
 import { ColorDot } from "./color-dot";
+import { PurchaseFields } from "./purchase-fields";
 import { ReceiptSection } from "./receipt-section";
 import { SplitFields } from "./split-fields";
 import { useMoney } from "./use-money";
@@ -232,6 +234,7 @@ function LoadedForm({ household, expense: openedExpense, replaces, edits: opened
       paidByMemberId: expense?.paidByMemberId ?? household.member.id,
       notes: expense?.notes ?? "",
       tagIds: expense?.tags.map((tag) => tag.id) ?? [],
+      purchase: purchaseDraft(expense?.purchase),
     }),
     { followLines: followsLinesAtStart(expense), lines: { count: review.lines.length, totalCents: review.summary.linesTotalCents, dirty: review.dirty }, decimalSeparator: decimal },
   );
@@ -478,6 +481,9 @@ function LoadedForm({ household, expense: openedExpense, replaces, edits: opened
         onUseLinesTotal={draftFields.followLinesTotal}
       />
       )}
+
+      {/* Una serie tampoco los lleva: cada compra tiene los suyos. */}
+      {fields.purchase ? <PurchaseFields value={fields.purchase} onChange={(purchase) => set("purchase", purchase)} /> : null}
 
       <Card title={t("expenses.form.category")}>
         {autoCategory ? (

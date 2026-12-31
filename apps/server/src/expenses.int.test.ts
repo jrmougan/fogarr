@@ -297,6 +297,52 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: alta, reparto, libro m
       expect(await count()).toBe(before);
     });
 
+    const PURCHASE = { merchantName: "Súper Ejemplo", merchantAddress: "Calle Mayor 1, Vigo", merchantTaxId: "B-00000000", receiptNumber: "0042-017-123456", purchaseTime: "18:42" };
+
+    it("RF-GAS-01 CA8, RF-GAS-04 CA7, RF-GAS-06 CA4, RF-GAS-07: los datos de la compra se guardan todos, algunos o ninguno; editar quita uno o todos sin tocar el resto; se busca por comercio y número, y no van a la actividad", async () => {
+      expect((await created(ana, { description: "Sin datos", amountCents: 100 }))["purchase"]).toBeNull();
+      const some = await created(ana, { description: "Solo tienda", amountCents: 100, purchase: { merchantName: " Bodega\n Núñez " } });
+      expect(some["purchase"]).toEqual({ merchantName: "Bodega Núñez", merchantAddress: null, merchantTaxId: null, receiptNumber: null, purchaseTime: null });
+      const all = await created(ana, { description: "Compra con ticket", amountCents: 4321, purchase: PURCHASE });
+      expect(all).toMatchObject({ purchase: PURCHASE, possibleDuplicateId: null });
+      const url = E(`/expenses/${String(all["id"])}`);
+      const found = async (q: string) => ((await ana.get(E(`/expenses?${new URLSearchParams({ q })}`))).json as { items: Array<{ id: string }> }).items.map((item) => item.id);
+      for (const q of ["super ejemplo", "0042-017-123456", "mayor vigo", "ticket SÚPER"]) expect(await found(q), q).toEqual([all["id"]]);
+      expect(await found("nunez")).toEqual([some["id"]]);
+
+      // Lo que no se envía no se toca, tampoco al cambiar otra cosa.
+      expect((await ana.send("PATCH", url, { notes: "x" })).json).toMatchObject({ purchase: PURCHASE });
+      expect((await ana.send("PATCH", url, { purchase: { merchantAddress: null, purchaseTime: "09:05" } })).json).toMatchObject({ purchase: { ...PURCHASE, merchantAddress: null, purchaseTime: "09:05" } });
+      expect(await found("mayor vigo")).toEqual([]);
+      const bad = await ana.send("PATCH", url, { purchase: { purchaseTime: "25:00" } });
+      expect([bad.status, bad.json?.["code"]]).toEqual([422, "INVALID_PURCHASE"]);
+      expect((await ana.send("PATCH", url, { purchase: null })).json).toMatchObject({ purchase: null });
+      expect(await found("super ejemplo")).toEqual([]);
+
+      const activity = await integrationDb().selectFrom("core_activity").select(["summaryParams", "changes"]).where("householdId", "=", casa).execute();
+      expect(JSON.stringify(activity)).not.toMatch(/Súper Ejemplo|B-00000000|0042-017/);
+      for (const id of [some["id"], all["id"]]) expect((await ana.send("DELETE", E(`/expenses/${String(id)}`))).status).toBe(200);
+    });
+
+    it("RF-GAS-01 CA9: el mismo NIF, número, fecha e importe avisa con el id del otro y se guarda; si falta o cambia algo, o es de otro hogar, no", async () => {
+      const first = await created(ana, { description: "Original", amountCents: 777, purchase: PURCHASE });
+      const again = { description: "Repetido", amountCents: 777, purchase: { ...PURCHASE, merchantName: null, merchantTaxId: "b00000000", receiptNumber: "0042 017 123456" } };
+      const second = await created(carlos, again);
+      expect(second["possibleDuplicateId"]).toBe(first["id"]);
+      expect((await ana.get(E(`/expenses/${String(first["id"])}`))).json?.["possibleDuplicateId"]).toBe(second["id"]);
+      const ids = [first["id"], second["id"]];
+      for (const change of [{ amountCents: 778 }, { date: addToPlainDate(today(), { days: -1 }) }, { purchase: { ...PURCHASE, receiptNumber: null } }, { purchase: { ...PURCHASE, merchantTaxId: "B00000001" } }]) {
+        const other = await created(ana, { ...again, ...change });
+        expect(other["possibleDuplicateId"], JSON.stringify(change)).toBeNull();
+        ids.push(other["id"]);
+      }
+      const elsewhere = await ana.send("POST", H(otra, "/expenses/expenses"), again);
+      expect(elsewhere.status, elsewhere.text).toBe(201);
+      expect(elsewhere.json?.["possibleDuplicateId"]).toBeNull();
+      expect((await ana.send("DELETE", H(otra, `/expenses/expenses/${String(elsewhere.json?.["id"])}`))).status).toBe(200);
+      for (const id of ids) expect((await ana.send("DELETE", E(`/expenses/${String(id)}`))).status).toBe(200);
+    });
+
     it("RF-GAS-01 CA6: reenviar un alta con el mismo identificador de cliente devuelve el gasto existente sin duplicarlo; el mismo identificador con otro contenido es un conflicto", async () => {
       const id = createId();
       const body = { id, description: "Taxi", amountCents: 1800 };

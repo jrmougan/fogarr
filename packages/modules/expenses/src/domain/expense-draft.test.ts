@@ -83,6 +83,25 @@ describe("borrador de un gasto", () => {
   });
 });
 
+describe("datos de la compra en el borrador", () => {
+  const purchase = { merchantName: " Súper ", merchantAddress: "", merchantTaxId: "", receiptNumber: "42", purchaseTime: "" };
+  const body = { merchantName: "Súper", merchantAddress: null, merchantTaxId: null, receiptNumber: "42", purchaseTime: null };
+
+  it("RF-GAS-01 CA8, RF-GAS-04 CA7: se envían enteros; vacíos, null; y un formulario que no los tiene no los envía", () => {
+    expect(expenseCreateInput({ ...fields, purchase }, { id: "id1", amountCents: 1, split: null }).purchase).toEqual(body);
+    const update = (draft: ExpenseDraftFields) => expenseUpdateInput(draft, { amountCents: 1, split: null, expectedUpdatedAt: "x" });
+    expect(update({ ...fields, purchase: { ...purchase, merchantName: "", receiptNumber: "" } }).purchase).toBeNull();
+    expect(update(fields)).not.toHaveProperty("purchase");
+  });
+
+  it("RF-GAS-24 CA2: la tienda leída pasa a ser el comercio solo si estaba vacío", () => {
+    const scan = { totalCents: 0, linesTotalCents: 0, lines: [], date: null, suggestedCategoryId: null, store: "PACA" };
+    const read = (merchantName: string) => fieldsFromScan({ ...fields, purchase: { ...purchase, merchantName } }, scan, { categoryIds: [] }).fields.purchase;
+    expect(read("")).toEqual({ ...purchase, merchantName: "PACA" });
+    expect(read("Otro")).toEqual({ ...purchase, merchantName: "Otro" });
+  });
+});
+
 describe("«Usar estos datos» sobre el borrador", () => {
   const scan = {
     totalCents: 1500,

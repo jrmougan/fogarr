@@ -50,13 +50,13 @@ Un grupo opcional `purchase`; cada campo puede faltar:
 
 ## Tareas
 
-- [ ] Requisitos al día en `docs/spec/02-gastos.md`.
-- [ ] Dominio: normalización y regla de posible duplicado, con pruebas.
-- [ ] Contrato, `API_REVISION` y `openapi.json`.
-- [ ] Migración y tipos de la base de datos.
-- [ ] Servicios: alta, edición, búsqueda, exportación y «pasar a compartido» (`RF-GAS-08`).
-- [ ] Herramientas MCP.
-- [ ] Web: formulario, detalle y textos.
+- [x] Requisitos al día en `docs/spec/02-gastos.md`.
+- [x] Dominio: normalización y regla de posible duplicado, con pruebas.
+- [x] Contrato, `API_REVISION` y `openapi.json`.
+- [x] Migración y tipos de la base de datos.
+- [x] Servicios: alta, edición, búsqueda, exportación y «pasar a compartido» (`RF-GAS-08`).
+- [x] Herramientas MCP.
+- [x] Web: formulario, detalle y textos.
 
 ## Verificación
 

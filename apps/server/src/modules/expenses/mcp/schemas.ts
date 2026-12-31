@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MAX_RECEIPT_LINES } from "@fogarr/module-expenses/domain/receipt";
+import { PURCHASE_MAX, PURCHASE_TIME, type PurchaseField } from "@fogarr/module-expenses/domain/purchase";
 import { EXPENSE_RECURRING_UNITS } from "@fogarr/module-expenses/domain/recurring";
 import { MAX_AMOUNT_CENTS } from "@fogarr/module-expenses/domain/splits";
 import {
@@ -58,6 +59,17 @@ const linesSchema = z.array(lineSchema).max(MAX_RECEIPT_LINES);
 const tagIdsSchema = create.tagIds.unwrap();
 const notesSchema = z.string().max(2000);
 
+const purchaseText = (field: PurchaseField) => z.string().max(PURCHASE_MAX[field]).nullable().optional();
+
+const purchaseSchema = z.strictObject({
+  merchantName: purchaseText("merchantName").describe("Nombre del comercio, tal como aparece."),
+  merchantAddress: purchaseText("merchantAddress").describe("Dirección del comercio."),
+  merchantTaxId: purchaseText("merchantTaxId").describe("NIF o CIF del comercio, tal como aparece. Nunca el del cliente."),
+  receiptNumber: purchaseText("receiptNumber").describe("Número de ticket o de factura simplificada. No es el de la operación con tarjeta."),
+  purchaseTime: z.string().regex(PURCHASE_TIME, "Hora HH:MM").nullable().optional().describe("Hora impresa en el ticket, HH:MM de 24 horas."),
+});
+const PURCHASE_RULES = "No inventes nada: lo que no se lee con claridad, no se envía. Nunca envíes números de tarjeta, aunque salgan tapados.";
+
 export const expenseCreateSchema = z.object({
   description: create.description.min(1).describe("Concepto, de 1 a 200 caracteres."),
   amountCents: amountCentsSchema.describe("Importe total en céntimos ENTEROS: 12,50 € = 1250."),
@@ -76,6 +88,7 @@ export const expenseCreateSchema = z.object({
     .optional()
     .describe("Ticket del gasto: imagen, lectura de origen y desglose."),
   recurrence: recurrenceSchema.optional().describe("Solo si el gasto se repite: crea una serie con este gasto como primera ocurrencia."),
+  purchase: purchaseSchema.optional().describe(`Datos del comercio y del ticket, para reconocer el gasto más adelante. ${PURCHASE_RULES}`),
 });
 
 export const expenseUpdateSchema = z.object({
@@ -98,6 +111,7 @@ export const expenseUpdateSchema = z.object({
     .optional()
     .describe("Ticket. Lo que no se envía no cambia."),
   recurrence: recurrenceSchema.nullable().optional().describe("Una regla convierte el gasto en recurrente; null termina su serie y conserva los gastos ya creados."),
+  purchase: purchaseSchema.nullable().optional().describe(`Datos del comercio y del ticket. Lo que no se envía no cambia; null en un dato lo quita, y null entero los quita todos. ${PURCHASE_RULES}`),
 });
 
 /** FOGARR_MAX_UPLOAD_MB llega como mucho a 200; el límite real lo aplican `bodyLimit` y la subida. */

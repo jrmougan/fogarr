@@ -5,6 +5,7 @@ import { openEnum } from "@fogarr/core/lib/open-enum";
 import { CSV_MAX_ROWS, IMPORT_MAX_ROWS } from "./bank-csv";
 import { BUDGET_STATUSES } from "./budgets";
 import { MAX_GUARDIANS } from "./guardians";
+import { PURCHASE_FIELDS, type PurchaseField } from "./purchase";
 import { EXPENSE_RECURRING_FAILURES, EXPENSE_RECURRING_STATUSES, EXPENSE_RECURRING_UNITS, MAX_RECURRENCE_EVERY } from "./recurring";
 
 /** Estrategias de reparto (docs/spec/02-gastos.md, apartado 4.1). */
@@ -361,6 +362,13 @@ export type ExpenseOrigin = z.infer<typeof expenseOriginSchema>;
 export const expenseAllocationSchema = expenseOriginSchema.partial({ entityType: true, entityId: true });
 export type ExpenseAllocation = z.infer<typeof expenseAllocationSchema>;
 
+const eachPurchaseField = <T extends z.ZodType>(schema: T) => Object.fromEntries(PURCHASE_FIELDS.map((field) => [field, schema])) as Record<PurchaseField, T>;
+
+/** Datos de la compra: comercio, dirección, NIF, número de ticket y hora local `HH:MM` (RF-GAS-01 CA8). */
+export const purchaseSchema = z.object(eachPurchaseField(z.string().nullable()));
+/** En la entrada, lo que no se envía no se toca y `null` lo quita. El contenido lo valida el servicio (`INVALID_PURCHASE`). */
+export const purchaseInputSchema = z.object(eachPurchaseField(z.string().max(1000).nullable().optional()));
+
 /** Gasto tal como lo devuelve la API: importes en céntimos y fecha civil. */
 export const expenseSchema = z.object({
   id: z.string(),
@@ -422,6 +430,13 @@ export const expenseSchema = z.object({
    * también los que quien mira no puede leer. Solo al leer UN gasto.
    */
   documentCount: z.number().int().min(0).optional(),
+  /** @since 60 Datos del comercio y del ticket, o nulo si no hay ninguno (RF-GAS-01 CA8). */
+  purchase: purchaseSchema.nullable().optional(),
+  /**
+   * @since 60 Otro gasto del hogar con el mismo NIF, número de ticket, fecha e importe (RF-GAS-01 CA9), o
+   * nulo. Solo avisa. Solo al leer UN gasto y en la respuesta del alta y de la edición.
+   */
+  possibleDuplicateId: z.string().nullable().optional(),
 });
 export type Expense = z.infer<typeof expenseSchema>;
 
@@ -462,6 +477,8 @@ export const expenseCreateInputSchema = z.object({
    * los participantes por defecto vigentes ese día.
    */
   recurrence: recurrenceInputSchema.optional(),
+  /** @since 60 Datos del comercio y del ticket (RF-GAS-01 CA8). */
+  purchase: purchaseInputSchema.nullable().optional(),
 });
 export type ExpenseCreateInput = z.infer<typeof expenseCreateInputSchema>;
 

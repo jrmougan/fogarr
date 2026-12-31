@@ -4,9 +4,13 @@
 //
 // Lo que se exporta lo abre una hoja de cálculo: TODA celda pasa por `neutralizeFormula`.
 
+import { PURCHASE_FIELDS, type Purchase } from "./purchase";
+
 /** Columnas fijas, en este orden (CA1): las siete de killbill y `etiquetas`. */
 export const EXPORT_BASE_COLUMNS = ["fecha", "descripcion", "importe", "categoria", "pagado_por", "mi_parte", "notas", "etiquetas"] as const;
-/** Columna final que distingue gastos de pagos; solo con `includeSettlements`. */
+/** Datos de la compra: SIEMPRE las últimas, para no mover las que ya usaba una hoja de cálculo. */
+export const EXPORT_PURCHASE_COLUMNS = ["comercio", "direccion_comercio", "nif_comercio", "numero_ticket", "hora_compra"] as const;
+/** Columna que distingue gastos de pagos, detrás de las partes; solo con `includeSettlements`. */
 export const EXPORT_KIND_COLUMN = "tipo";
 export const EXPORT_KIND_EXPENSE = "gasto";
 export const EXPORT_KIND_SETTLEMENT = "liquidacion";
@@ -68,6 +72,7 @@ export interface ExportExpenseRow {
   notes: string | null;
   tags: readonly string[];
   splits: ReadonlyArray<{ memberId: string; amountCents: number }>;
+  purchase: Purchase;
 }
 
 export interface ExportSettlementRow {
@@ -87,7 +92,7 @@ export interface ExportLayout {
 }
 
 export function exportHeader(layout: ExportLayout): string {
-  return csvLine([...EXPORT_BASE_COLUMNS, ...layout.shares.map((share) => share.column), ...(layout.includeKind ? [EXPORT_KIND_COLUMN] : [])]);
+  return csvLine([...EXPORT_BASE_COLUMNS, ...layout.shares.map((share) => share.column), ...(layout.includeKind ? [EXPORT_KIND_COLUMN] : []), ...EXPORT_PURCHASE_COLUMNS]);
 }
 
 /** Fila de un gasto. `mi_parte` de un gasto sin parte de quien exporta es 0; la columna de quien no participa queda vacía. */
@@ -107,10 +112,12 @@ export function exportExpenseLine(row: ExportExpenseRow, layout: ExportLayout): 
       return cents === undefined ? "" : centsToCsv(cents);
     }),
     ...(layout.includeKind ? [EXPORT_KIND_EXPENSE] : []),
+    // `PURCHASE_FIELDS` va en el orden de `EXPORT_PURCHASE_COLUMNS`.
+    ...PURCHASE_FIELDS.map((field) => row.purchase[field] ?? ""),
   ]);
 }
 
-/** Fila de un pago entre miembros: no tiene partes ni etiquetas. */
+/** Fila de un pago entre miembros: no tiene partes, etiquetas ni datos de compra. */
 export function exportSettlementLine(row: ExportSettlementRow, layout: ExportLayout): string {
-  return csvLine([row.date, row.description, centsToCsv(row.amountCents), row.category, row.paidBy, "", row.notes ?? "", "", ...layout.shares.map(() => ""), ...(layout.includeKind ? [EXPORT_KIND_SETTLEMENT] : [])]);
+  return csvLine([row.date, row.description, centsToCsv(row.amountCents), row.category, row.paidBy, "", row.notes ?? "", "", ...layout.shares.map(() => ""), ...(layout.includeKind ? [EXPORT_KIND_SETTLEMENT] : []), ...EXPORT_PURCHASE_COLUMNS.map(() => "")]);
 }

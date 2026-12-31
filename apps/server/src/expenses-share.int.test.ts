@@ -147,13 +147,14 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: pasar a un hogar compa
       description: "Cena",
       date,
       notes: "Con postre",
+      purchase: { merchantName: "Casa Paca", receiptNumber: "42" },
       categoryId: await categoryId(s.mine, "food"),
       split: { strategy: "ITEMIZED", participants: [{ memberId: s.mine.memberId }] },
       receipt: { lines: [line("Pan", 400, [s.mine.memberId]), line("Vino", 601)] },
     });
     const result = await shared(s.mine, own.id, s.ana);
     expect(result).toMatchObject({ householdId: s.ana.householdId, discardedTags: [] });
-    expect(result.expense).toMatchObject({ description: "Cena", date, notes: "Con postre", amountCents: 1001, paidByMemberId: s.ana.memberId, createdByMemberId: s.ana.memberId, splitStrategy: "EQUAL", origin: null, seriesId: null });
+    expect(result.expense).toMatchObject({ description: "Cena", date, notes: "Con postre", purchase: { merchantName: "Casa Paca", merchantAddress: null, merchantTaxId: null, receiptNumber: "42", purchaseTime: null }, amountCents: 1001, paidByMemberId: s.ana.memberId, createdByMemberId: s.ana.memberId, splitStrategy: "EQUAL", origin: null, seriesId: null });
     expect(result.expense.id).not.toBe(own.id);
     expect(result.expense.categoryId).toBe(await categoryId(s.ana, "food"));
     expect(result.expense.splits.map((split) => split.amountCents).sort()).toEqual([500, 501]);

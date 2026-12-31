@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { detectMapping, normalizeBankRows, parseCsv, type CsvMapping } from "./bank-csv";
+import { EMPTY_PURCHASE } from "./purchase";
 import { centsToCsv, CSV_BOM, csvCell, csvLine, exportExpenseLine, exportHeader, exportSettlementLine, neutralizeFormula, shareColumns, type ExportLayout } from "./csv-export";
 
 describe("neutralizeFormula y csvCell (RF-GAS-54 CA3)", () => {
@@ -62,35 +63,35 @@ describe("filas de la exportación (RF-GAS-54 CA1)", () => {
   });
 
   it("RF-GAS-54: cabecera con las siete columnas de paridad, etiquetas y las partes", () => {
-    expect(exportHeader(layout)).toBe("fecha,descripcion,importe,categoria,pagado_por,mi_parte,notas,etiquetas,parte_Ana,parte_Luis,parte_Ana_2,parte_=Evil Name\r\n");
-    expect(exportHeader({ ...layout, shares: [], includeKind: true })).toBe("fecha,descripcion,importe,categoria,pagado_por,mi_parte,notas,etiquetas,tipo\r\n");
+    expect(exportHeader(layout)).toBe("fecha,descripcion,importe,categoria,pagado_por,mi_parte,notas,etiquetas,parte_Ana,parte_Luis,parte_Ana_2,parte_=Evil Name,comercio,direccion_comercio,nif_comercio,numero_ticket,hora_compra\r\n");
+    expect(exportHeader({ ...layout, shares: [], includeKind: true })).toBe("fecha,descripcion,importe,categoria,pagado_por,mi_parte,notas,etiquetas,tipo,comercio,direccion_comercio,nif_comercio,numero_ticket,hora_compra\r\n");
   });
 
   it("RF-GAS-54: fila de un gasto: mi_parte es la de quien exporta y quien no participa queda vacío", () => {
     const line = exportExpenseLine(
-      { date: "2024-03-05", description: "Mercado, fruta", amountCents: 1000, category: "Compra", paidBy: "Ana", notes: null, tags: ["casa", "semanal"], splits: [{ memberId: "m1", amountCents: 600 }, { memberId: "m2", amountCents: 400 }] },
+      { date: "2024-03-05", description: "Mercado, fruta", amountCents: 1000, category: "Compra", paidBy: "Ana", notes: null, tags: ["casa", "semanal"], splits: [{ memberId: "m1", amountCents: 600 }, { memberId: "m2", amountCents: 400 }], purchase: EMPTY_PURCHASE },
       layout,
     );
-    expect(line).toBe('2024-03-05,"Mercado, fruta",10.00,Compra,Ana,4.00,,"casa, semanal",6.00,4.00,,\r\n');
+    expect(line).toBe('2024-03-05,"Mercado, fruta",10.00,Compra,Ana,4.00,,"casa, semanal",6.00,4.00,,,,,,,\r\n');
   });
 
   it("RF-GAS-54 / RF-GAS-55 CA1: sin parte de quien exporta, mi_parte es 0.00", () => {
-    const line = exportExpenseLine({ date: "2024-03-05", description: "Regalo", amountCents: 500, category: "Otros", paidBy: "Ana", notes: "sorpresa", tags: [], splits: [{ memberId: "m1", amountCents: 500 }] }, layout);
-    expect(line).toBe("2024-03-05,Regalo,5.00,Otros,Ana,0.00,sorpresa,,5.00,,,\r\n");
+    const line = exportExpenseLine({ date: "2024-03-05", description: "Regalo", amountCents: 500, category: "Otros", paidBy: "Ana", notes: "sorpresa", tags: [], splits: [{ memberId: "m1", amountCents: 500 }], purchase: EMPTY_PURCHASE }, layout);
+    expect(line).toBe("2024-03-05,Regalo,5.00,Otros,Ana,0.00,sorpresa,,5.00,,,,,,,,\r\n");
   });
 
   it("RF-GAS-54: todo texto escrito por un usuario pasa por la protección contra fórmulas", () => {
     const line = exportExpenseLine(
-      { date: "2024-03-05", description: "=1+1", amountCents: 100, category: "@cat", paidBy: "+Ana", notes: "-nota", tags: ["=tag"], splits: [] },
+      { date: "2024-03-05", description: "=1+1", amountCents: 100, category: "@cat", paidBy: "+Ana", notes: "-nota", tags: ["=tag"], splits: [], purchase: { ...EMPTY_PURCHASE, merchantName: "=1+1", receiptNumber: "-42", purchaseTime: "18:42" } },
       { viewerMemberId: "m1", shares: [], includeKind: true },
     );
-    expect(line).toBe("2024-03-05,'=1+1,1.00,'@cat,'+Ana,0.00,'-nota,'=tag,gasto\r\n");
+    expect(line).toBe("2024-03-05,'=1+1,1.00,'@cat,'+Ana,0.00,'-nota,'=tag,gasto,'=1+1,,,'-42,18:42\r\n");
   });
 
   it("RF-GAS-54 CA4: fila de un pago, con la columna tipo", () => {
     const withKind = { ...layout, includeKind: true };
     expect(exportSettlementLine({ date: "2024-03-06", description: "Pago de Luis a Ana", amountCents: 2500, category: "Liquidación", paidBy: "Luis", notes: null }, withKind)).toBe(
-      "2024-03-06,Pago de Luis a Ana,25.00,Liquidación,Luis,,,,,,,,liquidacion\r\n",
+      "2024-03-06,Pago de Luis a Ana,25.00,Liquidación,Luis,,,,,,,,liquidacion,,,,,\r\n",
     );
   });
 
@@ -101,8 +102,8 @@ describe("filas de la exportación (RF-GAS-54 CA1)", () => {
 
   it("RF-GAS-54: lo exportado se puede volver a analizar con el analizador de la importación", () => {
     const rows = [
-      { date: "2024-03-05", description: 'Cena "especial", con; todo\ny más', amountCents: 4510, category: "Ocio", paidBy: "Ana", notes: "línea 1\r\nlínea 2", tags: ["a,b"], splits: [{ memberId: "m1", amountCents: 4510 }] },
-      { date: "2024-03-06", description: "=SUM(A1:A9)", amountCents: 100, category: "Otros", paidBy: "Luis", notes: null, tags: [], splits: [{ memberId: "m2", amountCents: 100 }] },
+      { date: "2024-03-05", description: 'Cena "especial", con; todo\ny más', amountCents: 4510, category: "Ocio", paidBy: "Ana", notes: "línea 1\r\nlínea 2", tags: ["a,b"], splits: [{ memberId: "m1", amountCents: 4510 }], purchase: EMPTY_PURCHASE },
+      { date: "2024-03-06", description: "=SUM(A1:A9)", amountCents: 100, category: "Otros", paidBy: "Luis", notes: null, tags: [], splits: [{ memberId: "m2", amountCents: 100 }], purchase: EMPTY_PURCHASE },
     ];
     const csv = CSV_BOM + exportHeader(layout) + rows.map((row) => exportExpenseLine(row, layout)).join("");
     const parsed = parseCsv(csv.slice(1));

@@ -84,6 +84,7 @@ const EXPENSE_INPUT_ERRORS = {
   INVALID_CATEGORY: unprocessable("La categoría no existe en este hogar"),
   INVALID_PAYER: unprocessable("Quien paga debe ser un miembro activo del hogar"),
   INVALID_NOTES: unprocessable("Las notas no pueden pasar de 2000 caracteres"),
+  INVALID_PURCHASE: unprocessable("Un dato de la compra no es válido"),
   INVALID_TAG: unprocessable("Una etiqueta no existe en este hogar"),
   INVALID_ID: unprocessable("El identificador no es válido"),
   SPLIT_SUM_MISMATCH: unprocessable("Los importes no suman el total"),

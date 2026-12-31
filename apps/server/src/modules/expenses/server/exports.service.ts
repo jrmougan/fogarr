@@ -74,6 +74,7 @@ export async function exportCsv(ctx: HouseholdContext, input: ExportCsvInput, t:
             notes: row.notes,
             tags: row.tags.map((tag) => tag.name),
             splits: row.splits,
+            purchase: row,
           },
           layout,
         ),

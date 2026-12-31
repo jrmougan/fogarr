@@ -1,6 +1,7 @@
 import { isPlainDate, type PlainDate } from "@fogarr/core/lib/dates";
 import { latestExpenseDate } from "./policy";
 import { firstForeignAssignment, type ExpenseSplitInput, type ItemizedLine } from "./receipt";
+import { PURCHASE_MAX, purchaseFromDraft, type PurchaseDraft } from "./purchase";
 import { proposedAmountFromScan } from "./receipt-draft";
 import { isWithinBounds, type DateBounds } from "./recurring";
 import { formatAmountInput, parseAmount, type SplitPreview } from "./split-draft";
@@ -27,6 +28,8 @@ export interface ExpenseDraftFields {
   paidByMemberId: string;
   notes: string;
   tagIds: readonly string[];
+  /** Datos de la compra (RF-GAS-01 CA8). Sin ellos no se envían: una edición no toca los guardados. */
+  purchase?: PurchaseDraft;
 }
 
 export type ExpenseDraftField = "description" | "amount" | "date" | "category" | "payer" | "notes" | "split";
@@ -112,6 +115,7 @@ function common(fields: ExpenseDraftFields, amountCents: number) {
     paidByMemberId: fields.paidByMemberId,
     notes: fields.notes.trim() || null,
     tagIds: [...fields.tagIds],
+    ...(fields.purchase ? { purchase: purchaseFromDraft(fields.purchase) } : {}),
   };
 }
 
@@ -147,8 +151,8 @@ export interface ScanFieldsChange {
 
 /**
  * «Usar estos datos» (RF-GAS-24 CA2): importe propuesto (RF-GAS-25 CA2), fecha leída,
- * categoría sugerida si es del hogar y, solo si estaba vacía, la descripción con el nombre de
- * la tienda. Lo que la lectura no trae se queda como estaba. Las líneas y la imagen las pone
+ * categoría sugerida si es del hogar y, solo si estaban vacíos, la descripción y el comercio con el
+ * nombre de la tienda. Lo que la lectura no trae se queda como estaba. Las líneas y la imagen las pone
  * cada pantalla (son de `useReceiptReview` y del ticket).
  */
 export function fieldsFromScan(
@@ -165,6 +169,7 @@ export function fieldsFromScan(
       ...(scan.date && isPlainDate(scan.date) ? { date: scan.date } : {}),
       ...(autoCategory && scan.suggestedCategoryId ? { categoryId: scan.suggestedCategoryId } : {}),
       ...(fields.description.trim() === "" && scan.store ? { description: scan.store.slice(0, DESCRIPTION_MAX) } : {}),
+      ...(fields.purchase?.merchantName.trim() === "" && scan.store ? { purchase: { ...fields.purchase, merchantName: scan.store.slice(0, PURCHASE_MAX.merchantName) } } : {}),
     },
     followLines: proposed.followLines,
     autoCategory,

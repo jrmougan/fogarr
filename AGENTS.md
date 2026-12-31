@@ -755,6 +755,10 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   (`closing.service.ts`): consume `core.household.statusChanged` y propone los pagos del plan con
   `origin = 'CLOSING'`. Falta la aplicación. Sus decisiones están
   confirmadas (2026-12-24) en la propuesta.
+  **Datos de la compra** (RF-GAS-01 CA8 y CA9, API revisión 60, migración `expenses/0017`;
+  `docs/cambios/2026-12-26-gastos-datos-del-comercio.md`): comercio, dirección, NIF, número de ticket y hora, en
+  `domain/purchase.ts`. Son textos no fiables: ni a la actividad, ni a los avisos, ni al registro. Una serie no los lleva. La
+  aplicación ni los enseña ni los envía.
   **Invariantes en la base de datos** (`docs/cambios/2026-12-11-invariantes-contables-en-la-base-de-datos.md`,
   migración `expenses/0010`): disparadores diferidos rechazan AL COMMIT un gasto cuyas partes no
   suman su importe y un asiento que no suma cero o no tiene entradas; una prueba que escriba

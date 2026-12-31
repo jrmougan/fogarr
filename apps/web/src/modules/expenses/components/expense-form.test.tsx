@@ -498,6 +498,23 @@ describe("formulario web de un gasto", () => {
     expect((saveButton() as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("RF-GAS-01 CA8 (web): «Datos de la compra» está plegado y lo que se rellena va en el alta", async () => {
+    const user = userEvent.setup();
+    const { writes, onSaved } = await openForm({ household: { ...household, type: "PERSONAL" } });
+    const section = screen.getByTestId("expense-purchase-fields") as HTMLDetailsElement;
+    expect(section.open).toBe(false);
+    await user.click(within(section).getByText("Datos de la compra"));
+    await user.type(within(section).getByLabelText("Comercio"), "Súper Ejemplo");
+    await user.type(within(section).getByLabelText("Número de ticket"), "42-1");
+    fireEvent.change(within(section).getByLabelText("Hora"), { target: { value: "18:42" } });
+    await user.type(screen.getByLabelText("Descripción"), "Compra");
+    await user.type(amountField(), "2,10");
+    await user.click(saveButton());
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    const created = writes.find((write) => write.method === "POST" && write.path.endsWith("/expenses/expenses"));
+    expect(created?.body["purchase"]).toEqual({ merchantName: "Súper Ejemplo", merchantAddress: null, merchantTaxId: null, receiptNumber: "42-1", purchaseTime: "18:42" });
+  });
+
   it("RF-GAS-03: en el hogar personal el alta no envía reparto, igual que la aplicación", async () => {
     const user = userEvent.setup();
     const personal: HouseholdView = { ...household, type: "PERSONAL" };

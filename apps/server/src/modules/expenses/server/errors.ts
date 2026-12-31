@@ -1,5 +1,6 @@
 import { DeniedError, DomainError, NotFoundError, PolicyError } from "@fogarr/core/kernel";
 import { CategoryError } from "@fogarr/module-expenses/domain/categories";
+import { PurchaseError } from "@fogarr/module-expenses/domain/purchase";
 import { RecurrenceError } from "@fogarr/module-expenses/domain/recurring";
 import { SplitError } from "@fogarr/module-expenses/domain/splits";
 import type { HouseholdContext } from "@/core/kernel";
@@ -30,12 +31,13 @@ export class LedgerInconsistentError extends DomainError {
   readonly code = "LEDGER_INCONSISTENT";
 }
 
-/** Ejecuta una regla del dominio y traduce sus errores (`SplitError`, `CategoryError`, `RecurrenceError`) a 422 con su código. */
+/** Ejecuta una regla del dominio y traduce sus errores (`SplitError`, `CategoryError`, `RecurrenceError`, `PurchaseError`) a 422 con su código. */
 export function fromDomain<T>(run: () => T): T {
   try {
     return run();
   } catch (error) {
     if (error instanceof SplitError) throw new ExpenseInputError(error.code, error.message, error.data);
+    if (error instanceof PurchaseError) throw new ExpenseInputError(error.code, error.message, error.data);
     if (error instanceof CategoryError) throw new ExpenseInputError(error.code, error.message);
     if (error instanceof RecurrenceError) throw new ExpenseInputError(error.code, error.message);
     throw error;
