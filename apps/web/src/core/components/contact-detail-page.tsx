@@ -57,7 +57,7 @@ export function ContactDetailPage({ household, registry, contactId, onDeleted }:
 
   return (
     <div className="flex max-w-2xl flex-col gap-4" data-testid="contact-detail">
-      <Link to="/h/$householdId/contacts" params={{ householdId: household.id }} className="self-start text-sm text-primary underline-offset-2 hover:underline">
+      <Link to="/h/$householdId/contacts" params={{ householdId: household.id }} className="flex min-h-11 items-center self-start text-sm text-primary underline-offset-2 hover:underline">
         {t("core.contacts.backToList")}
       </Link>
       {content()}

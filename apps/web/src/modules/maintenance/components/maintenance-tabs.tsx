@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { useTranslations } from "use-intl";
 import { can, type HouseholdView } from "@/core/household";
-import { Button, Icon } from "@/ui";
+import { Button, Icon, keepActiveInView } from "@/ui";
 import { mayDo } from "./shared";
 
 const tabClass =
@@ -13,7 +13,7 @@ export function MaintenanceTabs({ household }: { household: HouseholdView }) {
   const t = useTranslations();
   const params = { householdId: household.id };
   return (
-    <nav aria-label={t("maintenance.module.name")} className="flex gap-1 overflow-x-auto" data-testid="maintenance-tabs">
+    <nav ref={keepActiveInView} aria-label={t("maintenance.module.name")} className="flex gap-1 overflow-x-auto" data-testid="maintenance-tabs">
       <Link to="/h/$householdId/maintenance" params={params} activeOptions={{ exact: true, includeSearch: false }} className={tabClass}>
         {t("maintenance.tabs.home")}
       </Link>

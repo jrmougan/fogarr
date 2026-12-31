@@ -52,7 +52,7 @@ export function DuplicateNotice({ householdId, expenseId }: { householdId: strin
   return (
     <div role="note" className="flex flex-col gap-1 rounded-card border border-primary p-3 text-sm" data-testid="expense-duplicate">
       <p>{t("expenses.purchase.duplicate")}</p>
-      <Link to="/h/$householdId/expenses/$expenseId" params={{ householdId, expenseId }} className="self-start font-medium text-primary hover:underline">
+      <Link to="/h/$householdId/expenses/$expenseId" params={{ householdId, expenseId }} className="flex min-h-11 items-center self-start font-medium text-primary hover:underline">
         {t("expenses.purchase.duplicateLink")}
       </Link>
     </div>

@@ -60,7 +60,7 @@ export function BalanceWidget({ householdId, title }: WidgetProps) {
           ))}
         </ul>
       ) : null}
-      <Link to="/h/$householdId/expenses/balances" params={{ householdId }} className="self-start text-sm text-primary hover:underline">
+      <Link to="/h/$householdId/expenses/balances" params={{ householdId }} className="flex min-h-11 items-center self-start text-sm text-primary hover:underline">
         {t("expenses.widgets.seeBalances")}
       </Link>
     </Card>
