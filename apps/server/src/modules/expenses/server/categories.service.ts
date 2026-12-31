@@ -69,6 +69,7 @@ function toCategory(row: CategoryRow, t: Translate): Category {
 const duplicateKey = () => new PolicyError("DUPLICATE_KEY", "Ya existe una categoría con esa clave en el hogar");
 const systemCategory = () => new DeniedError("SYSTEM_CATEGORY", "Las categorías de sistema no se pueden cambiar");
 const UNIQUE_KEY = "expenses_category_householdId_key_key";
+const RESTRICTED: ReadonlySet<unknown> = new Set(["23001", "23503"]);
 
 /** Las personalizadas van siempre detrás de la última que ve el hogar (RF-GAS-44 CA2). */
 const nextSortOrder = (rows: readonly CategoryRow[]) => Math.max(0, ...rows.map((row) => row.sortOrder)) + 1;
@@ -205,7 +206,8 @@ export async function removeCategory(ctx: HouseholdContext, input: { categoryId:
     });
   } catch (error) {
     // Un gasto, una serie o un presupuesto creados a la vez con esta categoría (clave ajena RESTRICT): se reintenta.
-    if ((error as { code?: unknown } | null)?.code === "23503") throw new ConflictError("La categoría ha recibido gastos mientras se borraba");
+    // Desde PostgreSQL 18, `RESTRICT` responde 23001 y ya no 23503.
+    if (RESTRICTED.has((error as { code?: unknown } | null)?.code)) throw new ConflictError("La categoría ha recibido gastos mientras se borraba");
     throw error;
   }
 }

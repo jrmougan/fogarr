@@ -10,6 +10,12 @@ sección **Migración**.
 
 ## [Sin publicar]
 
+### Corregido
+
+- Un texto con un carácter que no se puede guardar, un año 0 o borrar una categoría mientras otra persona apunta un gasto
+  en ella dicen ahora qué pasa, en vez de «error del servidor».
+- Buscar solo un signo en Gastos ya no devuelve todos los gastos.
+
 ## [0.1.5] - 2026-12-31
 
 ### Añadido

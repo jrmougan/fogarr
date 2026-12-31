@@ -69,5 +69,17 @@ export function isUniqueViolation(error: unknown, constraint?: string): boolean 
   return failure?.code === "23505" && (constraint === undefined || failure.constraint === constraint);
 }
 
+const CATEGORY_KEYS: ReadonlySet<unknown> = new Set(["expenses_expense_categoryId_fkey", "expenses_recurring_series_categoryId_fkey"]);
+
+/**
+ * La categoría se ha borrado entre comprobarla y guardar el gasto o la serie: es la misma respuesta
+ * que si ya no existiera al empezar (RF-GAS-01 CA3). Se engancha a la escritura con `.catch`.
+ */
+export function goneCategory(error: unknown): never {
+  const failure = error as { code?: unknown; constraint?: unknown } | null;
+  if (failure?.code === "23503" && CATEGORY_KEYS.has(failure.constraint)) throw new ExpenseInputError("INVALID_CATEGORY", "La categoría ya no existe en este hogar");
+  throw error;
+}
+
 /** El hogar se ha cerrado para borrarse mientras tanto (RF-NUC-28): para quien lo pide ya no existe. */
 export const closedHousehold = () => new NotFoundError("Hogar no encontrado");

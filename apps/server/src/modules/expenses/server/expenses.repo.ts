@@ -57,6 +57,7 @@ const EXPENSE_COLUMNS = [
  * lleva a la lista.
  */
 export function expenseTextMatches(eb: ExpressionBuilder<TenantDatabase, "expenses_expense">, query: SearchQuery) {
+  if (query.words.length === 0) return eb.lit(false);
   return eb.and(
     query.words.map((word) => {
       const single = { text: word, words: [word] };
@@ -115,7 +116,8 @@ function matches(filters: ExpenseFilters) {
   return (eb: ExpressionBuilder<TenantDatabase, "expenses_expense">) => {
     const conditions = [];
     const text = toSearchQuery(filters.q ?? "");
-    if (text.words.length > 0) conditions.push(expenseTextMatches(eb, text));
+    // Con lo escrito, no con sus palabras: un signo suelto no tiene ninguna y no debe devolverlo todo.
+    if (filters.q?.trim()) conditions.push(expenseTextMatches(eb, text));
     if (filters.categoryIds?.length) conditions.push(eb("expenses_expense.categoryId", "in", filters.categoryIds));
     if (filters.paidByMemberId) conditions.push(eb("expenses_expense.paidByMemberId", "=", filters.paidByMemberId));
     if (filters.from) conditions.push(eb("expenses_expense.date", ">=", filters.from));

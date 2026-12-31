@@ -4,10 +4,10 @@
 // ambos extremos en el día 1; `validTo` nulo = indefinida.
 import { addToPlainDate, isPlainDate, type PlainDate } from "@fogarr/core/lib/dates";
 
-/** Mes civil "YYYY-MM". */
+/** Mes civil "YYYY-MM", de 1900 a 2999: los mismos años que la analítica. */
 export type Month = string;
 
-const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+const MONTH_PATTERN = /^(19|2\d)\d{2}-(0[1-9]|1[0-2])$/;
 
 export function isMonth(value: string): value is Month {
   return MONTH_PATTERN.test(value);

@@ -22,7 +22,7 @@ import type { HouseholdContext } from "@/core/kernel";
 import { notifyFrom } from "@/core/notifications";
 import { requirePermission } from "@/core/permissions";
 import { noticeDescription } from "./notice-description";
-import { fromDomain, isUniqueViolation, requireActiveHousehold, requireNotEphemeral } from "./errors";
+import { fromDomain, goneCategory, isUniqueViolation, requireActiveHousehold, requireNotEphemeral } from "./errors";
 import { insertShares, sharesOf, writeTags, type ExpenseShares } from "./expenses.repo";
 import { publishExpenseLedger } from "./ledger";
 import { lockActiveMembers } from "./locks";
@@ -230,7 +230,8 @@ export async function insertSeries(
       createdAt: ctx.now,
       updatedAt: ctx.now,
     })
-    .execute();
+    .execute()
+    .catch(goneCategory);
   if (!allParticipants) {
     await insertSeriesParts(tx, id, itemized ? content.parts.map((part) => ({ ...part, inputValue: null })) : content.parts, ctx.now);
   }

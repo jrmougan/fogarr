@@ -38,7 +38,8 @@ function parseParts(value: PlainDate): DateParts {
   const match = PLAIN_DATE_PATTERN.exec(value);
   if (!match) throw new RangeError(`Fecha civil no válida: "${value}"`);
   const parts = { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) };
-  if (parts.month < 1 || parts.month > 12 || parts.day < 1 || parts.day > daysInMonth(parts.year, parts.month)) {
+  // El año 0 no existe, y PostgreSQL lo rechaza.
+  if (parts.year < 1 || parts.month < 1 || parts.month > 12 || parts.day < 1 || parts.day > daysInMonth(parts.year, parts.month)) {
     throw new RangeError(`Fecha civil no válida: "${value}"`);
   }
   return parts;

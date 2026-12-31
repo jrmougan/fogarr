@@ -8,11 +8,14 @@ import type { ExpenseShares } from "./expenses.repo";
 // Libro mayor de partida doble (docs/spec/02-gastos.md, RF-GAS-34). Se escribe SIEMPRE en
 // la transacción del hecho que lo origina: si el asiento no cuadra, se revierte todo.
 
-/** Cuenta de cada miembro en el libro del hogar, creándola si falta (una por miembro). */
+/**
+ * Cuenta de cada miembro en el libro del hogar, creándola si falta (una por miembro). Siempre en el
+ * mismo orden: los dos primeros gastos de un hogar, a la vez y con distinto pagador, se interbloquearían.
+ */
 export async function accountIds(tx: TenantDb, memberIds: readonly string[], now: Date): Promise<Map<string, string>> {
   await tx
     .insertInto("expenses_ledger_account")
-    .values(memberIds.map((memberId) => ({ id: createId(), memberId, createdAt: now, updatedAt: now })))
+    .values([...new Set(memberIds)].sort().map((memberId) => ({ id: createId(), memberId, createdAt: now, updatedAt: now })))
     .onConflict((conflict) => conflict.columns(["householdId", "memberId"]).doNothing())
     .execute();
   const rows = await tx.selectFrom("expenses_ledger_account").select(["id", "memberId"]).where("memberId", "in", [...memberIds]).execute();

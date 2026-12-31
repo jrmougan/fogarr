@@ -84,6 +84,7 @@ describe("comparePlainDate / isPlainDate / formatPlainDate", () => {
   it("valida el formato y el calendario", () => {
     expect(isPlainDate("2026-02-28")).toBe(true);
     expect(isPlainDate("2026-02-30")).toBe(false);
+    expect(isPlainDate("0000-01-01")).toBe(false);
     expect(isPlainDate("07/12/2026")).toBe(false);
   });
 

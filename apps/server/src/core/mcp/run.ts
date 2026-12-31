@@ -2,6 +2,7 @@ import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { ForbiddenError, isDomainError, PolicyError, type ModuleDescriptor, type ModuleId } from "@fogarr/core/kernel";
 import type { Locale } from "@fogarr/core/i18n";
+import { unstorableText } from "@/core/db";
 import type { LoadedHouseholdContext } from "@/core/households";
 import { domainErrorMessage } from "@/core/http";
 import { pickLocale, type Translate, type TranslatorFactory } from "@/core/i18n";
@@ -127,7 +128,8 @@ export function createGuardedRun(deps: McpDeps): GuardedRun {
       const t = deps.translator(locale);
       const coreCall = { actor, t, descriptors: deps.descriptors, disabledModules: deps.disabledModules, load };
       return { ok: true, value: await body({ household, input, t, locale, coreCall }) };
-    } catch (error) {
+    } catch (failure) {
+      const error = unstorableText(failure) ?? failure;
       const t = deps.translator(locale);
       if (isDomainError(error)) {
         // Una herramienta puede decir con cuál seguir (`data.instead`): entonces ese es el mensaje, y no el de la web.
