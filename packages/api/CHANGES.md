@@ -12,7 +12,7 @@ Aviso de gasto nuevo (`docs/cambios/2026-12-31-aviso-de-gasto-nuevo.md`; RF-GAS-
 
 - `notificationPreferences.set` admite el ámbito `expenses.expense.created`, y `.get` lo devuelve como una fila más, tras la de Gastos.
 
-## Revisión 60 (sin publicar)
+## Revisión 60
 
 Datos del comercio y del ticket en un gasto (`docs/cambios/2026-12-26-gastos-datos-del-comercio.md`; RF-GAS-01 CA8 y CA9).
 
