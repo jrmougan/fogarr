@@ -8,7 +8,7 @@ const rule = (id: string, amountCents: number, from: string, to: string | null =
 describe("presupuestos: selector de mes", () => {
   it("RF-GAS-49 (selector de mes): un mes es «AAAA-MM» con un mes real", () => {
     for (const good of ["2026-12", "2027-01", "1999-09"]) expect(isMonth(good), good).toBe(true);
-    for (const bad of ["2026-13", "2026-00", "2026-1", "26-12", "2026-12-01", "", "2026/12"]) expect(isMonth(bad), bad).toBe(false);
+    for (const bad of ["2026-13", "2026-00", "2026-1", "26-12", "2026-12-01", "", "2026/12", "0000-01", "1899-12", "9999-12"]) expect(isMonth(bad), bad).toBe(false);
     expect(() => monthStart("2026-13")).toThrow(RangeError);
   });
 

@@ -327,3 +327,19 @@ export async function withSingleConnection<T>(run: () => Promise<T>): Promise<T>
     for (const client of held) client.release();
   }
 }
+
+/**
+ * Ejecuta `run` con cada inserción en `table` retardada 50 ms antes y después: ensancha la ventana de
+ * un cruce entre transacciones que, sin eso, casi nunca coincide.
+ */
+export async function withSlowInserts<T>(table: string, run: () => Promise<T>): Promise<T> {
+  const db = integrationDb();
+  await sql`create function slow_insert() returns trigger language plpgsql as $$ begin perform pg_sleep(0.05); return new; end $$`.execute(db);
+  try {
+    await sql`create trigger slow_before before insert on ${sql.table(table)} for each row execute function slow_insert()`.execute(db);
+    await sql`create trigger slow_after after insert on ${sql.table(table)} for each row execute function slow_insert()`.execute(db);
+    return await run();
+  } finally {
+    await sql`drop function slow_insert() cascade`.execute(db);
+  }
+}

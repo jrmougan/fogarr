@@ -137,11 +137,12 @@ no hay Vite: `pnpm build` deja la web como ficheros estáticos y el servidor los
 
 | Orden | Qué hace |
 |---|---|
-| `pnpm check` | Lint, límites entre capas y módulos, tipos, pruebas unitarias, i18n, compatibilidad de la API y especificación |
+| `pnpm check` | Lint, límites entre capas y módulos, tipos, pruebas unitarias, i18n, compatibilidad de la API y especificación. No incluye la aplicación |
+| `pnpm check:mobile` | Límites, tipos y pruebas de la aplicación, que está congelada |
 | `pnpm spec:check` | Comprueba los requisitos de `docs/spec` y sus citas, y dice cuántos tienen ya una prueba |
 | `pnpm build` | Compila la web (Vite) y el servidor (esbuild). No necesita base de datos |
 | `pnpm start` | Arranca el servidor compilado sirviendo la web compilada (como en la imagen) |
-| `pnpm test` | Pruebas unitarias de todos los paquetes (sin base de datos ni red) |
+| `pnpm test` | Pruebas unitarias de los paquetes, el servidor y la web (sin base de datos ni red) |
 | `pnpm test:int` | Pruebas de integración contra PostgreSQL (`DATABASE_URL`) |
 | `pnpm test:e2e` | Compila y recorre la web con Playwright contra el servidor compilado |
 | `pnpm image:check` | Compila la imagen Docker, mide su tamaño y la arranca con Docker Compose |

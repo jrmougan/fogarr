@@ -6,6 +6,7 @@ import { isDomainError, type ModuleDescriptor, type ModuleId } from "@fogarr/cor
 import { InvalidCredentialError, type AuthService, type ResolveActor } from "@/core/auth";
 import type { PublicConfig, Secret } from "@/core/config";
 import type { LoadedHouseholdContext } from "@/core/households";
+import { unstorableText } from "@/core/db";
 import { pickLocale, type TranslatorFactory } from "@/core/i18n";
 import { isReadOnlyActor, isWebSession, type Actor, type HouseholdContext, type ModuleLifecycle } from "@/core/kernel";
 import { domainErrorMessage } from "./error-message";
@@ -202,7 +203,8 @@ const guarded = base.use(async ({ context, next, procedure, path }, input) => {
         ctx: loaded ? loaded.ctx : NO_HOUSEHOLD_CONTEXT,
       },
     });
-  } catch (error) {
+  } catch (failure) {
+    const error = unstorableText(failure) ?? failure;
     // 6. Traducción de errores de dominio. Nunca se devuelve un mensaje interno al cliente.
     if (isDomainError(error)) {
       const message = domainErrorMessage(t, error.code, meta.module);

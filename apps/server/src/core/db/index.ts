@@ -19,3 +19,4 @@ export {
 } from "./tables";
 export { instantFromDb, jsonb, keysetPage, toPage, type KeysetOrder } from "./mapping";
 export { sumInt } from "./aggregates";
+export { unstorableText } from "./unstorable-text";

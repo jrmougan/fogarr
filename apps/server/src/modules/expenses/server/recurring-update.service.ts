@@ -6,7 +6,7 @@ import { instantFromDb, type TenantDb } from "@/core/db";
 import { emit, type ActivityChanges } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
-import { ExpenseInputError, requireActiveHousehold } from "./errors";
+import { ExpenseInputError, goneCategory, requireActiveHousehold } from "./errors";
 import { lockActiveMembers } from "./locks";
 import { validSeriesContent, validSeriesTexts } from "./recurring-recreate.service";
 import { findSeriesParts, insertSeriesParts, loadSeries, lockSeriesRow, nextVersion, seriesRef, type SeriesContent, type SeriesRow } from "./recurring.service";
@@ -106,7 +106,8 @@ export async function updateSeries(ctx: HouseholdContext, input: RecurringUpdate
         updatedAt: nextVersion(row.updatedAt, ctx.now),
       })
       .where("id", "=", row.id)
-      .execute();
+      .execute()
+      .catch(goneCategory);
     if (splitChanged) {
       await tx.deleteFrom("expenses_recurring_split").where("seriesId", "=", row.id).execute();
       if (!content.allParticipants) await insertSeriesParts(tx, row.id, content.parts, ctx.now);
