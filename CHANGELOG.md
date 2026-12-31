@@ -10,6 +10,8 @@ sección **Migración**.
 
 ## [Sin publicar]
 
+## [0.1.4] - 2026-12-31
+
 ### Añadido
 
 - Un gasto puede guardar el comercio, su dirección, su NIF, el número de ticket y la hora, en la web y por MCP. El
