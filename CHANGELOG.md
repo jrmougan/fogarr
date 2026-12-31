@@ -10,6 +10,8 @@ sección **Migración**.
 
 ## [Sin publicar]
 
+## [0.1.6] - 2026-12-31
+
 ### Cambiado
 
 - En un móvil, la cabecera del hogar ocupa una fila en vez de dos, la pestaña abierta queda siempre a la vista y los
