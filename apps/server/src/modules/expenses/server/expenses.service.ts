@@ -30,7 +30,7 @@ import { requirePermission } from "@/core/permissions";
 import { cancelPendingDelivery, notify } from "@/core/notifications";
 import { loadEffectiveCategories } from "./categories.service";
 import { creationFingerprint } from "./creation-fingerprint";
-import { ExpenseInputError, fromDomain, isUniqueViolation, requireActiveHousehold } from "./errors";
+import { ExpenseInputError, fromDomain, goneCategory, isUniqueViolation, requireActiveHousehold } from "./errors";
 import { findExpense, findExpenses, findReceiptLines, findTicketCandidates, insertShares, originOf, purchaseColumns, purchaseOf, replaceShares, sharesOf, summarizeExpenses, writeTags, type ExpenseFilters, type ExpenseRow, type ExpenseShares, type ReceiptLineRow } from "./expenses.repo";
 import { assumedDebts, rebalanceGuardians } from "./guardians.service";
 import { noticeDescription } from "./notice-description";
@@ -561,7 +561,8 @@ export async function createExpense(ctx: HouseholdContext, input: ExpenseCreateI
           createdAt: ctx.now,
           updatedAt: ctx.now,
         })
-        .execute();
+        .execute()
+        .catch(goneCategory);
       // Otra vez, tras insertar: si lo estaban pasando a otro hogar, la inserción ha esperado a que acabase.
       if (input.id !== undefined) {
         const shared = await alreadyShared(tx, id);
@@ -729,7 +730,8 @@ export async function updateExpense(ctx: HouseholdContext, input: ExpenseUpdateI
         .updateTable("expenses_expense")
         .set({ description, descriptionSearch: searchText(description), amountCents, date, categoryId, paidByMemberId, splitStrategy: splitStrategy as typeof row.splitStrategy, notes, ...purchaseColumns(purchase), receiptAttachmentId, updatedAt: ctx.now })
         .where("id", "=", row.id)
-        .execute();
+        .execute()
+        .catch(goneCategory);
       if (splitsChanged) await replaceShares(tx, row.id, shares, ctx.now);
       if (tagIds !== null && tagsChanged) await writeTags(tx, row.id, tagIds, ctx.now);
       if (linesChanged) await writeReceiptLines(tx, row.id, lines, ctx.now);

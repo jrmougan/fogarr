@@ -13,7 +13,7 @@ import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { consumeRateLimit } from "@/core/rate-limit";
 import { loadEffectiveCategories } from "./categories.service";
-import { ExpenseInputError, fromDomain, requireActiveHousehold } from "./errors";
+import { ExpenseInputError, fromDomain, goneCategory, requireActiveHousehold } from "./errors";
 import { insertShares, sharesOf } from "./expenses.repo";
 import { publishNewExpenseLedgers } from "./ledger";
 import { lockActiveMembers } from "./locks";
@@ -235,7 +235,8 @@ export async function importExpenses(ctx: HouseholdContext, input: ImportCreateI
         )
         .onConflict((conflict) => conflict.columns(["householdId", "importFingerprint"]).doNothing())
         .returning("id")
-        .execute();
+        .execute()
+        .catch(goneCategory);
       const ids = new Set(inserted.map((item) => item.id));
       created.push(...chunk.filter((item) => ids.has(item.id)));
     }
