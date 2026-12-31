@@ -10,6 +10,8 @@ sección **Migración**.
 
 ## [Sin publicar]
 
+## [0.1.5] - 2026-12-31
+
 ### Añadido
 
 - Aviso cuando otra persona apunta un gasto que pagas o en el que tienes parte. Cada persona lo apaga, sin perder los
