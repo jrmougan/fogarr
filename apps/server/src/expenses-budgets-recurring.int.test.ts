@@ -979,10 +979,12 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: presupuestos y gastos 
       }
       expect(await failureNotices(neighbour)).toEqual([]);
 
+      // Sin el aviso del gasto del que nació la serie, que apuntó Ana.
+      const besidesExpenses = (reply: { json: unknown }) => (reply.json as { items: Array<{ type: string }> }).items.filter((item) => item.type !== "expenses.expense.created");
       for (const user of [ana, dani]) {
         const inbox = await user.get(H(home.id, "/notifications"));
         expect(inbox.status, inbox.text).toBe(200);
-        expect(inbox.json?.["items"]).toEqual([
+        expect(besidesExpenses(inbox)).toEqual([
           expect.objectContaining({
             type: "expenses.recurring.failed",
             title: "Gasto recurrente sin crear",
@@ -991,7 +993,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: presupuestos y gastos 
           }),
         ]);
       }
-      expect((await eva.get(H(home.id, "/notifications"))).json?.["items"]).toEqual([]);
+      expect(besidesExpenses(await eva.get(H(home.id, "/notifications")))).toEqual([]);
     });
 
     it("RF-GAS-51 CA13, RF-GAS-60 CA4: hay un aviso nuevo si cambia el motivo y si la serie vuelve a fallar tras crear una ocurrencia, también cuando la crea y falla por lo mismo en la misma pasada", async () => {

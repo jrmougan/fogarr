@@ -2145,6 +2145,13 @@
       "mute": "Silenciar este hogar",
       "muteOf": "Silenciar este hogar: {household}",
       "muteHint": "Sus avisos quedan solo en la bandeja. Lo que elijas abajo se conserva",
+      "ownRows": {
+        "expenses": {
+          "expense": {
+            "created": "Gastos nuevos"
+          }
+        }
+      },
       "tableOf": "Avisos de {household}",
       "about": "Avisos de",
       "push": "Aplicación",

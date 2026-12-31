@@ -21,6 +21,7 @@ import type { HouseholdJobScope } from "@/core/jobs";
 import type { HouseholdContext } from "@/core/kernel";
 import { notifyFrom } from "@/core/notifications";
 import { requirePermission } from "@/core/permissions";
+import { noticeDescription } from "./notice-description";
 import { fromDomain, isUniqueViolation, requireActiveHousehold, requireNotEphemeral } from "./errors";
 import { insertShares, sharesOf, writeTags, type ExpenseShares } from "./expenses.repo";
 import { publishExpenseLedger } from "./ledger";
@@ -457,13 +458,6 @@ async function materializeOccurrence(scope: HouseholdJobScope, seriesId: string,
     return { status: "skipped" };
   }
 }
-
-/**
- * Descripción para el texto del aviso. Admite 200 caracteres contados como puntos de código,
- * pero un parámetro de `notify` mide unidades UTF-16: una llena de emojis se recorta para que
- * el aviso no impida anotar el fallo.
- */
-const noticeDescription = (description: string) => (description.length <= 200 ? description : Array.from(description).slice(0, 100).join(""));
 
 /**
  * Anota por qué no se pudo crear la ocurrencia pendiente (CA10) y avisa a `OWNER` y `ADMIN`

@@ -755,6 +755,9 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   (`closing.service.ts`): consume `core.household.statusChanged` y propone los pagos del plan con
   `origin = 'CLOSING'`. Falta la aplicación. Sus decisiones están
   confirmadas (2026-12-24) en la propuesta.
+  **Aviso de gasto nuevo** (RF-GAS-60 CA5, API revisión 61; `docs/cambios/2026-12-31-aviso-de-gasto-nuevo.md`):
+  lo da `createExpense`; las series y la importación no pasan por ahí. Un tipo de aviso con fila propia en las preferencias se
+  añade a `OWN_ROW_NOTICES` y a los textos `core.notificationPreferences.ownRows`.
   **Datos de la compra** (RF-GAS-01 CA8 y CA9, API revisión 60, migración `expenses/0017`;
   `docs/cambios/2026-12-26-gastos-datos-del-comercio.md`): comercio, dirección, NIF, número de ticket y hora, en
   `domain/purchase.ts`. Son textos no fiables: ni a la actividad, ni a los avisos, ni al registro. Una serie no los lleva. La

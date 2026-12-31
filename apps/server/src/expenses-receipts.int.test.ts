@@ -1439,7 +1439,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: ticket y OCR (PostgreS
       expect(await runEvent(home, "expenses.receiptScan.requested")).toBe(1);
       expect((await carlos.get(home.E(`/expenses/${read.expenseId}`))).json?.["pendingReceiptReview"]).not.toBeNull();
       hits.length = 0;
-      const noticesBefore = (await integrationDb().selectFrom("core_notification").select("id").where("householdId", "=", home.id).execute()).length;
+      const noticesBefore = (await integrationDb().selectFrom("core_notification").select("id").where("householdId", "=", home.id).where("type", "like", "expenses.receiptScan.%").execute()).length;
 
       // Sin leer todavía; se borra la foto antes de que llegue el trabajo de lectura.
       const unread = await offline("Sin leer");
@@ -1453,7 +1453,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: ticket y OCR (PostgreS
       );
       expect(await runEvent(home, "expenses.receiptScan.requested")).toBe(1);
       expect(hits).toHaveLength(0);
-      expect((await integrationDb().selectFrom("core_notification").select("id").where("householdId", "=", home.id).execute()).length).toBe(noticesBefore);
+      expect((await integrationDb().selectFrom("core_notification").select("id").where("householdId", "=", home.id).where("type", "like", "expenses.receiptScan.%").execute()).length).toBe(noticesBefore);
       expect((await carlos.get(home.E(`/expenses/${read.expenseId}`))).json).toMatchObject({ receiptAttachmentId: null, pendingReceiptReview: null });
     });
 

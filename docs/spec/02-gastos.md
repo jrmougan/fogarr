@@ -544,12 +544,13 @@ Catálogo de §5.6. Las herramientas llaman a los servicios del módulo, exigen 
 - CA6: hasta el cambio definitivo, los gastos de las series importadas los crea **solo killbill**, en hogares compartidos y personales, y llegan con cada importación: fogarr no crea ninguno, aunque la serie se edite aquí. La serie lleva `awaitsImport`, que no es un estado; la web dice «La crea killbill hasta el cambio definitivo» y no llama «próxima» a una fecha pasada. `fogarr import-killbill --finalize` importa por última vez y, solo si todo va bien, activa las series y sella: lo que tocara desde entonces lo crea el trabajo con su fecha, una vez y sin huecos. Las que killbill ya no creaba quedan en pausa. Las series creadas en fogarr no esperan nunca. (NUEVO, 2026-12-24)
 
 **RF-GAS-60 · Notificaciones · MVP (pagos y serie sin crear, dentro de fogarr) / v1 (el resto) · NUEVO**
-Mediante el servicio del núcleo: pago declarado (al receptor), pago confirmado o rechazado (al deudor), liquidaciones propuestas al cerrar el hogar, umbrales de presupuesto, serie que no pudo materializarse (RF-GAS-51 CA10 y CA13), proveedor de OCR degradado.
+Mediante el servicio del núcleo: gasto nuevo que afecta a otra persona, pago declarado (al receptor), pago confirmado o rechazado (al deudor), liquidaciones propuestas al cerrar el hogar, umbrales de presupuesto, serie que no pudo materializarse (RF-GAS-51 CA10 y CA13), proveedor de OCR degradado.
 Los tres avisos de pagos (declarado, confirmado y rechazado), dentro de fogarr, se adelantaron al MVP con las liquidaciones (`docs/cambios/2026-12-10-gastos-liquidaciones.md`; confirmado el 2026-12-18). El de la serie que no pudo materializarse entra también en el MVP, dentro de fogarr y para `OWNER` y `ADMIN` (decisión del 2026-12-20). Los dos de la lectura en segundo plano (`expenses.receiptScan.*`, §6.6) llegaron con la aplicación. Los demás tipos y canales existen desde la revisión 52.
 - CA1: los miembros sin cuenta no reciben nada. En v1, cada usuario puede silenciar cada tipo (RF-NUC-94).
 - CA2 (v1): cada tipo llega por los canales del núcleo: dentro de fogarr (web y aplicación), push nativo a los dispositivos emparejados del destinatario y correo según preferencias. La web no tiene push de navegador. El texto del aviso push de cada tipo está en §8.4; con el contenido genérico por defecto no viajan nombres ni importes.
 - CA3: tocar el aviso abre la ruta de destino, la misma en web y en aplicación.
 - CA4: una serie que no puede crear su ocurrencia avisa una sola vez por fallo a `OWNER` y `ADMIN` (RF-GAS-51 CA13). (NUEVO, 2026-12-20)
+- CA5: quien apunta un gasto avisa a quien lo paga o tiene parte en él, propia o como tutor, salvo a sí mismo: `expenses.expense.created`. Vale para la web, MCP, el coste de otro módulo y pasar a compartido; no para una importación, una ocurrencia de una serie, una edición ni un borrado. Repetir el alta no lo repite, y borrar el gasto cancela el correo y el Telegram que no hayan salido. Tiene fila propia en las preferencias (RF-NUC-94). (NUEVO, 2026-12-31)
 
 **RF-GAS-61 · Exportación y borrado del hogar · v1**
 Implementa `providers.export`: un JSON con todas las entidades del módulo (importes en céntimos) y referencias a adjuntos. No salen las respuestas del lector de tickets, las huellas de importación ni los hashes internos. El borrado del hogar (RF-NUC-28) está por construir.
@@ -1261,7 +1262,7 @@ Los módulos de origen **no llaman a Gastos**: llaman a `@/core/costs`. Este apa
 | **Hogares y miembros** | `getMembers` (con inactivos, para pintar ex miembros), `assertMembersBelong` en toda entrada con `memberId`, `getModuleSettings` |
 | **Adjuntos** | Ticket: `upload` (ruta del núcleo) → `link(…, role "receipt")` al guardar → `unlink` al sustituir o borrar. El OCR lee con `openStream`. Componentes `<AttachmentUploader capture />` y `<AttachmentGallery />`, en web y en aplicación (en esta, cámara del sistema o galería y cola de subida). La aplicación descarga la imagen con la cabecera `Authorization` y caché en disco |
 | **Recordatorios** | No se usan en esta pasada: las series se materializan con un trabajo propio y un pago pendiente se comunica por notificación |
-| **Notificaciones** | Tipos `expenses.settlement.requested`, `.confirmed`, `.rejected`, `expenses.settlement.proposed`, `expenses.budget.thresholdReached`, `expenses.recurring.failed`, `expenses.ocr.degraded` (RF-GAS-60) y `expenses.receiptScan.ready` / `.failed` (§6.6). Canales, destino y texto del aviso push: §8.4. Gastos nunca llama al servicio push directamente |
+| **Notificaciones** | Tipos `expenses.expense.created`, `expenses.settlement.requested`, `.confirmed`, `.rejected`, `expenses.settlement.proposed`, `expenses.budget.thresholdReached`, `expenses.recurring.failed`, `expenses.ocr.degraded` (RF-GAS-60) y `expenses.receiptScan.ready` / `.failed` (§6.6). Canales, destino y texto del aviso push: §8.4. Gastos nunca llama al servicio push directamente |
 | **Calendario** | `providers.calendar`: próximas ocurrencias de series activas dentro del rango (`kind: "expenses.recurring"`). Los gastos pasados no se aportan |
 | **Actividad** | Automática para los eventos con `audit: true` (§9); `<ActivityTimeline />` en el detalle del gasto y de la liquidación. No sustituye al libro mayor |
 | **Costes** | §8.1 |
@@ -1286,6 +1287,7 @@ Con el valor por defecto `FOGARR_PUSH_CONTENT=generic`, **todos** los avisos pus
 
 | Tipo | Destinatario | Título | Cuerpo | Ruta de destino |
 |---|---|---|---|---|
+| `expenses.expense.created` (RF-GAS-60 CA5) | Quien paga o tiene parte, salvo quien lo apunta | «Gasto nuevo» | «{nombre} ha apuntado {importe} en «{descripción}»» | `/expenses/{expenseId}` |
 | `expenses.settlement.requested` | Receptor | «Pago por confirmar» | «{nombre} dice que te ha pagado {importe}» | `/expenses/settlements/{id}` |
 | `expenses.settlement.requested` (al editar una pendiente, RF-GAS-39 CA4) | Receptor | «Pago corregido» | «{nombre} ha corregido el pago que dice haberte hecho: ahora son {importe}» ({nombre} es el deudor) | `/expenses/settlements/{id}` |
 | `expenses.settlement.confirmed` | Deudor | «Pago confirmado» | «{nombre} ha confirmado tu pago de {importe}» | `/expenses/settlements/{id}` |

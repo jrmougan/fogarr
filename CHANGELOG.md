@@ -10,6 +10,11 @@ sección **Migración**.
 
 ## [Sin publicar]
 
+### Añadido
+
+- Aviso cuando otra persona apunta un gasto que pagas o en el que tienes parte. Cada persona lo apaga, sin perder los
+  avisos de pagos, en *Mi cuenta → Avisos*, fila «Gastos nuevos».
+
 ## [0.1.4] - 2026-12-31
 
 ### Añadido

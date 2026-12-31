@@ -8,6 +8,7 @@ import { emit, type EventSource } from "@/core/events";
 import { logger, type EventDelivery, type EventHandler, type HouseholdContext } from "@/core/kernel";
 import { cancelPendingDelivery, notifyFrom } from "@/core/notifications";
 import { requirePermission } from "@/core/permissions";
+import { noticeDescription } from "./notice-description";
 import { loadEffectiveCategories } from "./categories.service";
 import { lockExpense } from "./expenses.repo";
 import { configuredProviders } from "./ocr/providers";
@@ -126,7 +127,7 @@ async function notifyOutcome(source: Source, tx: TenantDb, request: { id: string
       titleKey: `expenses.notifications.receiptScan${ready ? "Ready" : "Failed"}.title`,
       bodyKey: `expenses.notifications.receiptScan${ready ? "Ready" : "Failed"}.body`,
       // Solo la descripción que escribió el usuario: ni el comercio leído, ni líneas, ni importes.
-      params: { description },
+      params: { description: noticeDescription(description) },
       // Lista: abre la revisión. Fallida: el detalle, donde sigue «Leer ticket».
       ref: ready ? reviewRef(request.expenseId) : expenseRef(request.expenseId),
       dedupeKey: `expenses.receiptScanRequest:${request.id}`,

@@ -515,6 +515,10 @@
       "seeAnalytics": "Ver la analítica"
     },
     "notifications": {
+      "expenseCreated": {
+        "title": "Gasto nuevo",
+        "body": "{name} ha apuntado {amount} en «{description}»"
+      },
       "settlementRequested": {
         "title": "Pago por confirmar",
         "body": "{name} dice que te ha pagado {amount}"

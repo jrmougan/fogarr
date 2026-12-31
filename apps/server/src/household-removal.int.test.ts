@@ -80,7 +80,7 @@ describe.skipIf(!integrationDatabaseAvailable())("borrar un hogar (HTTP, Postgre
     }
     expect((await server.call("GET", H(id), undefined, { authorization: `Bearer ${String(key.json["key"] ?? key.json["token"])}` })).status).toBe(404);
 
-    const notices = await integrationDb().selectFrom("core_notification").select(["householdId", "type", "params"]).orderBy("householdId").execute();
+    const notices = await integrationDb().selectFrom("core_notification").select(["householdId", "type", "params"]).where("type", "like", "core.%").orderBy("householdId").execute();
     expect(notices).toEqual([adela.personal, mario.personal].sort().map((householdId) => ({ householdId, type: "core.account.householdRemovalScheduled", params: { household: "Casa", date: expect.any(Number) } })));
     const inbox = await mario.send("GET", H(mario.personal, "/notifications"));
     expect(inbox.json["items"]).toEqual([expect.objectContaining({ title: "Se va a borrar el hogar «Casa»", path: null })]);
@@ -93,7 +93,7 @@ describe.skipIf(!integrationDatabaseAvailable())("borrar un hogar (HTTP, Postgre
     expect(await whenDue()).toEqual({ removed: 1, failed: 0 });
     expect(await whenDue()).toEqual({ removed: 0, failed: 0 });
     expect(await exists(id)).toBe(false);
-    expect(await integrationDb().selectFrom("core_notification").select("id").execute(), "sin un segundo aviso").toHaveLength(2);
+    expect(await integrationDb().selectFrom("core_notification").select("id").where("type", "like", "core.%").execute(), "sin un segundo aviso").toHaveLength(2);
 
     expect(await events(olga, "household.deleted")).toEqual([{ kind: "household.deleted", detail: { household: "Casa" }, ip: null }]);
     expect((await events(adela, "apiKey.revoked")).at(-1)?.detail).toEqual({ apiKeyId: key.json["id"], reason: "HOUSEHOLD_DELETED" });
