@@ -33,7 +33,7 @@ function NotificationItem({ item, onRead, busy }: { item: Notification; onRead(i
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className={unread ? "font-semibold" : "font-medium text-muted"}>
           {item.path ? (
-            <a href={item.path} onClick={open} className="hover:underline">
+            <a href={item.path} onClick={open} className="-my-3 inline-block py-3 hover:underline">
               {item.title}
             </a>
           ) : (

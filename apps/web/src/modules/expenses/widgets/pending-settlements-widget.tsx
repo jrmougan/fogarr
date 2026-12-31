@@ -42,7 +42,7 @@ export function PendingSettlementsWidget({ householdId, title }: WidgetProps) {
         <ul className="flex flex-col gap-3" data-testid="widget-pending">
           {items.map((settlement) => (
             <li key={settlement.id} className="flex flex-col gap-2 text-sm" data-settlement={settlement.id}>
-              <Link to="/h/$householdId/expenses/settlements/$settlementId" params={{ householdId, settlementId: settlement.id }} className="flex items-center justify-between gap-3 hover:underline">
+              <Link to="/h/$householdId/expenses/settlements/$settlementId" params={{ householdId, settlementId: settlement.id }} className="flex min-h-11 items-center justify-between gap-3 hover:underline">
                 <span className="min-w-0">{sentence(settlement)}</span>
                 <span className="font-medium tabular-nums">{money(settlement.amountCents, settlement.currency)}</span>
               </Link>
@@ -52,7 +52,7 @@ export function PendingSettlementsWidget({ householdId, title }: WidgetProps) {
           ))}
         </ul>
       )}
-      <Link to="/h/$householdId/expenses/balances" params={{ householdId }} className="self-start text-sm text-primary hover:underline">
+      <Link to="/h/$householdId/expenses/balances" params={{ householdId }} className="flex min-h-11 items-center self-start text-sm text-primary hover:underline">
         {t("expenses.widgets.seeBalances")}
       </Link>
     </Card>

@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { can, type HouseholdView } from "@/core/household";
+import { keepActiveInView } from "@/ui";
 import { canSeeInvites } from "./settings-invites-page";
 
 const tabClass =
@@ -18,7 +19,7 @@ export function SettingsLayout({ household, children }: { household: HouseholdVi
     <div className="flex flex-col gap-4" data-testid="settings">
       <h1 className="text-xl font-bold">{t("core.settings.title")}</h1>
       <nav aria-label={t("core.settings.sections")}>
-        <ul className="flex gap-1 overflow-x-auto">
+        <ul ref={keepActiveInView} className="flex gap-1 overflow-x-auto">
           <li>
             <Link to="/h/$householdId/settings" params={params} activeOptions={{ exact: true }} className={tabClass}>
               {t("core.settings.general")}

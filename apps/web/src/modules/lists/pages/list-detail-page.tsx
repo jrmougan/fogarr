@@ -332,7 +332,7 @@ function ListDetail({
   return (
     <div className="flex flex-col gap-4" data-testid="list-detail">
       <div className="flex flex-col gap-1">
-        <Link to="/h/$householdId/lists" params={{ householdId: household.id }} className="self-start text-sm text-primary hover:underline">
+        <Link to="/h/$householdId/lists" params={{ householdId: household.id }} className="flex min-h-11 items-center self-start text-sm text-primary hover:underline">
           {t("lists.detail.back")}
         </Link>
         <div className="flex items-start justify-between gap-2">

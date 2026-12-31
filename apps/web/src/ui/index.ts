@@ -18,5 +18,6 @@ export {
   type TextFieldProps,
 } from "./field";
 export { Icon, ICON_NAMES } from "./icon";
+export { keepActiveInView } from "./keep-active-in-view";
 export { ProgressBar, type ProgressBarProps, type ProgressTone } from "./progress-bar";
 export { QrCode, qrPath, type QrCodeProps } from "./qr-code";

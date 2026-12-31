@@ -3,6 +3,7 @@ import { Link, useRouter } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { api, errorStatus } from "@/core/api";
+import { keepActiveInView } from "@/ui";
 import { AppHeader } from "./app-header";
 import { OfflineBanner } from "./offline-banner";
 
@@ -60,7 +61,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
       <main className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-4" data-testid="admin">
         <h1 className="text-xl font-bold">{t("core.admin.title")}</h1>
         <nav aria-label={t("core.admin.sections")}>
-          <ul className="flex gap-1 overflow-x-auto">
+          <ul ref={keepActiveInView} className="flex gap-1 overflow-x-auto">
             {TABS.map((tab) => (
               <li key={tab.to}>
                 <Link to={tab.to} className={tabClass}>

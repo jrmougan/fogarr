@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useTranslations } from "use-intl";
 import { can, type HouseholdView } from "@/core/household";
+import { keepActiveInView } from "@/ui";
 import { SettlingNotice } from "./settling-notice";
 
 const tabClass =
@@ -28,7 +29,7 @@ function TabsNav({ household }: { household: HouseholdView }) {
   const params = { householdId: household.id };
   const shared = household.type !== "PERSONAL";
   return (
-    <nav aria-label={t("expenses.module.name")} className="flex gap-1 overflow-x-auto" data-testid="expenses-tabs">
+    <nav ref={keepActiveInView} aria-label={t("expenses.module.name")} className="flex gap-1 overflow-x-auto" data-testid="expenses-tabs">
       <Link to="/h/$householdId/expenses" params={params} activeOptions={{ exact: true, includeSearch: false }} className={tabClass}>
         {t("expenses.nav.home")}
       </Link>

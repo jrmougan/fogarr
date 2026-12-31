@@ -28,10 +28,10 @@ export function RecentExpensesWidget({ householdId, title }: WidgetProps) {
           {t("expenses.home.empty")}
         </p>
       ) : (
-        <ul className="flex flex-col gap-2" data-testid="widget-recent">
+        <ul className="flex flex-col" data-testid="widget-recent">
           {items.map((expense) => (
             <li key={expense.id}>
-              <Link to="/h/$householdId/expenses/$expenseId" params={{ householdId, expenseId: expense.id }} className="flex items-center justify-between gap-3 text-sm hover:underline">
+              <Link to="/h/$householdId/expenses/$expenseId" params={{ householdId, expenseId: expense.id }} className="flex min-h-11 items-center justify-between gap-3 text-sm hover:underline">
                 <span className="min-w-0 truncate">
                   {expense.description} <span className="text-muted">· {date(expense.date)}</span>
                 </span>
@@ -41,7 +41,7 @@ export function RecentExpensesWidget({ householdId, title }: WidgetProps) {
           ))}
         </ul>
       )}
-      <Link to="/h/$householdId/expenses" params={{ householdId }} className="self-start text-sm text-primary hover:underline">
+      <Link to="/h/$householdId/expenses" params={{ householdId }} className="flex min-h-11 items-center self-start text-sm text-primary hover:underline">
         {t("expenses.widgets.seeAll")}
       </Link>
     </Card>

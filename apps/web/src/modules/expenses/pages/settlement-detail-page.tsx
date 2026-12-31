@@ -28,7 +28,7 @@ export function SettlementDetailPage({ household, settlementId }: { household: H
   const sentence = useSettlementSentence(household.member.id, name);
 
   const back = (
-    <Link to="/h/$householdId/expenses/settlements" params={{ householdId: household.id }} className="self-start text-sm text-muted hover:underline">
+    <Link to="/h/$householdId/expenses/settlements" params={{ householdId: household.id }} className="flex min-h-11 items-center self-start text-sm text-muted hover:underline">
       ← {t("expenses.settlements.history")}
     </Link>
   );

@@ -44,7 +44,7 @@ export function MonthSummaryWidget({ householdId, title }: WidgetProps) {
       <p className="text-sm text-muted" data-testid="widget-month-change">
         {variation}
       </p>
-      <Link to="/h/$householdId/expenses/analytics" params={{ householdId }} className="self-start text-sm text-primary hover:underline">
+      <Link to="/h/$householdId/expenses/analytics" params={{ householdId }} className="flex min-h-11 items-center self-start text-sm text-primary hover:underline">
         {t("expenses.widgets.seeAnalytics")}
       </Link>
     </Card>

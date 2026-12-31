@@ -10,6 +10,11 @@ sección **Migración**.
 
 ## [Sin publicar]
 
+### Cambiado
+
+- En un móvil, la cabecera del hogar ocupa una fila en vez de dos, la pestaña abierta queda siempre a la vista y los
+  enlaces del panel, de Gastos y de Listas son más fáciles de pulsar.
+
 ## [0.1.5] - 2026-12-31
 
 ### Añadido

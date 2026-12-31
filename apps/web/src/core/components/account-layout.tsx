@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useTranslations } from "use-intl";
+import { keepActiveInView } from "@/ui";
 import { AdminLink } from "./admin-link";
 import { AppHeader } from "./app-header";
 import { OfflineBanner } from "./offline-banner";
@@ -24,7 +25,7 @@ export function AccountLayout({ children }: { children: ReactNode }) {
           <AdminLink showText testId="account-admin" />
         </div>
         <nav aria-label={t("core.account.sections")}>
-          <ul className="flex gap-1 overflow-x-auto">
+          <ul ref={keepActiveInView} className="flex gap-1 overflow-x-auto">
             <li>
               <Link to="/account" activeOptions={{ exact: true }} className={tabClass}>
                 {t("core.account.profile")}

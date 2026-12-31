@@ -249,7 +249,7 @@ export function ImportPage({ household }: { household: HouseholdView }) {
             </p>
           ) : null}
           {result.skipped > 0 ? <p className="text-sm text-muted">{t("expenses.import.resultHint")}</p> : null}
-          <Link to="/h/$householdId/expenses" params={{ householdId: household.id }} className="self-start text-sm text-primary hover:underline">
+          <Link to="/h/$householdId/expenses" params={{ householdId: household.id }} className="flex min-h-11 items-center self-start text-sm text-primary hover:underline">
             {t("expenses.import.seeExpenses")}
           </Link>
         </Card>

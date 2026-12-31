@@ -13,7 +13,7 @@ function LinkedSummary({ householdId, summary, target, refs }: { householdId: st
   const href = resolved.data?.items.find((item) => entityRefKey(item.ref as EntityRef) === key)?.href;
   if (!href) return summary;
   return (
-    <InternalLink href={href} className="underline-offset-2 hover:underline">
+    <InternalLink href={href} className="-my-3 inline-block py-3 underline-offset-2 hover:underline">
       {summary}
     </InternalLink>
   );
