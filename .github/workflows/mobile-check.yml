@@ -1,0 +1,60 @@
+name: Aplicación móvil
+
+# La aplicación nativa está congelada (docs/decisiones/0015-telegram-con-hermes.md): sus
+# comprobaciones no corren en cada cambio, solo cuando alguien toca `apps/mobile` o a mano.
+# Un cambio del contrato o de los paquetes compartidos puede dejar de compilar aquí sin que
+# el CI lo diga: quien la descongele empieza por poner este flujo en verde.
+on:
+  pull_request:
+    paths: ["apps/mobile/**", ".github/workflows/mobile-check.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  mobile:
+    name: Tipos, pruebas y empaquetado
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: fogarr
+          POSTGRES_PASSWORD: fogarr-e2e-0123456789
+          POSTGRES_DB: fogarr
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U fogarr" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://fogarr:fogarr-e2e-0123456789@localhost:5432/fogarr
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check:mobile
+      # El código de conexión y credenciales de la aplicación (sin React Native) contra el
+      # servidor ya compilado: emparejamiento, renovación y revocación de verdad.
+      - run: pnpm build
+      - name: La aplicación contra el servidor real
+        run: pnpm --filter @fogarr/mobile test:int
+      # Avisa sin bloquear: el resultado depende de lo que Expo publique cada día, y sus
+      # parches no se suben hasta cumplir la antigüedad mínima de publicación (Renovate).
+      - name: Versiones de dependencias de Expo
+        working-directory: apps/mobile
+        run: pnpm exec expo install --check || echo "::warning title=Dependencias de Expo::Hay versiones recomendadas más nuevas que las fijadas (expo install --check)."
+      - name: Empaquetado JavaScript (sin compilación nativa)
+        working-directory: apps/mobile
+        run: pnpm exec expo export --platform android --output-dir dist
+      # Valida `app.config.ts` y los config plugins generando los proyectos nativos (sin compilarlos).
+      - name: Proyectos nativos (expo prebuild)
+        working-directory: apps/mobile
+        run: pnpm exec expo prebuild --no-install --platform all

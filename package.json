@@ -17,9 +17,9 @@
     "build": "pnpm --filter @fogarr/web build && pnpm --filter @fogarr/server build",
     "start": "FOGARR_WEB_DIR=apps/web/dist node --env-file-if-exists=apps/server/.env apps/server/dist/main.js",
     "lint": "oxlint && tsx scripts/check-raw-sql.ts && tsx scripts/check-logged-errors.ts",
-    "lint:boundaries": "depcruise -c .dependency-cruiser.cjs --ts-config apps/server/tsconfig.json apps/server/src apps/server/scripts && depcruise -c .dependency-cruiser.cjs --ts-config apps/web/tsconfig.json apps/web/src && depcruise -c .dependency-cruiser.cjs --ts-config apps/mobile/tsconfig.json apps/mobile/src && depcruise -c .dependency-cruiser.cjs --ts-config tsconfig.base.json packages scripts && tsx scripts/check-boundary-rules.ts",
-    "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test",
+    "lint:boundaries": "depcruise -c .dependency-cruiser.cjs --ts-config apps/server/tsconfig.json apps/server/src apps/server/scripts && depcruise -c .dependency-cruiser.cjs --ts-config apps/web/tsconfig.json apps/web/src && depcruise -c .dependency-cruiser.cjs --ts-config tsconfig.base.json packages scripts && tsx scripts/check-boundary-rules.ts",
+    "typecheck": "pnpm -r --filter '!@fogarr/mobile' typecheck",
+    "test": "pnpm -r --filter '!@fogarr/mobile' test",
     "test:int": "pnpm --filter @fogarr/server test:int",
     "test:e2e": "pnpm build && pnpm --filter @fogarr/web test:e2e",
     "db:migrate": "pnpm --filter @fogarr/server db:migrate",
@@ -35,6 +35,7 @@
     "deps:check": "node scripts/check-release-age-exceptions.mjs",
     "mobile:android": "pnpm --filter @fogarr/mobile android",
     "mobile:ios": "pnpm --filter @fogarr/mobile ios",
+    "check:mobile": "depcruise -c .dependency-cruiser.cjs --ts-config apps/mobile/tsconfig.json apps/mobile/src && pnpm --filter @fogarr/mobile typecheck && pnpm --filter @fogarr/mobile test",
     "check": "pnpm lint && pnpm lint:boundaries && pnpm typecheck && pnpm test && pnpm i18n:check && pnpm api:check && pnpm spec:check && pnpm deps:check"
   },
   "devDependencies": {
