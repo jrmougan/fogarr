@@ -43,7 +43,8 @@ describe.skipIf(!integrationDatabaseAvailable())("preferencias de avisos (Postgr
     const { rows, muted, name } = householdIn(reply, casa);
     expect([name, muted]).toEqual(["Casa", false]);
     expect(rows[0]).toEqual({ scope: "reminders", name: "Recordatorios", icon: "Bell", push: true, email: true, chat: true });
-    expect(rows.slice(1).map((row: { scope: string }) => row.scope).sort()).toEqual(["expenses", "lists", "maintenance"]);
+    expect(rows.slice(1).map((row: { scope: string }) => row.scope).sort()).toEqual(["expenses", "expenses.expense.created", "lists", "maintenance"]);
+    expect(rows[rows.findIndex((row: { scope: string }) => row.scope === "expenses") + 1]).toMatchObject({ scope: "expenses.expense.created", name: "Gastos nuevos", icon: "Receipt" });
     expect(rows.find((row: { scope: string }) => row.scope === "lists")).toMatchObject({ name: "Listas", push: true, email: false });
   });
 
@@ -118,6 +119,8 @@ describe.skipIf(!integrationDatabaseAvailable())("preferencias de avisos (Postgr
     const inactive = await h.prefer(berta, casa.id, { muted: true, rows: [{ scope: "pets", push: false }] });
     expect(inactive.status, inactive.text).toBe(422);
     expect((await h.prefer(berta, casa.id, { rows: [{ scope: "*", push: false }] })).status).toBe(400);
+    await h.db().updateTable("core_household_module").set({ enabled: false }).where("householdId", "=", casa.id).where("moduleId", "=", "expenses").execute();
+    expect((await h.prefer(berta, casa.id, { rows: [{ scope: "expenses.expense.created", push: false }] })).status).toBe(422);
     expect(await preferenceRows(berta, casa)).toEqual([]);
     expect((await ana.send("POST", `/api/v1/households/${casa.id}/status`, { status: "ARCHIVED" })).status).toBe(200);
     expect((await h.prefer(berta, casa.id, { muted: true })).status).toBe(200);

@@ -1,7 +1,7 @@
 {
   "info": {
     "title": "fogarr API",
-    "version": "1.60",
+    "version": "1.61",
     "description": "API REST de fogarr. Dentro de /api/v1 solo hay cambios aditivos; `x-api-revision` es la revisión del contrato.",
     "license": {
       "name": "AGPL-3.0-or-later"
@@ -14987,7 +14987,8 @@
                             "lists",
                             "pets",
                             "vehicles",
-                            "maintenance"
+                            "maintenance",
+                            "expenses.expense.created"
                           ],
                           "type": "string"
                         },
@@ -369208,5 +369209,5 @@
       }
     }
   },
-  "x-api-revision": 60
+  "x-api-revision": 61
 }

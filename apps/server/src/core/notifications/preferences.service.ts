@@ -1,5 +1,5 @@
 import type { Kysely } from "kysely";
-import { REMINDERS_SCOPE, type HouseholdNotificationPreferences, type NotificationPreferences, type NotificationPreferencesSetInput } from "@fogarr/core/contract";
+import { OWN_ROW_NOTICES, REMINDERS_SCOPE, type HouseholdNotificationPreferences, type NotificationPreferences, type NotificationPreferencesSetInput } from "@fogarr/core/contract";
 import { ForbiddenError, NotFoundError, ValidationError, type HouseholdType } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
 import type { DB } from "@/core/db";
@@ -11,7 +11,7 @@ import { isChatActive } from "./chat/state";
 import { notificationsConfig } from "./notifications.service";
 import { loadPreferences } from "./preference-store";
 import { isPushActive } from "./push/state";
-import { chosenFor, isMuted, MUTE_SCOPE, type OptionalChannel, type PreferenceRow } from "./scope";
+import { chosenFor, isMuted, moduleOfScope, MUTE_SCOPE, type OptionalChannel, type PreferenceRow } from "./scope";
 
 // Mis preferencias de avisos (docs/spec/01-nucleo.md, RF-NUC-94). Son de la PERSONA, no del hogar:
 // nadie cambia las de otro y valen también en un hogar archivado. Qué significan lo dice `./scope`.
@@ -42,7 +42,10 @@ function present(household: Membership, moduleIds: ReadonlySet<string>, preferen
       row(REMINDERS_SCOPE, translate("core.reminders.title"), "Bell"),
       ...notificationsConfig()
         .descriptors.filter((descriptor) => moduleIds.has(descriptor.id))
-        .map((descriptor) => row(descriptor.id, translate(descriptor.nameKey), descriptor.icon)),
+        .flatMap((descriptor) => [
+          row(descriptor.id, translate(descriptor.nameKey), descriptor.icon),
+          ...OWN_ROW_NOTICES.filter((type) => moduleOfScope(type) === descriptor.id).map((type) => row(type, translate(`core.notificationPreferences.ownRows.${type}`), descriptor.icon)),
+        ]),
     ],
   };
 }
@@ -109,7 +112,7 @@ export async function setNotificationPreferences(actor: Actor, ctx: HouseholdCon
   if (actor.kind !== "user" || !userId) throw new ForbiddenError("Las preferencias de avisos solo las cambia una persona");
   const { householdId, household, member } = ctx;
   const moduleIds = new Set<string>(notificationsConfig().descriptors.map((descriptor) => descriptor.id).filter((id) => ctx.canAccessModule(id)));
-  const unknown = (input.rows ?? []).find((row) => row.scope !== REMINDERS_SCOPE && !moduleIds.has(row.scope));
+  const unknown = (input.rows ?? []).find((row) => row.scope !== REMINDERS_SCOPE && !moduleIds.has(moduleOfScope(row.scope)));
   if (unknown) throw new ValidationError("Ese módulo no está activo en el hogar", { scope: unknown.scope });
 
   const chosen = (input.rows ?? []).flatMap((row) => [

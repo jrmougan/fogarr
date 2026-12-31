@@ -830,6 +830,13 @@ export const EXPO_PUSH_TOKEN_PATTERN = /^Expo(nent)?PushToken\[[A-Za-z0-9_-]{8,2
 /** Fila de los recordatorios en las preferencias; las demás son módulos. */
 export const REMINDERS_SCOPE = "reminders";
 
+/**
+ * Tipos de aviso con fila propia, aparte de la de su módulo: los que alguien querría apagar sin perder los
+ * demás. El ámbito es el propio tipo.
+ */
+export const OWN_ROW_NOTICES = ["expenses.expense.created"] as const;
+export type OwnRowNotice = (typeof OWN_ROW_NOTICES)[number];
+
 /** Mis preferencias de avisos en un hogar (RF-NUC-94). La bandeja no está: no se puede desactivar. */
 export const householdNotificationPreferencesSchema = z.object({
   householdId: z.string(),
@@ -838,7 +845,7 @@ export const householdNotificationPreferencesSchema = z.object({
   icon: z.string().nullable(),
   /** «Silenciar este hogar»: ni push, ni correo, ni Telegram. Las filas conservan lo elegido. */
   muted: z.boolean(),
-  /** «Recordatorios» y un módulo activo y accesible por fila, con el nombre ya traducido. */
+  /** «Recordatorios», un módulo activo y accesible por fila y, tras el suyo, los tipos con fila propia; el nombre, ya traducido. */
   rows: z.array(z.object({ scope: z.string(), name: z.string(), icon: z.string(), push: z.boolean(), email: z.boolean(), /** @since 58 */ chat: z.boolean() })),
 });
 export type HouseholdNotificationPreferences = z.infer<typeof householdNotificationPreferencesSchema>;
@@ -862,7 +869,7 @@ export const notificationPreferencesSetInputSchema = z.object({
   householdId: z.string().min(1).max(64),
   muted: z.boolean().optional(),
   rows: z
-    .array(z.object({ scope: z.enum([REMINDERS_SCOPE, ...MODULE_IDS]), push: z.boolean().optional(), email: z.boolean().optional(), /** @since 58 */ chat: z.boolean().optional() }))
+    .array(z.object({ /** @since 61 `expenses.expense.created` */ scope: z.enum([REMINDERS_SCOPE, ...MODULE_IDS, ...OWN_ROW_NOTICES]), push: z.boolean().optional(), email: z.boolean().optional(), /** @since 58 */ chat: z.boolean().optional() }))
     .max(20)
     .optional(),
 });

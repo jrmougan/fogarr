@@ -12,6 +12,11 @@ sección **Migración**.
 
 ### Añadido
 
+- Aviso cuando otra persona apunta un gasto que pagas o en el que tienes parte. Cada persona lo apaga, sin perder los
+  avisos de pagos, en *Mi cuenta → Avisos*, fila «Gastos nuevos».
+
+### Añadido
+
 - Un gasto puede guardar el comercio, su dirección, su NIF, el número de ticket y la hora, en la web y por MCP. El
   filtro y la búsqueda los encuentran, salvo el NIF y la hora, y el CSV gana cinco columnas al final.
 - Aviso, sin bloquear, cuando un gasto parece un ticket ya apuntado: mismo NIF, número, fecha e importe.

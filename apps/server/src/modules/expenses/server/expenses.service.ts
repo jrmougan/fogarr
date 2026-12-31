@@ -1,4 +1,5 @@
 import { ConflictError, entityRefKey, isDomainError, NotFoundError, PolicyError, roleAtLeast, type EntityRef } from "@fogarr/core/kernel";
+import { formatMoney } from "@fogarr/core/lib/money";
 import { isPlainDate, todayIn } from "@fogarr/core/lib/dates";
 import { createId, isClientId } from "@fogarr/core/lib/ids";
 import { DEFAULT_CATEGORY_KEY, searchText } from "@fogarr/module-expenses/domain/categories";
@@ -26,11 +27,13 @@ import { emit, type ActivityChanges } from "@/core/events";
 import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
+import { cancelPendingDelivery, notify } from "@/core/notifications";
 import { loadEffectiveCategories } from "./categories.service";
 import { creationFingerprint } from "./creation-fingerprint";
 import { ExpenseInputError, fromDomain, isUniqueViolation, requireActiveHousehold } from "./errors";
 import { findExpense, findExpenses, findReceiptLines, findTicketCandidates, insertShares, originOf, purchaseColumns, purchaseOf, replaceShares, sharesOf, summarizeExpenses, writeTags, type ExpenseFilters, type ExpenseRow, type ExpenseShares, type ReceiptLineRow } from "./expenses.repo";
 import { assumedDebts, rebalanceGuardians } from "./guardians.service";
+import { noticeDescription } from "./notice-description";
 import { publishExpenseLedger } from "./ledger";
 import { lockActiveMembers, lockExpenseAndOrigin } from "./locks";
 import { alreadyRecurring, createSeriesFromExpense, endSeriesIn, recurrenceOf, validRecurrence } from "./recurring.service";
@@ -452,6 +455,28 @@ export interface ExpenseCreateOptions {
  * (`lockActiveMembers`): una baja simultánea espera, y el gasto nunca queda a nombre de alguien
  * que salió a la vez.
  */
+const CREATED_NOTICE = "expenses.expense.created";
+
+/** «{nombre} ha apuntado…» a quien paga o tiene parte en el gasto, propia o como tutor, salvo a quien lo apunta (RF-GAS-60 CA5). */
+async function notifyCreated(ctx: HouseholdContext, tx: TenantDb, expense: { id: string; description: string; amountCents: number; paidByMemberId: string; shares: ExpenseShares }): Promise<void> {
+  const { parts, charges } = expense.shares;
+  const affected = new Set([expense.paidByMemberId, ...parts.filter((part) => part.amountCents !== 0).map((part) => part.memberId), ...charges.filter((charge) => charge.amountCents !== 0).map((charge) => charge.guardianMemberId)]);
+  affected.delete(ctx.member.id);
+  await notify(
+    ctx,
+    {
+      type: CREATED_NOTICE,
+      recipients: [...affected],
+      titleKey: "expenses.notifications.expenseCreated.title",
+      bodyKey: "expenses.notifications.expenseCreated.body",
+      params: { name: { member: ctx.member.id }, amount: formatMoney(expense.amountCents, ctx.household.currency, ctx.household.locale), description: noticeDescription(expense.description) },
+      ref: expenseRef(expense.id),
+      dedupeKey: `expenses.expense:${expense.id}:created`,
+    },
+    { tx },
+  );
+}
+
 export async function createExpense(ctx: HouseholdContext, input: ExpenseCreateInput, t: Translate, provenance?: ExpenseProvenance, options: ExpenseCreateOptions = {}): Promise<Expense> {
   requirePermission(ctx, "expenses.expense.create");
   if (input.id !== undefined && !isClientId(input.id)) throw new ExpenseInputError("INVALID_ID", "El identificador de cliente no es un cuid2");
@@ -550,6 +575,7 @@ export async function createExpense(ctx: HouseholdContext, input: ExpenseCreateI
       if (input.receipt?.scanId) await attachScan(ctx, tx, input.receipt.scanId, id);
       await publishExpenseLedger(tx, { id, amountCents, date, paidByMemberId, shares }, ctx.now);
       await emit(ctx, "expenses.expense.created", { expenseId: id, amountCents, paidByMemberId, ...(provenance ? { origin: provenance.origin } : {}) }, { tx, ref: expenseRef(id), summaryParams: { description } });
+      await notifyCreated(ctx, tx, { id, description, amountCents, paidByMemberId, shares });
       if (recurrence) {
         await createSeriesFromExpense(
           ctx,
@@ -820,6 +846,7 @@ export async function eraseExpense(ctx: HouseholdContext, tx: TenantDb, row: Exp
   // atómico con el borrado.
   const inTx: HouseholdContext = { ...ctx, db: tx };
   for (const attachment of await listFor(inTx, expenseRef(row.id))) await unlink(inTx, attachment.id, expenseRef(row.id));
+  await cancelPendingDelivery(tx, { types: [CREATED_NOTICE], ref: expenseRef(row.id) });
   // Partes, cargos, vínculos de etiquetas, desglose, asiento y entradas caen en cascada con el
   // gasto; la lectura de OCR de la que salió se conserva, ya sin gasto.
   await tx.deleteFrom("expenses_expense").where("id", "=", row.id).execute();

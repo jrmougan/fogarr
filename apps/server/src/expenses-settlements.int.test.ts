@@ -178,10 +178,11 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: liquidaciones, saldos 
   const act = (home: Home, user: User, id: unknown, action: "confirm" | "reject" | "cancel" | "void", body: Record<string, unknown> = {}) =>
     user.send("POST", home.E(`/settlements/${String(id)}/${action}`), body);
 
+  /** Los avisos de pagos: el de cada gasto que siembra una prueba se prueba en `expenses-created-notice`. */
   async function notificationsOf(home: Home, user: User): Promise<Array<Record<string, unknown>>> {
     const reply = await user.get(H(home.id, "/notifications?limit=100"));
     expect(reply.status, reply.text).toBe(200);
-    return (reply.json?.["items"] ?? []) as Array<Record<string, unknown>>;
+    return ((reply.json?.["items"] ?? []) as Array<Record<string, unknown>>).filter((item) => item["type"] !== "expenses.expense.created");
   }
   async function activityOf(home: Home, entityId: string): Promise<Array<Record<string, unknown>>> {
     const reply = await ana.get(H(home.id, "/activity?limit=100"));
@@ -1035,7 +1036,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: liquidaciones, saldos 
       ]);
       expect(String(inbox[0]?.["body"]).replace(/\s/g, " ")).toBe("Carlos ha corregido el pago que dice haberte hecho: ahora son 45,00 €");
       expect(inbox[0]).toMatchObject({ path: `/h/${home.id}/expenses/settlements/${id}`, ref: { moduleId: "expenses", entityType: "settlement", entityId: id } });
-      const keys = await integrationDb().selectFrom("core_notification").select("dedupeKey").where("householdId", "=", home.id).where("recipientMemberId", "=", home.m.ana).execute();
+      const keys = await integrationDb().selectFrom("core_notification").select("dedupeKey").where("householdId", "=", home.id).where("type", "like", "expenses.settlement.%").where("recipientMemberId", "=", home.m.ana).execute();
       expect(new Set(keys.map((row) => row.dedupeKey)).size).toBe(3);
       // Ni el deudor ni quien edita reciben el aviso de la corrección.
       expect(await notificationsOf(home, carlos)).toEqual([]);
@@ -1093,7 +1094,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: liquidaciones, saldos 
       await carlos.send("PATCH", home.E(`/settlements/${String(third["id"])}`), { amountCents: 200 });
       await act(home, carlos, third["id"], "cancel");
       await act(home, ana, first["id"], "void");
-      const rows = await integrationDb().selectFrom("core_notification").select(["recipientMemberId", "type"]).where("householdId", "=", home.id).execute();
+      const rows = await integrationDb().selectFrom("core_notification").select(["recipientMemberId", "type"]).where("householdId", "=", home.id).where("type", "like", "expenses.settlement.%").execute();
       expect(rows.filter((row) => row.recipientMemberId === home.m.nico)).toEqual([]);
       expect(rows).toHaveLength(5);
     });

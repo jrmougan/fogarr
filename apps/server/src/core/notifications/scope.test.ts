@@ -15,6 +15,7 @@ describe("preferencias de avisos", () => {
     expect(scopeOf("core.rotation.empty")).toBe("reminders");
     expect(scopeOf("vehicles.reminder.needsDetails")).toBe("vehicles");
     expect(scopeOf("expenses.settlement.requested")).toBe("expenses");
+    expect(scopeOf("expenses.expense.created")).toBe("expenses.expense.created");
     expect(scopeOf("core.member.joined")).toBe("household");
     expect(scopeOf("core.export.ready")).toBe("household");
   });
@@ -34,6 +35,19 @@ describe("preferencias de avisos", () => {
     expect(admits([off("*", "PUSH"), off("*", "EMAIL")], "lists.list.shared", "CHAT")).toBe(false);
     const everything = [off("*", "PUSH"), off("*", "EMAIL"), off("account", "PUSH")];
     expect([admits(everything, "core.account.adminPasswordLink", "PUSH"), admits(everything, "core.account.adminPasswordLink", "EMAIL")]).toEqual([true, true]);
+  });
+});
+
+describe("tipos de aviso con fila propia", () => {
+  it("RF-NUC-94: sin tocarla hereda la de su módulo; elegida, manda ella, y silenciar el hogar gana a las dos", () => {
+    const type = "expenses.expense.created";
+    expect([admits([], type, "PUSH"), admits([], type, "CHAT"), admits([], type, "EMAIL")]).toEqual([true, true, false]);
+    expect(admits([off("expenses", "PUSH")], type, "PUSH")).toBe(false);
+    expect(admits([on("expenses", "EMAIL")], type, "EMAIL")).toBe(true);
+    expect(admits([off("expenses", "PUSH"), on(type, "PUSH")], type, "PUSH")).toBe(true);
+    expect(admits([off(type, "PUSH")], type, "PUSH")).toBe(false);
+    expect(admits([off(type, "PUSH")], "expenses.settlement.requested", "PUSH")).toBe(true);
+    expect(admits([off("*", "PUSH"), on(type, "PUSH")], type, "PUSH")).toBe(false);
   });
 });
 
