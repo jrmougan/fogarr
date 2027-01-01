@@ -10,6 +10,8 @@ sección **Migración**.
 
 ## [Sin publicar]
 
+## [0.1.8] - 2027-01-01
+
 ### Añadido
 
 - Pagar un solo gasto: desde su detalle, «Pagar mi parte» o «Me han pagado» registran el pago enlazado, y el gasto dice
@@ -18,6 +20,11 @@ sección **Migración**.
 ### Cambiado
 
 - «Saldos» avisa si se registra un pago mayor que la deuda.
+
+### Migración
+
+- Añade una columna a los pagos. Se aplica sola al arrancar, con su volcado previo; para volver a la 0.1.7 hay que
+  restaurarlo.
 
 ## [0.1.7] - 2027-01-01
 
