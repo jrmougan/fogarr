@@ -187,8 +187,8 @@ catalogs:
       specifier: 1.5.0
       version: 1.5.0
     '@formatjs/intl-pluralrules':
-      specifier: 7.2.2
-      version: 7.2.2
+      specifier: 8.0.0
+      version: 8.0.0
     '@hono/node-server':
       specifier: 2.2.0
       version: 2.2.0
@@ -517,7 +517,7 @@ importers:
         version: link:../../packages/modules/vehicles
       '@formatjs/intl-pluralrules':
         specifier: 'catalog:'
-        version: 7.2.2
+        version: 8.0.0
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.108.10(@types/react@19.3.4)(react@19.3.0)
@@ -2064,8 +2064,8 @@ packages:
   '@formatjs/intl-localematcher@0.10.4':
     resolution: {integrity: sha512-G8uaHxciSKWiKRuBsB/kXd1401ZFXn9OB6N6wXH831b5ffJAnTUOH0dNOvPbMojAntwzvIohGoB8Av+D/yiB+A==}
 
-  '@formatjs/intl-pluralrules@7.2.2':
-    resolution: {integrity: sha512-SCJEPgAfT9ytZjs+nWbODJ1Ui8h3YjdZtv4ed4ndgzLhD+FOLw2j8KaBucNpu46F0XuBaXvXHqQihkIWcrf2jQ==}
+  '@formatjs/intl-pluralrules@8.0.0':
+    resolution: {integrity: sha512-RlFkoGCjgD3QNb9KaTAH2hkmUYBTUUBnqG3bgFrJwqocS4Pcu9RQoeQ+Yho2ZLIJZ+VI2YHz+GCalO9VYUZuYw==}
 
   '@hono/node-server@2.2.0':
     resolution: {integrity: sha512-eRiJ2DMgLE5RPSUmU/MApJpXf5TqK3RnGdqXldPExzX/90FdXN4o92r4TDSXowMSEJ6HSNJB6XfBiuiGsqdP4g==}
@@ -9004,7 +9004,7 @@ snapshots:
     dependencies:
       '@formatjs/fast-memoize': 3.1.8
 
-  '@formatjs/intl-pluralrules@7.2.2':
+  '@formatjs/intl-pluralrules@8.0.0':
     dependencies:
       '@formatjs/bigdecimal': 0.2.12
       '@formatjs/intl-localematcher': 0.10.4
