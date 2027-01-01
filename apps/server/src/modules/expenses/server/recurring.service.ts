@@ -23,6 +23,7 @@ import { notifyFrom } from "@/core/notifications";
 import { requirePermission } from "@/core/permissions";
 import { noticeDescription } from "./notice-description";
 import { fromDomain, goneCategory, isUniqueViolation, requireActiveHousehold, requireNotEphemeral } from "./errors";
+import { notifyRecurred } from "./expense-notices";
 import { insertShares, sharesOf, writeTags, type ExpenseShares } from "./expenses.repo";
 import { publishExpenseLedger } from "./ledger";
 import { lockActiveMembers } from "./locks";
@@ -392,7 +393,7 @@ type OccurrenceOutcome =
 
 /**
  * Crea UNA ocurrencia, en una transacción: reclama la fecha, escribe el gasto con sus partes,
- * sus etiquetas y su asiento, y emite el evento.
+ * sus etiquetas y su asiento, emite el evento y avisa a quien le afecta (RF-GAS-60 CA6).
  *
  * Dos ejecuciones simultáneas compiten por la fila de la serie: la segunda espera a la primera,
  * ve que la fecha ya avanzó y no hace nada. Además, el índice único `(seriesId, occurrenceDate)`
@@ -445,6 +446,8 @@ async function materializeOccurrence(scope: HouseholdJobScope, seriesId: string,
         { expenseId: id, amountCents: series.amountCents, paidByMemberId: series.paidByMemberId, seriesId: series.id },
         { ref: { moduleId: "expenses", entityType: "expense", entityId: id }, summaryKey: "expenses.activity.expense.recurred", summaryParams: { description: series.description } },
       );
+      // De varias atrasadas en una pasada, solo avisa la última: las demás ya están en Gastos.
+      if (following === null || following > today) await notifyRecurred(scope, tx, { id, description: series.description, amountCents: series.amountCents, paidByMemberId: series.paidByMemberId, shares }, today);
       if (following === null) {
         await emitFrom(source, "expenses.recurringSeries.ended", { seriesId: series.id }, { ref: seriesRef(series.id), summaryParams: { description: series.description }, changes: { status: { from: "ACTIVE", to: "ENDED" } } });
       }

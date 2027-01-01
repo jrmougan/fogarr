@@ -519,6 +519,11 @@
         "title": "Gasto nuevo",
         "body": "{name} ha apuntado {amount} en «{description}»"
       },
+      "expenseRecurred": {
+        "title": "Gasto recurrente apuntado",
+        "body": "{amount} en «{description}»",
+        "bodyWithShare": "{amount} en «{description}». Tu parte: {share}"
+      },
       "settlementRequested": {
         "title": "Pago por confirmar",
         "body": "{name} dice que te ha pagado {amount}"

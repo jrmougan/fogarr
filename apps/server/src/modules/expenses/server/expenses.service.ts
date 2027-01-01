@@ -1,5 +1,4 @@
 import { ConflictError, entityRefKey, isDomainError, NotFoundError, PolicyError, roleAtLeast, type EntityRef } from "@fogarr/core/kernel";
-import { formatMoney } from "@fogarr/core/lib/money";
 import { isPlainDate, todayIn } from "@fogarr/core/lib/dates";
 import { createId, isClientId } from "@fogarr/core/lib/ids";
 import { DEFAULT_CATEGORY_KEY, searchText } from "@fogarr/module-expenses/domain/categories";
@@ -27,13 +26,13 @@ import { emit, type ActivityChanges } from "@/core/events";
 import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
-import { cancelPendingDelivery, notify } from "@/core/notifications";
+import { cancelPendingDelivery } from "@/core/notifications";
 import { loadEffectiveCategories } from "./categories.service";
 import { creationFingerprint } from "./creation-fingerprint";
 import { ExpenseInputError, fromDomain, goneCategory, isUniqueViolation, requireActiveHousehold } from "./errors";
+import { CREATED_NOTICE, notifyCreated } from "./expense-notices";
 import { findExpense, findExpenses, findReceiptLines, findTicketCandidates, insertShares, originOf, purchaseColumns, purchaseOf, replaceShares, sharesOf, summarizeExpenses, writeTags, type ExpenseFilters, type ExpenseRow, type ExpenseShares, type ReceiptLineRow } from "./expenses.repo";
 import { assumedDebts, rebalanceGuardians } from "./guardians.service";
-import { noticeDescription } from "./notice-description";
 import { publishExpenseLedger } from "./ledger";
 import { lockActiveMembers, lockExpenseAndOrigin } from "./locks";
 import { alreadyRecurring, createSeriesFromExpense, endSeriesIn, recurrenceOf, validRecurrence } from "./recurring.service";
@@ -455,28 +454,6 @@ export interface ExpenseCreateOptions {
  * (`lockActiveMembers`): una baja simultánea espera, y el gasto nunca queda a nombre de alguien
  * que salió a la vez.
  */
-const CREATED_NOTICE = "expenses.expense.created";
-
-/** «{nombre} ha apuntado…» a quien paga o tiene parte en el gasto, propia o como tutor, salvo a quien lo apunta (RF-GAS-60 CA5). */
-async function notifyCreated(ctx: HouseholdContext, tx: TenantDb, expense: { id: string; description: string; amountCents: number; paidByMemberId: string; shares: ExpenseShares }): Promise<void> {
-  const { parts, charges } = expense.shares;
-  const affected = new Set([expense.paidByMemberId, ...parts.filter((part) => part.amountCents !== 0).map((part) => part.memberId), ...charges.filter((charge) => charge.amountCents !== 0).map((charge) => charge.guardianMemberId)]);
-  affected.delete(ctx.member.id);
-  await notify(
-    ctx,
-    {
-      type: CREATED_NOTICE,
-      recipients: [...affected],
-      titleKey: "expenses.notifications.expenseCreated.title",
-      bodyKey: "expenses.notifications.expenseCreated.body",
-      params: { name: { member: ctx.member.id }, amount: formatMoney(expense.amountCents, ctx.household.currency, ctx.household.locale), description: noticeDescription(expense.description) },
-      ref: expenseRef(expense.id),
-      dedupeKey: `expenses.expense:${expense.id}:created`,
-    },
-    { tx },
-  );
-}
-
 export async function createExpense(ctx: HouseholdContext, input: ExpenseCreateInput, t: Translate, provenance?: ExpenseProvenance, options: ExpenseCreateOptions = {}): Promise<Expense> {
   requirePermission(ctx, "expenses.expense.create");
   if (input.id !== undefined && !isClientId(input.id)) throw new ExpenseInputError("INVALID_ID", "El identificador de cliente no es un cuid2");

@@ -73,6 +73,8 @@ export interface NotifyInput {
   push?: boolean;
   /** `false`: nunca por correo. `push: false` lo implica: es «solo dentro de fogarr». Por defecto, `true`. */
   email?: boolean;
+  /** No sale de fogarr (push, correo ni chat) antes de ese instante; en la bandeja está desde el principio. */
+  deliverAfter?: Date;
 }
 
 /** Quién avisa, cuando no hay `HouseholdContext` (el canje de una invitación). */
@@ -211,7 +213,8 @@ export async function notifyFrom(source: NotifySource, input: NotifyInput): Prom
   if (recipients.length === 0) return;
 
   const channels = await channelsOf(source, input, members, recipients);
-  const emailNextAttemptAt = isAccountNotice(input.type) ? null : new Date(now.getTime() + EMAIL_WAIT_MS);
+  const heldUntil = input.deliverAfter && input.deliverAfter > now ? input.deliverAfter : null;
+  const emailNextAttemptAt = isAccountNotice(input.type) ? heldUntil : new Date(Math.max(now.getTime() + EMAIL_WAIT_MS, heldUntil?.getTime() ?? 0));
 
   // Sin duplicados (RF-NUC-96): el índice único parcial (hogar, destinatario, dedupeKey)
   // decide; dos llamadas simultáneas dejan una sola fila.
@@ -229,9 +232,9 @@ export async function notifyFrom(source: NotifySource, input: NotifyInput): Prom
         refType: input.ref?.entityType ?? null,
         refId: input.ref?.entityId ?? null,
         dedupeKey: input.dedupeKey ?? null,
-        pushStatus: channels.push.has(recipientMemberId) ? ("PENDING" as const) : ("SKIPPED" as const),
+        ...(channels.push.has(recipientMemberId) ? { pushStatus: "PENDING" as const, pushNextAttemptAt: heldUntil } : { pushStatus: "SKIPPED" as const, pushNextAttemptAt: null }),
         ...(channels.email.has(recipientMemberId) ? { emailStatus: "PENDING" as const, emailNextAttemptAt } : { emailStatus: "SKIPPED" as const, emailNextAttemptAt: null }),
-        chatStatus: channels.chat.has(recipientMemberId) ? ("PENDING" as const) : ("SKIPPED" as const),
+        ...(channels.chat.has(recipientMemberId) ? { chatStatus: "PENDING" as const, chatNextAttemptAt: heldUntil } : { chatStatus: "SKIPPED" as const, chatNextAttemptAt: null }),
         createdAt: now,
       })),
     )
@@ -239,6 +242,7 @@ export async function notifyFrom(source: NotifySource, input: NotifyInput): Prom
     .returning(["pushStatus", "emailStatus", "chatStatus"])
     .execute();
   // Un duplicado (`dedupeKey`) no se inserta y tampoco se vuelve a enviar.
+  if (heldUntil !== null) return; // Lo recoge el trabajo de cada minuto cuando llegue su hora.
   if (inserted.some((row) => row.pushStatus === "PENDING")) kickPushDelivery();
   if (inserted.some((row) => row.chatStatus === "PENDING")) kickChatDelivery();
   if (emailNextAttemptAt === null && inserted.some((row) => row.emailStatus === "PENDING")) kickEmailDelivery();
@@ -309,12 +313,13 @@ async function channelsOf(
 }
 
 /**
- * Lo que decía un aviso ya se ha resuelto: si aún esperaba para salir por correo o para reintentarse
- * por chat, no sale. En la transacción de la escritura que lo resuelve y ANTES de crear otro aviso de
+ * Lo que decía un aviso ya se ha resuelto: si aún esperaba para salir por push, por correo o por
+ * chat, no sale. En la transacción de la escritura que lo resuelve y ANTES de crear otro aviso de
  * lo mismo. La bandeja no cambia.
  */
 export async function cancelPendingDelivery(tx: TenantDb, { types, ref }: { types: readonly string[]; ref: EntityRef }): Promise<void> {
   const about = () => tx.updateTable("core_notification").where("type", "in", [...types]).where("refModule", "=", ref.moduleId).where("refType", "=", ref.entityType).where("refId", "=", ref.entityId);
+  await about().set({ pushStatus: "SKIPPED", pushNextAttemptAt: null }).where("pushStatus", "=", "PENDING").execute();
   await about().set({ emailStatus: "SKIPPED", emailNextAttemptAt: null }).where("emailStatus", "=", "PENDING").execute();
   await about().set({ chatStatus: "SKIPPED", chatNextAttemptAt: null }).where("chatStatus", "=", "PENDING").execute();
 }
