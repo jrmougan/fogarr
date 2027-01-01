@@ -10,6 +10,11 @@ sección **Migración**.
 
 ## [Sin publicar]
 
+### Añadido
+
+- Aviso cuando fogarr apunta un gasto recurrente, a quien lo paga o tiene parte en él, con lo que le toca. Sale a las
+  09:00 y se apaga en la fila «Gastos nuevos» de las preferencias.
+
 ## [0.1.6] - 2026-12-31
 
 ### Cambiado

@@ -691,6 +691,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   (`recurring-update.service.ts`, RF-GAS-52, API revisión 52; `docs/cambios/2026-12-24-gastos-comodidad.md`, con sus decisiones confirmadas) solo
   toca lo que aún no ha creado: `nextRunDate` no se mueve al editar, y todo el que escribe una serie bloquea
   antes a los miembros y sube `updatedAt` con `nextVersion`, que es su versión.
+  Cada ocurrencia avisa a quien le afecta (`expense-notices.ts`, RF-GAS-60 CA6), desde las 09:00 con `deliverAfter` de `notify`.
   Los avisos de presupuesto (`budget-alerts.service.ts`, RF-GAS-50) repasan TODO el mes en curso en cada evento que cambie lo
   gastado: quien añada una vía que lo cambie sin uno de esos eventos la suma a `consumes`. `expenses_budget_alert` impide repetirlos.
   «Terminar y crear otra igual» (`recreate`, API revisión 26, RF-GAS-51 CA12, solo web:

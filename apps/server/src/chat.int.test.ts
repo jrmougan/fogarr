@@ -73,6 +73,15 @@ describe.skipIf(!integrationDatabaseAvailable())("avisos en Telegram (PostgreSQL
     expect(await deliver()).toMatchObject({ sent: 0 });
   });
 
+  it("RF-NUC-178: un aviso con hora de salida no sale antes, y sí al llegar", async () => {
+    const now = new Date();
+    const deliverAfter = new Date(now.getTime() + 9 * 60 * MINUTE);
+    await h.notice(ana, casa, [berta], { deliverAfter }, now);
+    expect(await deliver(new Date(deliverAfter.getTime() - MINUTE))).toMatchObject({ sent: 0 });
+    expect(await statusOf(berta)).toEqual(["PENDING"]);
+    expect(await deliver(deliverAfter)).toMatchObject({ sent: 1 });
+  });
+
   it("RF-NUC-178: dos pases a la vez no duplican el mensaje", async () => {
     await h.notice(ana, casa, [berta]);
     const now = new Date();

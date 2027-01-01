@@ -1,10 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { addToPlainDate, todayIn, zonedInstant } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
 import { integrationDatabaseAvailable } from "@/core/testing/integration";
 import { seedExpenses } from "@/modules/expenses/seed";
+import { materializeRecurring } from "@/modules/expenses/server/recurring.job";
 import { startNoticeMailHarness, type Home, type NoticeMailHarness, type Person } from "./notice-mail.harness";
 
-// Aviso de gasto nuevo (docs/spec/02-gastos.md, RF-GAS-60 CA5) por HTTP y contra PostgreSQL real.
+// Aviso de gasto nuevo (docs/spec/02-gastos.md, RF-GAS-60 CA5 y CA6) por HTTP y contra PostgreSQL real.
 
 const TYPE = "expenses.expense.created";
 
@@ -86,5 +88,60 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: aviso de gasto nuevo (
     expect(paid.status, paid.text).toBe(201);
     const [row] = await h.db().selectFrom("core_notification").select("pushStatus").where("type", "=", "expenses.settlement.requested").where("householdId", "=", casa.id).execute();
     expect(row?.pushStatus).toBe("PENDING");
+  });
+
+  const zone = "Europe/Madrid";
+  const today = () => todayIn(zone, new Date());
+  /** El trabajo, a una hora del hogar de dentro de `days` días. */
+  const materializeAt = (days: number, time: string) => materializeRecurring({}, { now: zonedInstant(addToPlainDate(today(), { days }), time, zone), signal: new AbortController().signal } as Parameters<typeof materializeRecurring>[1]);
+  const recurred = () =>
+    h
+      .db()
+      .selectFrom("core_notification")
+      .select(["recipientMemberId", "refId", "params", "pushStatus", "pushNextAttemptAt", "emailStatus", "emailNextAttemptAt"])
+      .where("householdId", "=", casa.id)
+      .where("titleKey", "=", "expenses.notifications.expenseRecurred.title")
+      .execute();
+
+  it("RF-GAS-60 CA6: el gasto que crea una serie avisa a todos los que afecta, también a quien la creó, una vez y desde las 09:00", async () => {
+    await h.phone(berta);
+    expect((await h.prefer(berta, casa.id, { rows: [{ scope: TYPE, email: true }] })).status).toBe(200);
+    await create(ana, { description: "Internet", amountCents: 4300, split: { strategy: "CUSTOM", participants: [{ memberId: h.memberOf(casa, ana), value: 2750 }, { memberId: h.memberOf(casa, berta), value: 1550 }] }, recurrence: { unit: "WEEK" } });
+    expect(await recurred()).toEqual([]);
+
+    await materializeAt(7, "00:05");
+    await materializeAt(7, "01:05");
+    const rows = await recurred();
+    expect(rows.map((row) => row.recipientMemberId).sort()).toEqual(ids(ana, berta));
+    const nine = zonedInstant(addToPlainDate(today(), { days: 7 }), "09:00", zone);
+    expect(rows.find((row) => row.recipientMemberId === h.memberOf(casa, berta))).toMatchObject({ pushStatus: "PENDING", pushNextAttemptAt: nine, emailStatus: "PENDING", emailNextAttemptAt: nine });
+    const inbox = await ana.send("GET", `/api/v1/households/${casa.id}/notifications`);
+    const other = await berta.send("GET", `/api/v1/households/${casa.id}/notifications`);
+    expect(other.json.items[0].body.replace(/\s/g, " ")).toBe("43,00 € en «Internet». Tu parte: 15,50 €");
+    expect(inbox.json.items[0]).toMatchObject({ title: "Gasto recurrente apuntado", path: `/h/${casa.id}/expenses/${rows[0]?.refId}` });
+    expect(inbox.json.items[0].body.replace(/\s/g, " ")).toBe("43,00 € en «Internet». Tu parte: 27,50 €");
+
+    // Borrarlo antes de las 09:00 cancela lo que esperaba.
+    expect((await ana.send("DELETE", url(`/${rows[0]?.refId}`))).status).toBe(200);
+    expect((await recurred()).map((row) => [row.pushStatus, row.emailStatus])).toEqual([["SKIPPED", "SKIPPED"], ["SKIPPED", "SKIPPED"]]);
+  });
+
+  it("RF-GAS-60 CA6: de varias atrasadas solo avisa la última, sin esperar si ya han pasado las 09:00; una serie solo mía me avisa a mí", async () => {
+    await h.phone(ana);
+    await create(ana, { description: "Gimnasio", split: equal(ana), recurrence: { unit: "WEEK" } });
+    await materializeAt(21, "12:05");
+    const created = await h.db().selectFrom("expenses_expense").select(["id", "date"]).where("householdId", "=", casa.id).orderBy("date", "desc").execute();
+    expect(created).toHaveLength(4);
+    expect(await recurred()).toMatchObject([{ recipientMemberId: h.memberOf(casa, ana), refId: created[0]?.id, pushStatus: "PENDING", pushNextAttemptAt: null }]);
+    const inbox = await ana.send("GET", `/api/v1/households/${casa.id}/notifications`);
+    expect(inbox.json.items[0].body.replace(/\s/g, " ")).toBe("29,98 € en «Gimnasio»");
+  });
+
+  it("RF-GAS-60 CA6, RF-NUC-94: «Gastos nuevos» apagado calla también los de las series", async () => {
+    await h.phone(berta);
+    expect((await h.prefer(berta, casa.id, { rows: [{ scope: TYPE, push: false }] })).status).toBe(200);
+    await create(ana, { split: equal(berta), recurrence: { unit: "WEEK" } });
+    await materializeAt(7, "10:05");
+    expect((await recurred()).find((row) => row.recipientMemberId === h.memberOf(casa, berta))).toMatchObject({ pushStatus: "SKIPPED" });
   });
 });
