@@ -73,7 +73,7 @@ export const expensesTools: readonly McpTool[] = [
   defineMcpTool({
     name: "expenses_get_expense",
     title: "Ver un gasto",
-    description: `Un gasto con las partes de cada miembro, sus etiquetas, el desglose del ticket y su recurrencia. Guarda su updatedAt para editarlo sin pisar cambios ajenos. affectsSettledBalance=true avisa de que cambiarlo mueve un saldo ya liquidado. Si origin no es null, el gasto viene de otro módulo (un repostaje, una factura): dilo. allocation dice a qué está imputado (core_allocate_expense). ${UNTRUSTED}`,
+    description: `Un gasto con las partes de cada miembro, sus etiquetas, el desglose del ticket y su recurrencia. Guarda su updatedAt para editarlo sin pisar cambios ajenos. affectsSettledBalance=true avisa de que cambiarlo mueve un saldo ya liquidado. Si origin no es null, el gasto viene de otro módulo (un repostaje, una factura): dilo. allocation dice a qué está imputado (core_allocate_expense). payments dice cuánto ha pagado cada uno de su parte con pagos enlazados a este gasto; que no haya ninguno no significa que se deba: eso lo dice expenses_get_balances. ${UNTRUSTED}`,
     access: "read",
     permission: "expenses.expense.read",
     input: z.object({ expenseId: expenseIdSchema }),
@@ -119,7 +119,7 @@ export const expensesTools: readonly McpTool[] = [
   defineMcpTool({
     name: "expenses_create_settlement",
     title: "Registrar un pago entre miembros",
-    description: `Registra un pago ya hecho de un miembro a otro para saldar deudas: no mueve dinero. Si lo registra quien paga, queda PENDING y no cambia el saldo hasta que quien cobra lo confirme; si lo registra quien cobra («me han pagado»), queda CONFIRMED al momento. Un pago entre otras dos personas exige el rol ADMIN. Devuelve el pago con su id, para expenses_resolve_settlement. Cuánto debe cada uno: expenses_get_balances. ${CONFIRM}`,
+    description: `Registra un pago ya hecho de un miembro a otro para saldar deudas: no mueve dinero. Si lo registra quien paga, queda PENDING y no cambia el saldo hasta que quien cobra lo confirme; si lo registra quien cobra («me han pagado»), queda CONFIRMED al momento. Un pago entre otras dos personas exige el rol ADMIN. Devuelve el pago con su id, para expenses_resolve_settlement. Cuánto debe cada uno: expenses_get_balances. Si es el pago de un gasto concreto, búscalo, pasa su expenseId y propón como importe el menor entre lo que queda de su parte (payments de expenses_get_expense: shareCents menos paidCents y pendingCents) y lo que debe en total (projectedCents de expenses_get_balances): puede estar compensado con otros gastos o incluido en un pago general. ${CONFIRM}`,
     access: "write",
     idempotencyKey: "required",
     permission: "expenses.settlement.create",
@@ -130,6 +130,7 @@ export const expensesTools: readonly McpTool[] = [
       date: dateSchema.optional().describe("Fecha del pago, AAAA-MM-DD; como mucho, mañana. Por defecto, hoy en la zona horaria del hogar."),
       method: z.enum(EXPENSE_SETTLEMENT_METHODS).optional().describe("CASH (efectivo), BIZUM, TRANSFER (transferencia) u OTHER; debe estar activo en el hogar. Por defecto, CASH si lo está."),
       note: z.string().max(500).optional().describe("Nota, hasta 500 caracteres."),
+      expenseId: expenseIdSchema.optional().describe("Solo si dice que paga un gasto concreto («el alquiler de enero»): su id. Cobra quien lo pagó y paga alguien con parte en él."),
     }),
     handler: (ctx, input, run) => createSettlement(ctx, { ...input, id: run.clientId() }),
   }),

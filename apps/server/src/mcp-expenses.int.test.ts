@@ -373,6 +373,20 @@ describe.skipIf(!integrationDatabaseAvailable())("herramientas MCP de Gastos (Po
     expect((await mcp.ok<SettlementList>(ana.key, "expenses_list_settlements", { householdId, limit: 3, cursor: page.nextCursor })).items).toHaveLength(1);
   });
 
+  it("RF-GAS-79 (MCP): un pago se enlaza con su gasto y el gasto dice cuánto se ha pagado", async () => {
+    const { householdId, ana, luis } = await scene();
+    const expense = await mcp.ok<Expense>(ana.key, "expenses_create_expense", {
+      householdId,
+      description: "Alquiler",
+      amountCents: 1000,
+      split: { strategy: "EQUAL", participants: [{ memberId: ana.memberId }, { memberId: luis.memberId }] },
+      idempotencyKey: newKey(),
+    });
+    const paid = await mcp.ok<Settlement>(ana.key, "expenses_create_settlement", { householdId, fromMemberId: luis.memberId, toMemberId: ana.memberId, amountCents: 500, expenseId: expense.id, idempotencyKey: newKey() });
+    expect(paid).toMatchObject({ status: "CONFIRMED", expense: { id: expense.id, description: "Alquiler" } });
+    expect((await mcp.ok<Expense>(ana.key, "expenses_get_expense", { householdId, expenseId: expense.id })).payments).toMatchObject([{ memberId: luis.memberId, shareCents: 500, paidCents: 500, pendingCents: 0 }]);
+  });
+
   it("RF-GAS-58: resolver un pago con un campo que no corresponde a la acción es un error de validación y no lo toca", async () => {
     const { householdId, ana, luis, settlement } = await scene();
     const before = await stored(householdId);

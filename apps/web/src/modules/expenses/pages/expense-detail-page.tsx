@@ -13,6 +13,7 @@ import { can, type HouseholdView, type WebRegistry } from "@/core/household";
 import { Button, Card, ConfirmDialog } from "@/ui";
 import { ColorDot } from "../components/color-dot";
 import { ExpenseAllocationRow } from "../components/expense-allocation";
+import { ExpensePaymentState } from "../components/expense-payments";
 import { GuardianCharges } from "../components/guardian-charges";
 import { OriginValue, useOriginTitle } from "../components/origin-value";
 import { DuplicateNotice, PurchaseDetails } from "../components/purchase-fields";
@@ -83,6 +84,11 @@ export function ExpenseDetailPage({ household, registry, expenseId, onRemoved }:
   const order = members.data?.items.map((member) => member.id) ?? [];
   const groups = groupLinesByAssignees(lines, order);
   const linesTotal = lines.reduce((sum, line) => sum + line.totalCents, 0);
+  const payments = data.payments ?? [];
+  const people = (members.data?.items ?? []).map((member) => ({ memberId: member.id, displayName: member.displayName, status: member.status === "ACTIVE" ? "ACTIVE" : "FORMER" }));
+  // Un tutor puede pagar sin tener parte propia: su fila va aparte.
+  const paymentOf = (memberId: string) => payments.find((payment) => payment.memberId === memberId);
+  const withoutSplit = payments.filter((payment) => !data.splits.some((split) => split.memberId === payment.memberId));
   const names = (memberIds: readonly string[]) => memberIds.map(name).join(", ");
 
   return (
@@ -211,11 +217,21 @@ export function ExpenseDetailPage({ household, registry, expenseId, onRemoved }:
       <Card title={t("expenses.detail.split")}>
         <p className="text-sm text-muted">{data.splitSummary}</p>
         <ul className="flex flex-col gap-1" data-testid="expense-splits">
-          {data.splits.map((split) => (
-            <li key={split.memberId} className="flex flex-wrap items-center justify-between gap-x-3 text-sm" data-member={name(split.memberId)}>
-              <span>{name(split.memberId)}</span>
-              <span className="tabular-nums">{money(split.amountCents, data.currency)}</span>
-              {split.chargedTo ? <GuardianCharges charges={split.chargedTo} currency={data.currency} name={name} /> : null}
+          {data.splits.map((split) => {
+            const payment = paymentOf(split.memberId);
+            return (
+              <li key={split.memberId} className="flex flex-wrap items-center justify-between gap-x-3 text-sm" data-member={name(split.memberId)}>
+                <span>{name(split.memberId)}</span>
+                <span className="tabular-nums">{money(split.amountCents, data.currency)}</span>
+                {split.chargedTo ? <GuardianCharges charges={split.chargedTo} currency={data.currency} name={name} /> : null}
+                {payment ? <ExpensePaymentState household={household} expense={data} payment={payment} people={people} /> : null}
+              </li>
+            );
+          })}
+          {withoutSplit.map((payment) => (
+            <li key={payment.memberId} className="flex flex-wrap items-center justify-between gap-x-3 text-sm" data-member={name(payment.memberId)}>
+              <span>{name(payment.memberId)}</span>
+              <ExpensePaymentState household={household} expense={data} payment={payment} people={people} />
             </li>
           ))}
         </ul>
@@ -328,6 +344,7 @@ export function ExpenseDetailPage({ household, registry, expenseId, onRemoved }:
         {data.origin ? <p data-testid="expense-origin-delete-note">{t("expenses.detail.originDeleteNote")}</p> : null}
         {data.allocation ? <p data-testid="expense-allocation-delete-note">{t("expenses.allocation.deleteNote", { title: allocatedTo })}</p> : null}
         {data.affectsSettledBalance ? <SettledBalanceNotice action="delete" /> : null}
+        {payments.some((payment) => payment.pendingCents > 0) ? <p data-testid="expense-pending-payment-note">{t("expenses.detail.deletePendingPayment")}</p> : null}
         <ExpenseDocumentsNotice count={data.documentCount} />
         {remove.isError ? (
           <p role="alert" className="text-danger">

@@ -14,7 +14,8 @@ import { useMoney } from "../components/use-money";
 /**
  * Detalle de un pago (RF-GAS-43): importe, estado, de quién a quién, fecha, método, quién lo
  * registró y quién lo resolvió (RF-GAS-41 CA1), con las acciones que la API me permite. Es
- * el destino de los avisos de pago. No hay «gastos cubiertos»: un pago es a cuenta.
+ * el destino de los avisos de pago. Si se registró para pagar un gasto, lo enlaza (RF-GAS-79); no hay «gastos
+ * cubiertos» deducidos: un pago sin enlazar es a cuenta.
  */
 export function SettlementDetailPage({ household, settlementId }: { household: HouseholdView; settlementId: string }) {
   const t = useTranslations();
@@ -75,6 +76,16 @@ export function SettlementDetailPage({ household, settlementId }: { household: H
               <dd>{labels.method(data.method)}</dd>
             </>
           )}
+          {data.expense ? (
+            <>
+              <dt className="text-muted">{t("expenses.settlements.expense")}</dt>
+              <dd className="min-w-0 break-words" data-testid="settlement-expense">
+                <Link to="/h/$householdId/expenses/$expenseId" params={{ householdId: household.id, expenseId: data.expense.id }} className="text-primary hover:underline">
+                  {data.expense.description}
+                </Link>
+              </dd>
+            </>
+          ) : null}
           <dt className="text-muted">{t("expenses.settlements.registeredBy")}</dt>
           <dd data-testid="settlement-registered-by">{data.origin === "CLOSING" ? t("expenses.settlements.registeredByClosing") : name(data.createdByMemberId)}</dd>
           {data.resolvedAt ? (

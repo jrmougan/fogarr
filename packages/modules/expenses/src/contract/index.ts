@@ -141,6 +141,7 @@ const SETTLEMENT_INPUT_ERRORS = {
   SETTLEMENT_SELF: unprocessable("No se puede saldar con uno mismo"),
   SETTLEMENT_MEMBER_INVALID: unprocessable("Quien paga y quien cobra deben ser miembros del hogar"),
 } as const;
+const SETTLEMENT_EXPENSE_INVALID = unprocessable("Ese gasto no se puede pagar con este pago");
 
 const SETTLEMENT_NOT_PENDING = { status: 409, message: "La liquidación ya está resuelta" } as const;
 const SETTLEMENT_NOT_CONFIRMED = { status: 409, message: "Solo se puede anular una liquidación confirmada" } as const;
@@ -263,7 +264,7 @@ export const expensesContract = {
     // Como deudor o receptor propios; entre terceros el servicio exige `expenses.settlement.manage`.
     create: base
       .meta({ module: "expenses", permission: "expenses.settlement.create", since: 13 })
-      .errors({ ...SETTLEMENT_INPUT_ERRORS, INVALID_ID: EXPENSE_INPUT_ERRORS.INVALID_ID })
+      .errors({ ...SETTLEMENT_INPUT_ERRORS, SETTLEMENT_EXPENSE_INVALID, INVALID_ID: EXPENSE_INPUT_ERRORS.INVALID_ID })
       .route({ method: "POST", path: householdRoute("/expenses/settlements"), successStatus: 201, summary: "Declara un pago entre dos miembros" })
       .input(householdParams.extend(settlementCreateInputSchema.shape))
       .output(settlementSchema),

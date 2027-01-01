@@ -313,3 +313,31 @@ test("RF-GAS-03, RF-GAS-06, RF-GAS-07 (web): `?household=personal` lleva al hoga
 
   expect(problems).toEqual([]);
 });
+
+test("RF-GAS-79 (web): pagar solo un gasto desde su detalle: queda «Pagado», el saldo baja en su parte y el pago enlaza el gasto", async ({ page }, testInfo) => {
+  const problems: string[] = [];
+  watchCsp(page, problems);
+  const home = await createHome(page, `Alquiler ${testInfo.project.name} ${testInfo.retry}`);
+  await addManagedMember(page, home, "Nico");
+  await addSharedExpense(page, home);
+  await addSharedExpense(page, home);
+
+  await page.getByTestId("expenses-list").locator("[data-expense]").first().getByRole("link").click();
+  const row = page.getByTestId("expense-splits").locator('[data-member="Nico"]');
+  await row.getByRole("button", { name: "Me han pagado" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel(/^Importe/)).toHaveValue("15,00");
+  await dialog.getByRole("button", { name: "Registrar pago" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row.getByTestId("expense-payment-state")).toHaveText("Pagado");
+  await expect(row.getByRole("button")).toHaveCount(0);
+
+  await page.goto(`${home}/expenses/balances`);
+  await expect(balanceOf(page, "Nico")).toHaveText(eur("-15,00"));
+  await page.goto(`${home}/expenses/settlements`);
+  await expect(page.getByTestId("settlements-list").locator("li")).toContainText("por «Compra e2e»");
+  await page.getByTestId("settlements-list").locator("li").getByRole("link").click();
+  await page.getByTestId("settlement-expense").getByRole("link").click();
+  await expect(page.getByTestId("expense-detail")).toBeVisible();
+  expect(problems).toEqual([]);
+});

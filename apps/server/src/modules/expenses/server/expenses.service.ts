@@ -39,7 +39,7 @@ import { alreadyRecurring, createSeriesFromExpense, endSeriesIn, recurrenceOf, v
 import { loadGuardians, loadMembers, loadProfiles, type HouseholdMember } from "./members";
 import { readSettings } from "./settings.service";
 import { alreadyShared } from "./shared-trail";
-import { settlementsForTimeline } from "./settlements.service";
+import { paymentsOfExpense, settlementsForTimeline } from "./settlements.service";
 import { closeReview, pendingReviewFor, requestBackgroundScan } from "./receipt-scan-requests.service";
 
 // Servicios de gastos (docs/spec/02-gastos.md, apartados 3.1 y 3.2): funciones públicas
@@ -197,7 +197,10 @@ async function toExpenseDetail(ctx: HouseholdContext, db: TenantDb, row: Expense
   // La lectura hecha en segundo plano que quien la pidió aún no ha revisado (RF-GAS-75 CA2).
   expense.pendingReceiptReview = await pendingReviewFor(ctx, db, row);
   // ¿Editarlo o borrarlo movería un saldo ya liquidado? (RF-GAS-04 CA6, RF-GAS-05 CA5).
-  if (ctx.can("expenses.settlement.read")) expense.affectsSettledBalance = await coveredBySettlement(db, row);
+  if (ctx.can("expenses.settlement.read")) {
+    expense.affectsSettledBalance = await coveredBySettlement(db, row);
+    expense.payments = await paymentsOfExpense(db, row);
+  }
   // Se borran con él: quien vaya a borrarlo debe saber cuántos (RF-GAS-05 CA7).
   expense.documentCount = (await countDocumentsOf(db, expenseRef(row.id), [row.id])).get(row.id) ?? 0;
   expense.possibleDuplicateId = await possibleDuplicateOf(db, row);

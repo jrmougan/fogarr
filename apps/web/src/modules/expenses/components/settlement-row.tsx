@@ -73,6 +73,7 @@ export function SettlementRow({ householdId, settlement, sentence, children }: {
           <span className="truncate text-sm text-muted">
             {/* De un pago propuesto nadie ha elegido el método todavía. */}
             {date(settlement.date)} · {isProposed(settlement) ? t("expenses.settlements.closing") : labels.method(settlement.method)} · <span data-testid="settlement-status">{labels.status(settlement.status, settlement.origin)}</span>
+            {settlement.expense ? ` · ${t("expenses.settlements.forExpense", { description: settlement.expense.description })}` : null}
           </span>
         </span>
         <span className={cn("font-semibold tabular-nums", dimmed ? "text-muted line-through" : "")}>{money(settlement.amountCents, settlement.currency)}</span>

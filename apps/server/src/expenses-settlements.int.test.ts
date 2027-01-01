@@ -717,7 +717,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: liquidaciones, saldos 
       const detail = await eva.get(home.E(`/settlements/${String(third["id"])}`));
       expect(detail.status).toBe(200);
       expect(Object.keys(detail.json ?? {}).sort()).toEqual(
-        ["amountCents", "can", "createdAt", "createdByMemberId", "currency", "date", "fromMemberId", "id", "method", "note", "origin", "rejectionReason", "resolvedAt", "resolvedByMemberId", "status", "toMemberId", "updatedAt"].sort(),
+        ["amountCents", "can", "createdAt", "createdByMemberId", "currency", "date", "expense", "fromMemberId", "id", "method", "note", "origin", "rejectionReason", "resolvedAt", "resolvedByMemberId", "status", "toMemberId", "updatedAt"].sort(),
       );
       expect(detail.json).toMatchObject({ amountCents: 300, status: "REJECTED", origin: "DECLARED", fromMemberId: home.m.carlos, toMemberId: home.m.eva, date: day(-2), method: "CASH", createdByMemberId: home.m.carlos, resolvedByMemberId: home.m.eva, rejectionReason: "No" });
       expect((await ana.get(home.E(`/settlements/${createId()}`))).status).toBe(404);
@@ -1181,6 +1181,81 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: liquidaciones, saldos 
       for (const user of [carlos, stranger]) expect((await act(home, user, pending["id"], "void")).status, user.name).toBe(403);
       expect((await act(home, dani, pending["id"], "void")).status).toBe(200);
       await assertInvariants(home);
+    });
+
+    it("RF-GAS-79: pagar solo el alquiler: el gasto dice lo pagado y lo pendiente, el pago y sus avisos dicen de qué gasto son, y el saldo se calcula igual", async () => {
+      const home = await newHome("Alquiler");
+      const { m } = home;
+      await owe(home, m.carlos, m.ana, 9477);
+      const split = { strategy: "EQUAL", participants: [{ memberId: m.ana }, { memberId: m.carlos }] };
+      const rent = await expense(home, ana, { description: "Alquiler", amountCents: 70646, split });
+      const paymentsOf = async () => (await carlos.get(home.E(`/expenses/${String(rent["id"])}`))).json?.["payments"];
+      const state = (paidCents: number, pendingCents: number, shareCents = 35323) => [{ memberId: m.carlos, shareCents, paidCents, pendingCents }];
+      expect(rent["payments"]).toEqual(state(0, 0));
+
+      const id = createId();
+      const body = { id, toMemberId: m.ana, amountCents: 20000, expenseId: rent["id"] };
+      const declared = await settle(home, carlos, body);
+      expect(declared).toMatchObject({ status: "PENDING", expense: { id: rent["id"], description: "Alquiler" } });
+      // Reenviarlo no lo duplica; con otro gasto es otra cosa.
+      expect((await settle(home, carlos, body))["id"]).toBe(id);
+      expect((await carlos.send("POST", home.E("/settlements"), { ...body, expenseId: createId() })).status).toBe(409);
+      expect(await paymentsOf()).toEqual(state(0, 20000));
+      expect((await notificationsOf(home, ana)).map((item) => String(item["body"]).replace(/\s/g, " "))).toEqual(["Carlos dice que te ha pagado 200,00 € por «Alquiler»"]);
+      expect((await act(home, ana, id, "confirm")).status).toBe(200);
+      const received = await settle(home, ana, { fromMemberId: m.carlos, toMemberId: m.ana, amountCents: 15323, expenseId: rent["id"] });
+      expect(received).toMatchObject({ status: "CONFIRMED" });
+      expect((await notificationsOf(home, carlos)).map((item) => String(item["body"]).replace(/\s/g, " "))).toContain("Ana ha confirmado tu pago de 153,23 € por «Alquiler»");
+      expect(await paymentsOf()).toEqual(state(35323, 0));
+      // Queda por pagar el resto, y nada más.
+      expect(await balances(home)).toEqual({ [m.ana]: 9477, [m.carlos]: -9477 });
+      const linked = { expense: { id: rent["id"], description: "Alquiler" } };
+      expect((await ana.get(home.E("/settlements"))).json?.["items"]).toMatchObject([linked, linked]);
+
+      // Editar el gasto no toca los pagos; anular uno, sí cuenta; borrarlo los deja sin enlace.
+      expect((await ana.send("PATCH", home.E(`/expenses/${String(rent["id"])}`), { amountCents: 80000, split })).status).toBe(200);
+      expect(await paymentsOf()).toEqual(state(35323, 0, 40000));
+      expect((await act(home, ana, received["id"], "void")).status).toBe(200);
+      expect(await paymentsOf()).toEqual(state(20000, 0, 40000));
+      await assertInvariants(home);
+      const before = await balances(home);
+      expect((await ana.send("DELETE", home.E(`/expenses/${String(rent["id"])}`))).status).toBe(200);
+      expect((await ana.get(home.E(`/settlements/${id}`))).json).toMatchObject({ status: "CONFIRMED", expense: null, amountCents: 20000 });
+      expect(await balances(home)).toEqual({ [m.ana]: (before[m.ana] ?? 0) - 40000, [m.carlos]: (before[m.carlos] ?? 0) + 40000 });
+      await assertInvariants(home);
+    });
+
+    it("RF-GAS-79 CA5 (gastos cruzados): una compra de quien debe se descuenta del alquiler sin liquidarla; pagando el neto quedan en paz y el mes siguiente solo se debe lo nuevo", async () => {
+      const home = await newHome("Cruzados");
+      const { m } = home;
+      const split = { strategy: "EQUAL", participants: [{ memberId: m.ana }, { memberId: m.carlos }] };
+      const january = await expense(home, ana, { description: "Alquiler enero", amountCents: 70646, split });
+      await expense(home, carlos, { description: "Compra", amountCents: 12000, split });
+      expect(await balances(home)).toEqual({ [m.ana]: 29323, [m.carlos]: -29323 });
+      await settle(home, ana, { fromMemberId: m.carlos, toMemberId: m.ana, amountCents: 29323, expenseId: january["id"] });
+      expect(await balances(home)).toEqual({});
+      await expense(home, ana, { description: "Alquiler febrero", amountCents: 70646, split });
+      expect(await balances(home)).toEqual({ [m.ana]: 35323, [m.carlos]: -35323 });
+      await assertInvariants(home);
+    });
+
+    it("RF-GAS-79 CA3: un pago solo se enlaza si lo cobra quien pagó el gasto y lo paga quien tiene parte; un gasto de otro hogar da el mismo error y no escribe nada", async () => {
+      const home = await newHome("Enlaces A");
+      const other = await newHome("Enlaces B");
+      const { m } = home;
+      const own = await owe(home, m.carlos, m.ana, 5000);
+      const foreign = await owe(other, other.m.carlos, other.m.ana, 5000);
+      for (const body of [
+        { fromMemberId: m.carlos, toMemberId: m.dani, expenseId: own["id"] },
+        { fromMemberId: m.dani, toMemberId: m.ana, expenseId: own["id"] },
+        { fromMemberId: m.ana, toMemberId: m.carlos, expenseId: own["id"] },
+        { fromMemberId: m.carlos, toMemberId: m.ana, expenseId: foreign["id"] },
+        { fromMemberId: m.carlos, toMemberId: m.ana, expenseId: createId() },
+      ]) {
+        const reply = await ana.send("POST", home.E("/settlements"), { ...body, amountCents: 100 });
+        expect([reply.status, reply.json?.["code"]], reply.text).toEqual([422, "SETTLEMENT_EXPENSE_INVALID"]);
+      }
+      expect((await ana.get(home.E("/settlements"))).json?.["items"]).toEqual([]);
     });
 
     it("RNF-NUC-01 (liquidaciones, identificadores cruzados): un miembro de otro hogar como pagador o receptor se rechaza, y una liquidación de otro hogar del MISMO usuario responde 404 sin cambiar nada", async () => {

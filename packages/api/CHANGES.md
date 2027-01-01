@@ -6,6 +6,14 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 62
+
+Pago de un gasto concreto (`docs/cambios/2027-01-01-pago-de-un-gasto.md`; RF-GAS-79).
+
+- `settlements.create` admite `expenseId`: 422 `SETTLEMENT_EXPENSE_INVALID` si el pago no encaja con ese gasto.
+- `Settlement` gana `expense` (`{ id, description }` o nulo).
+- `Expense` gana `payments` al leer uno solo, al crearlo y al editarlo: lo pagado y lo pendiente de la parte de cada uno.
+
 ## Revisión 61
 
 Aviso de gasto nuevo (`docs/cambios/2026-12-31-aviso-de-gasto-nuevo.md`; RF-GAS-60 CA5 y RF-NUC-94).

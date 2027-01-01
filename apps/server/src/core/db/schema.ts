@@ -979,6 +979,7 @@ export interface ExpensesSettlement {
   createdByMemberId: string | null;
   currency: string;
   date: string;
+  expenseId: string | null;
   fromMemberId: string;
   householdId: string;
   id: string;

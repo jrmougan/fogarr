@@ -3,6 +3,7 @@ import type { Page } from "@fogarr/core/contract";
 import { isPlainDate, todayIn } from "@fogarr/core/lib/dates";
 import { createId, isClientId } from "@fogarr/core/lib/ids";
 import { formatMoney } from "@fogarr/core/lib/money";
+import { debtorsOf, expensePayments, type ExpensePayment, type PayableExpense } from "@fogarr/module-expenses/domain/expense-payments";
 import { latestExpenseDate } from "@fogarr/module-expenses/domain/policy";
 import {
   canCreateSettlement,
@@ -24,15 +25,17 @@ import type { HouseholdContext } from "@/core/kernel";
 import { notify } from "@/core/notifications";
 import { requirePermission } from "@/core/permissions";
 import { ExpenseInputError, isUniqueViolation } from "./errors";
+import { findExpense } from "./expenses.repo";
 import { rebalancePayment } from "./guardians.service";
 import { publishSettlementLedger } from "./ledger";
 import { loadMembers, type HouseholdMember } from "./members";
+import { noticeDescription } from "./notice-description";
 import { readSettings } from "./settings.service";
 import { cancelSettlementEmail, settlementRef } from "./settlement-notices";
 
 // Liquidaciones (docs/spec/02-gastos.md, apartado 3.5): pagos a cuenta entre dos miembros.
-// Modelo de saldo corrido: un pago reduce la deuda neta, no salda gastos concretos, y solo
-// mueve el saldo cuando está CONFIRMADO. Toda escritura empieza por `requirePermission`,
+// Modelo de saldo corrido: un pago reduce la deuda neta; si se enlaza con un gasto (RF-GAS-79), el
+// enlace solo informa. Y solo mueve el saldo cuando está CONFIRMADO. Toda escritura empieza por `requirePermission`,
 // ocurre en UNA transacción (fila, asiento del libro mayor, evento con actividad y aviso) y
 // cambia de estado con una actualización condicional: de dos resoluciones simultáneas, una
 // gana y la otra recibe 409.
@@ -52,6 +55,7 @@ const COLUMNS = [
   "status",
   "origin",
   "note",
+  "expenseId",
   "rejectionReason",
   "createdByMemberId",
   "resolvedByMemberId",
@@ -62,8 +66,16 @@ const COLUMNS = [
 
 type SettlementRow = Awaited<ReturnType<typeof findSettlement>> & {};
 
+/** Las columnas de un pago y la descripción del gasto que se paga con él (RF-GAS-79). */
+function selectSettlements(db: TenantDb) {
+  return db
+    .selectFrom("expenses_settlement")
+    .select(COLUMNS)
+    .select((eb) => eb.selectFrom("expenses_expense").select("expenses_expense.description").whereRef("expenses_expense.id", "=", "expenses_settlement.expenseId").as("expenseDescription"));
+}
+
 function findSettlement(db: TenantDb, id: string) {
-  return db.selectFrom("expenses_settlement").select(COLUMNS).where("id", "=", id).executeTakeFirst();
+  return selectSettlements(db).where("id", "=", id).executeTakeFirst();
 }
 
 /**
@@ -72,7 +84,7 @@ function findSettlement(db: TenantDb, id: string) {
  */
 async function lockSettlement(tx: TenantDb, id: string) {
   await tx.selectFrom("core_household").select("id").forKeyShare().execute();
-  return tx.selectFrom("expenses_settlement").select(COLUMNS).where("id", "=", id).forUpdate().executeTakeFirst();
+  return selectSettlements(tx).where("id", "=", id).forUpdate().executeTakeFirst();
 }
 
 const NO_CAPABILITIES: SettlementCapabilities = { update: false, cancel: false, confirm: false, reject: false, void: false };
@@ -108,6 +120,7 @@ function toSettlement(ctx: HouseholdContext, row: SettlementRow, members: Readon
     status: row.status,
     origin: row.origin,
     note: row.note,
+    expense: row.expenseId !== null && row.expenseDescription !== null ? { id: row.expenseId, description: row.expenseDescription } : null,
     rejectionReason: row.rejectionReason,
     createdByMemberId: row.createdByMemberId,
     resolvedByMemberId: row.resolvedByMemberId,
@@ -127,7 +140,7 @@ async function membersById(db: TenantDb): Promise<Map<string, HouseholdMember>> 
 
 /** Historial por fecha descendente (y, a igualdad, por `id`), paginado por cursor; filtra por estado. */
 export async function listSettlements(ctx: HouseholdContext, input: SettlementListInput): Promise<Page<Settlement>> {
-  let query = ctx.db.selectFrom("expenses_settlement").select(COLUMNS);
+  let query = selectSettlements(ctx.db);
   if (input.status?.length) query = query.where("status", "in", input.status);
   const [rows, members] = await Promise.all([
     keysetPage(query, {
@@ -158,7 +171,7 @@ export async function settlementsForTimeline(
   ctx: HouseholdContext,
   range: { after?: string | undefined; upTo?: string | undefined; from?: string | undefined; to?: string | undefined; fromMemberId?: string | undefined },
 ): Promise<Settlement[]> {
-  let query = ctx.db.selectFrom("expenses_settlement").select(COLUMNS).where("status", "in", ["PENDING", "CONFIRMED"]);
+  let query = selectSettlements(ctx.db).where("status", "in", ["PENDING", "CONFIRMED"]);
   if (range.after) query = query.where("date", ">", range.after);
   if (range.upTo) query = query.where("date", "<=", range.upTo);
   if (range.from) query = query.where("date", ">=", range.from);
@@ -204,10 +217,19 @@ export function defaultMethod(enabled: readonly SettlementMethod[]): SettlementM
 // ---------------------------------------------------------------------------------------
 // Avisos (apartado 8.4) y eventos (apartado 9)
 
+type NoticeRow = Pick<SettlementRow, "amountCents" | "currency" | "expenseDescription">;
+
 /** Parámetros de un aviso: el nombre se guarda por identificador de miembro y el importe ya formateado. */
-function noticeParams(ctx: HouseholdContext, memberId: string, row: { amountCents: number; currency: string }) {
-  return { name: { member: memberId }, amount: formatMoney(row.amountCents, row.currency, ctx.household.locale) };
+function noticeParams(ctx: HouseholdContext, memberId: string, row: NoticeRow) {
+  return {
+    name: { member: memberId },
+    amount: formatMoney(row.amountCents, row.currency, ctx.household.locale),
+    ...(row.expenseDescription === null ? {} : { expense: noticeDescription(row.expenseDescription) }),
+  };
 }
+
+/** El texto dice qué gasto se paga, si lo hay (RF-GAS-79 CA6). */
+const bodyOf = (row: NoticeRow) => (row.expenseDescription === null ? "body" : "bodyForExpense");
 
 /**
  * «{nombre} dice que te ha pagado {importe}», al receptor. Quien actúa nunca se avisa a sí
@@ -229,7 +251,7 @@ async function notifyRequested(ctx: HouseholdContext, tx: TenantDb, row: Settlem
       type: "expenses.settlement.requested",
       recipients: [row.toMemberId],
       titleKey: `expenses.notifications.${key}.title`,
-      bodyKey: `expenses.notifications.${key}.body`,
+      bodyKey: `expenses.notifications.${key}.${bodyOf(row)}`,
       params: noticeParams(ctx, row.fromMemberId, row),
       ref: settlementRef(row.id),
       dedupeKey: edited ? `expenses.settlement:${row.id}:requested:${row.updatedAt.toISOString()}` : `expenses.settlement:${row.id}:requested`,
@@ -268,7 +290,7 @@ async function notifyResolved(ctx: HouseholdContext, tx: TenantDb, row: Settleme
       type: `expenses.settlement.${outcome}`,
       recipients: [row.fromMemberId],
       titleKey: `expenses.notifications.${key}.title`,
-      bodyKey: `expenses.notifications.${key}.body`,
+      bodyKey: `expenses.notifications.${key}.${bodyOf(row)}`,
       // El motivo del rechazo no viaja en el aviso.
       params: noticeParams(ctx, ctx.member.id, row),
       ref: settlementRef(row.id),
@@ -295,6 +317,7 @@ function sameCreation(existing: SettlementRow, input: SettlementCreateInput): bo
   if (input.fromMemberId !== undefined && existing.fromMemberId !== input.fromMemberId) return false;
   if (input.date !== undefined && existing.date !== input.date) return false;
   if (input.method !== undefined && existing.method !== input.method) return false;
+  if (input.expenseId !== undefined && existing.expenseId !== input.expenseId) return false;
   if (input.note !== undefined && existing.note !== (input.note?.trim() || null)) return false;
   return true;
 }
@@ -375,6 +398,8 @@ async function insertSettlement(
   input: SettlementCreateInput,
   { fromMemberId, toMemberId, amountCents, date, note }: { fromMemberId: string; toMemberId: string; amountCents: number; date: string; note: string | null },
 ): Promise<Settlement> {
+  // El gasto, antes que el hogar: el orden de bloqueo de todo Gastos (`locks.ts`).
+  if (input.expenseId !== undefined) await assertPaysExpense(tx, input.expenseId, { fromMemberId, toMemberId });
   const members = await membersById(tx);
   // Deudor y receptor son miembros de ESTE hogar, sigan en él o no (un ex miembro con saldo
   // pendiente se puede saldar). Un miembro de otro hogar no existe aquí.
@@ -400,6 +425,7 @@ async function insertSettlement(
       method,
       status,
       note,
+      expenseId: input.expenseId ?? null,
       createdByMemberId: ctx.member.id,
       resolvedByMemberId: confirmed ? ctx.member.id : null,
       resolvedAt: confirmed ? ctx.now : null,
@@ -420,6 +446,24 @@ async function insertSettlement(
   }
   if (confirmed) await rebalancePayment(tx, row, true, ctx.now);
   return toSettlement(ctx, row, members);
+}
+
+/**
+ * ¿Encaja el pago con el gasto que dice pagar (RF-GAS-79 CA3)? Cobra quien lo pagó y paga quien responde de una parte.
+ * Un gasto de otro hogar no existe aquí y da el mismo error. La fila queda bloqueada: nadie lo cambia entretanto.
+ */
+async function assertPaysExpense(tx: TenantDb, expenseId: string, pair: { fromMemberId: string; toMemberId: string }): Promise<void> {
+  await tx.selectFrom("expenses_expense").select("id").where("id", "=", expenseId).forShare().execute();
+  const expense = await findExpense(tx, expenseId);
+  if (!expense || expense.paidByMemberId !== pair.toMemberId || !debtorsOf(expense).some((debtor) => debtor.memberId === pair.fromMemberId)) {
+    throw new ExpenseInputError("SETTLEMENT_EXPENSE_INVALID", "Ese gasto no se puede pagar con este pago");
+  }
+}
+
+/** Lo pagado de un gasto, por miembro, con los pagos enlazados (RF-GAS-79 CA2). */
+export async function paymentsOfExpense(db: TenantDb, expense: PayableExpense & { id: string }): Promise<ExpensePayment[]> {
+  const linked = await db.selectFrom("expenses_settlement").select(["fromMemberId", "toMemberId", "amountCents", "status"]).where("expenseId", "=", expense.id).where("status", "in", ["PENDING", "CONFIRMED"]).execute();
+  return expensePayments(expense, linked);
 }
 
 /**

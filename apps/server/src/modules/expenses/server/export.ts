@@ -76,7 +76,7 @@ export const expensesExporter = tableExporter({
       as: "settlements",
       entity: "settlement",
       columns: [
-        "id", "date", "fromMemberId", "toMemberId", "amountCents", "currency", "method", "note", "status", "origin", "rejectionReason",
+        "id", "date", "fromMemberId", "toMemberId", "amountCents", "currency", "method", "note", "status", "origin", "expenseId", "rejectionReason",
         "resolvedAt", "resolvedByMemberId", "createdByMemberId", "createdAt", "updatedAt",
       ],
     }),

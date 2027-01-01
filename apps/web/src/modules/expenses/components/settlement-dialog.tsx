@@ -28,6 +28,8 @@ export interface SettlementDraft {
   amountCents?: number;
   /** En `edit`, la liquidación que se cambia. */
   settlement?: Settlement;
+  /** Gasto que se paga (RF-GAS-79): las dos personas quedan fijas. */
+  expense?: { id: string; description: string };
 }
 
 /**
@@ -54,12 +56,14 @@ interface SettlementDialogProps {
   people: readonly SettlementPerson[];
   currency: string;
   draft: SettlementDraft;
+  /** Lo que debe en total cada uno: por encima se avisa de que el saldo cambia de lado. Al cambiar un pago no se usa. */
+  debts?: ReadonlyMap<string, number>;
   onClose(): void;
 }
 
-function SettlementDialogBody({ household, people, currency, draft, onClose, onReload }: SettlementDialogProps & { onReload(): void }) {
+function SettlementDialogBody({ household, people, currency, draft, debts, onClose, onReload }: SettlementDialogProps & { onReload(): void }) {
   const t = useTranslations();
-  const { decimal } = useMoney();
+  const { decimal, money } = useMoney();
   const info = useHousehold(household.id);
   const settings = useExpensesSettings(household.id);
   const actions = useSettlementActions();
@@ -93,20 +97,23 @@ function SettlementDialogBody({ household, people, currency, draft, onClose, onR
   const samePerson = from !== "" && from === to;
   const ready = from !== "" && to !== "" && !samePerson && amountCents !== null && chosenMethod !== "" && chosenDate !== "";
 
+  const debtCents = editing ? undefined : debts?.get(from);
+  const debtParams = { name: people.find((person) => person.memberId === from)?.displayName ?? "—", debt: money(debtCents ?? 0, currency) };
+
   const option = (person: SettlementPerson) => ({
     value: person.memberId,
     label: person.status === "FORMER" ? t("expenses.form.formerMember", { name: person.displayName }) : person.displayName,
   });
   const choose = { value: "", label: t("expenses.settlements.choose") };
   // Sin gestionar liquidaciones, mi lado del pago es fijo: pago yo, o me pagan a mí.
-  const fromLocked = Boolean(editing) || (!manages && draft.mode === "pay");
-  const toLocked = Boolean(editing) || (!manages && draft.mode === "received");
+  const fromLocked = Boolean(editing ?? draft.expense) || (!manages && draft.mode === "pay");
+  const toLocked = Boolean(editing ?? draft.expense) || (!manages && draft.mode === "received");
 
   function submit(): void {
     if (!ready || amountCents === null) return;
     const common = { householdId: household.id, amountCents, date: chosenDate, method: chosenMethod, note: note.trim() || null };
     if (editing) actions.update.mutate({ ...common, settlementId: editing.id, ...(loadedVersion ? { expectedUpdatedAt: loadedVersion } : {}) }, { onSuccess: onClose });
-    else actions.create.mutate({ ...common, id: clientId, fromMemberId: from, toMemberId: to }, { onSuccess: onClose });
+    else actions.create.mutate({ ...common, id: clientId, fromMemberId: from, toMemberId: to, ...(draft.expense ? { expenseId: draft.expense.id } : {}) }, { onSuccess: onClose });
   }
 
   return (
@@ -121,6 +128,11 @@ function SettlementDialogBody({ household, people, currency, draft, onClose, onR
       onCancel={onClose}
     >
       <div className="flex flex-col gap-3" data-testid="settlement-form">
+        {draft.expense ? (
+          <p className="text-sm text-muted" data-testid="settlement-for-expense">
+            {t("expenses.settlements.paysExpense", { description: draft.expense.description })} {t(from === me ? "expenses.settlements.debtMe" : "expenses.settlements.debt", debtParams)}
+          </p>
+        ) : null}
         <SelectField label={t("expenses.settlements.from")} value={from} disabled={fromLocked} onChange={(event) => setFrom(event.target.value)} options={[choose, ...people.map(option)]} />
         <SelectField label={t("expenses.settlements.to")} value={to} disabled={toLocked} onChange={(event) => setTo(event.target.value)} options={[choose, ...people.map(option)]} />
         {samePerson ? (
@@ -129,6 +141,11 @@ function SettlementDialogBody({ household, people, currency, draft, onClose, onR
           </p>
         ) : null}
         <TextField label={t("expenses.form.amount", { currency })} inputMode="decimal" value={amountText} onChange={(event) => setAmountText(event.target.value)} />
+        {debtCents !== undefined && amountCents !== null && amountCents > debtCents ? (
+          <p className="text-sm text-muted" data-testid="settlement-over-debt">
+            {t(from === me ? "expenses.settlements.overDebtMe" : "expenses.settlements.overDebt", debtParams)}
+          </p>
+        ) : null}
         <TextField label={t("expenses.form.date")} type="date" value={chosenDate} onChange={(event) => setDate(event.target.value)} />
         <SelectField label={t("expenses.settlements.method")} value={chosenMethod} onChange={(event) => setMethod(event.target.value)} options={methods.map((value) => ({ value, label: t(`expenses.method.${value}`) }))} />
         <TextField label={t("expenses.settlements.note")} value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} />
