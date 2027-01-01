@@ -127,7 +127,7 @@ catalog:
   "@testing-library/dom": 10.4.2
   "@testing-library/user-event": 14.6.15
   # 31.3.0 rompe `documents.test.tsx` (subida de un fichero): no subir sin que pase esa prueba.
-  jsdom: 31.2.0
+  jsdom: 31.3.0
   "@playwright/test": 1.66.1
   jest: 30.5.2
   "@jest/globals": 30.5.2
