@@ -10,6 +10,15 @@ sección **Migración**.
 
 ## [Sin publicar]
 
+### Añadido
+
+- Pagar un solo gasto: desde su detalle, «Pagar mi parte» o «Me han pagado» registran el pago enlazado, y el gasto dice
+  cuánto se ha pagado de cada parte. El saldo se calcula igual.
+
+### Cambiado
+
+- «Saldos» avisa si se registra un pago mayor que la deuda.
+
 ## [0.1.7] - 2027-01-01
 
 ### Añadido

@@ -97,6 +97,8 @@ export const settlementSchema = z.object({
    * (RF-GAS-42). `DECLARED`, o sin valor: lo registró una persona.
    */
   origin: openEnum(EXPENSE_SETTLEMENT_ORIGINS).optional(),
+  /** @since 62 Gasto que se paga con él (RF-GAS-79), o nulo. Solo informa: el saldo no depende de este enlace. */
+  expense: z.object({ id: z.string(), description: z.string() }).nullable().optional(),
 });
 export type Settlement = z.infer<typeof settlementSchema>;
 
@@ -116,6 +118,8 @@ export const settlementCreateInputSchema = z.object({
   date: z.string().max(32).optional(),
   method: z.string().max(32).optional(),
   note: z.string().max(5000).nullable().optional(),
+  /** @since 62 Gasto que se paga: cobra quien lo pagó y paga alguien que responde de una parte (422 `SETTLEMENT_EXPENSE_INVALID`). */
+  expenseId: idSchema.optional(),
 });
 export type SettlementCreateInput = z.infer<typeof settlementCreateInputSchema>;
 
@@ -126,7 +130,7 @@ export type SettlementCreateInput = z.infer<typeof settlementCreateInputSchema>;
 const expectedUpdatedAtSchema = z.string().max(64).optional();
 
 /** Editar una pendiente (RF-GAS-39): importe, fecha, método y nota. */
-export const settlementUpdateInputSchema = settlementCreateInputSchema.omit({ id: true, fromMemberId: true, toMemberId: true }).partial().extend({
+export const settlementUpdateInputSchema = settlementCreateInputSchema.omit({ id: true, fromMemberId: true, toMemberId: true, expenseId: true }).partial().extend({
   /** @since 21 */
   expectedUpdatedAt: expectedUpdatedAtSchema,
 });
@@ -437,6 +441,12 @@ export const expenseSchema = z.object({
    * nulo. Solo avisa. Solo al leer UN gasto y en la respuesta del alta y de la edición.
    */
   possibleDuplicateId: z.string().nullable().optional(),
+  /**
+   * @since 62 Cuánto ha pagado cada uno de su parte con pagos enlazados (RF-GAS-79). Sale quien responde de una parte y
+   * no pagó el gasto. Un pago sin enlazar no aparece aquí, así que 0 no significa que deba dinero. Solo al leer UN
+   * gasto y solo con `expenses.settlement.read`.
+   */
+  payments: z.array(z.object({ memberId: z.string(), shareCents: z.number().int(), paidCents: z.number().int(), pendingCents: z.number().int() })).optional(),
 });
 export type Expense = z.infer<typeof expenseSchema>;
 

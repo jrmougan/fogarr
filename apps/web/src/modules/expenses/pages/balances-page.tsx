@@ -5,6 +5,7 @@ import { useMembers } from "@fogarr/core/client";
 import { useBalances } from "@fogarr/module-expenses/client/use-balances";
 import { usePendingSettlements, useProposedTotals } from "@fogarr/module-expenses/client/use-settlements";
 import { balanceSentence } from "@fogarr/module-expenses/domain/balance-summary";
+import { totalDebts } from "@fogarr/module-expenses/domain/expense-payments";
 import type { MemberBalance } from "@fogarr/module-expenses/domain/types";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, cn } from "@/ui";
@@ -166,7 +167,7 @@ export function BalancesPage({ household }: { household: HouseholdView }) {
             </Card>
           ) : null}
 
-          {draft ? <SettlementDialog household={household} people={balances.data.members} currency={balances.data.currency} draft={draft} onClose={() => setDraft(null)} /> : null}
+          {draft ? <SettlementDialog household={household} people={balances.data.members} currency={balances.data.currency} debts={totalDebts(balances.data.members)} draft={draft} onClose={() => setDraft(null)} /> : null}
         </>
       ) : null}
     </div>

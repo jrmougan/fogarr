@@ -115,6 +115,7 @@
       "INVALID_REASON": "El motivo no puede pasar de 500 caracteres",
       "SETTLEMENT_SELF": "No se puede saldar con uno mismo",
       "SETTLEMENT_MEMBER_INVALID": "Quien paga y quien cobra deben ser miembros del hogar",
+      "SETTLEMENT_EXPENSE_INVALID": "Este pago no encaja con el gasto: lo cobra quien pagó el gasto y lo paga alguien que tenga parte en él",
       "SETTLEMENT_NOT_PENDING": "Este pago ya está resuelto",
       "SETTLEMENT_NOT_CONFIRMED": "Solo se puede anular un pago confirmado",
       "SETTLEMENT_CONFLICT": "Este pago ha cambiado mientras lo mirabas. Revisa el importe y los datos actualizados antes de volver a intentarlo",
@@ -368,7 +369,14 @@
       "recurrenceFromKillbill": "{rule} · la crea killbill hasta el cambio definitivo",
       "seeSeries": "Ver gastos recurrentes",
       "recreateSeries": "Terminar y crear otra igual",
-      "editSeries": "Editar la serie"
+      "editSeries": "Editar la serie",
+      "payMine": "Pagar mi parte",
+      "paid": "Pagado",
+      "pendingPayment": "{amount} por confirmar",
+      "paidFor": "{paid} en pagos de este gasto",
+      "paidExtra": "Pagado, con {extra} de más",
+      "seePending": "Ver en Saldos",
+      "deletePendingPayment": "Hay un pago de este gasto por confirmar. No se borra: sigue pendiente y deja de decir de qué gasto era."
     },
     "share": {
       "action": "Pasar a un hogar compartido",
@@ -526,19 +534,23 @@
       },
       "settlementRequested": {
         "title": "Pago por confirmar",
-        "body": "{name} dice que te ha pagado {amount}"
+        "body": "{name} dice que te ha pagado {amount}",
+        "bodyForExpense": "{name} dice que te ha pagado {amount} por «{expense}»"
       },
       "settlementUpdated": {
         "title": "Pago corregido",
-        "body": "{name} ha corregido el pago que dice haberte hecho: ahora son {amount}"
+        "body": "{name} ha corregido el pago que dice haberte hecho: ahora son {amount}",
+        "bodyForExpense": "{name} ha corregido el pago que dice haberte hecho por «{expense}»: ahora son {amount}"
       },
       "settlementConfirmed": {
         "title": "Pago confirmado",
-        "body": "{name} ha confirmado tu pago de {amount}"
+        "body": "{name} ha confirmado tu pago de {amount}",
+        "bodyForExpense": "{name} ha confirmado tu pago de {amount} por «{expense}»"
       },
       "settlementRejected": {
         "title": "Pago rechazado",
-        "body": "{name} ha rechazado tu pago de {amount}"
+        "body": "{name} ha rechazado tu pago de {amount}",
+        "bodyForExpense": "{name} ha rechazado tu pago de {amount} por «{expense}»"
       },
       "settlementProposed": {
         "title": "Toca saldar cuentas",
@@ -654,7 +666,14 @@
         "closingToMe": "{from} te debe {amount}",
         "closingFromMe": "Debes {amount} a {to}",
         "closing": "{from} debe {amount} a {to}"
-      }
+      },
+      "expense": "Gasto",
+      "forExpense": "por «{description}»",
+      "paysExpense": "Se paga «{description}»",
+      "overDebt": "Es más de lo que {name} debe ahora ({debt}): el saldo pasará a su favor.",
+      "overDebtMe": "Es más de lo que debes ahora ({debt}): el saldo pasará a tu favor.",
+      "debt": "{name} debe ahora {debt} en total. Comprueba que este gasto no esté ya en un pago general o compensado con otro.",
+      "debtMe": "Ahora debes {debt} en total. Comprueba que este gasto no esté ya en un pago general o compensado con otro."
     },
     "purchase": {
       "title": "Datos de la compra",

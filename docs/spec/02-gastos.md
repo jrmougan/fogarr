@@ -352,7 +352,7 @@ El hogar ve un único plan «quién paga a quién», igual para todos, calculado
 ### 3.5 Liquidaciones
 
 **RF-GAS-37 · Declarar un pago · MVP**
-Modelo de saldo corrido: una liquidación es un pago a cuenta que reduce la deuda neta, no salda gastos concretos (kb02 §1). El deudor declara un pago a otro miembro con importe (> 0), fecha y método (`CASH`, `BIZUM`, `TRANSFER`, `OTHER`). Nace `PENDING` y no mueve el saldo. La fecha, por defecto hoy en la zona del hogar, sigue la regla de los gastos (no más de un día en el futuro, 422 `INVALID_DATE`). El método debe estar activo en el hogar (ajuste `settlementMethods`, al menos uno; 422 `INVALID_METHOD`); por defecto, `CASH` si está activo y, si no, el primero activo. Nota opcional (≤ 500). Las dos partes pueden ser ex miembros con saldo; un miembro de otro hogar, 422 `SETTLEMENT_MEMBER_INVALID`.
+Modelo de saldo corrido: una liquidación es un pago a cuenta que reduce la deuda neta, no salda gastos concretos (kb02 §1); puede enlazarse con uno, solo para informar (RF-GAS-79). El deudor declara un pago a otro miembro con importe (> 0), fecha y método (`CASH`, `BIZUM`, `TRANSFER`, `OTHER`). Nace `PENDING` y no mueve el saldo. La fecha, por defecto hoy en la zona del hogar, sigue la regla de los gastos (no más de un día en el futuro, 422 `INVALID_DATE`). El método debe estar activo en el hogar (ajuste `settlementMethods`, al menos uno; 422 `INVALID_METHOD`); por defecto, `CASH` si está activo y, si no, el primero activo. Nota opcional (≤ 500). Las dos partes pueden ser ex miembros con saldo; un miembro de otro hogar, 422 `SETTLEMENT_MEMBER_INVALID`.
 - CA1: el importe propuesto es el del plan, pero se puede pagar de más o de menos (kb02 RN-41).
 - CA2: no se puede liquidar con uno mismo (422 `SETTLEMENT_SELF`).
 - CA3: la respuesta devuelve la liquidación creada con su `id` (killbill no lo devolvía, kb02 R-22).
@@ -400,7 +400,17 @@ Existe en el servidor y en la web (revisión 51; `docs/cambios/2026-12-20-gastos
 
 **RF-GAS-43 · Historial y detalle de liquidaciones · MVP**
 Lista por fecha descendente y detalle con importe, estado, de/para, fecha, método, quién registró y quién resolvió.
-- CA1: el detalle no muestra «gastos cubiertos» (resto del modelo antiguo de killbill).
+- CA1: el detalle no muestra «gastos cubiertos» (resto del modelo antiguo de killbill). Solo enlaza el gasto si el pago se registró para él (RF-GAS-79).
+
+**RF-GAS-79 · Pagar un gasto concreto · v1 · NUEVO (2027-01-01)**
+Desde el detalle de un gasto, quien responde de una parte pulsa «Pagar mi parte» y quien lo pagó, «Me han pagado» (un `ADMIN`, «Registrar pago»). Es una liquidación como las demás, con el gasto enlazado (`expenseId`). El enlace solo informa: el saldo y el plan se calculan igual (RF-GAS-34 a RF-GAS-36).
+- CA1: propone lo que queda de la parte y, como mucho, lo que esa persona debe en total, ya compensado con lo que pagó ella. Se puede cambiar; quién paga y quién cobra quedan fijos. El diálogo dice la deuda total y pide comprobar que el gasto no esté ya saldado de otra forma. Con un importe mayor que esa deuda, avisa de que el saldo cambiará de lado, sin impedirlo; «Saldos» avisa igual.
+- CA2: el detalle del gasto dice, junto a la parte de cada uno, los pagos enlazados: «Pagado» si la cubren, «Pagado, con 53,23 € de más», «200,00 € en pagos de este gasto» o lo que esté por confirmar. Nunca lo que «falta»: el resto puede estar compensado. Se calcula al leer con los `CONFIRMED` y `PENDING`; los rechazados, cancelados y anulados no cuentan.
+- CA3: cobra quien pagó el gasto y paga quien responde de una parte (los tutores, por la del menor, RF-GAS-19). Si no, o si el gasto es de otro hogar, 422 `SETTLEMENT_EXPENSE_INVALID`.
+- CA4: editar el gasto no toca el pago. Si cambia quien lo pagó, los pagos al anterior dejan de contar en el gasto. Borrarlo deja el pago sin enlace y el saldo lo sigue contando; si había uno por confirmar, se avisa antes.
+- CA5: un pago sin enlazar no marca ningún gasto. Sin pagos enlazados no se dice «sin pagar», y a quien no debe nada en total no se le ofrece pagar.
+- CA6: el pago dice de qué gasto es en el historial, en su detalle y en los avisos al otro («… por «Alquiler»»).
+- CA7: el enlace se pone al registrar el pago y no se cambia después; para corregirlo se cancela o se anula.
 
 ### 3.6 Categorías y etiquetas
 
@@ -745,6 +755,7 @@ Huella de importación: `sha256("<ámbito>|<dateISO>|<amountCents>|<descripción
 | `method` | `ExpenseSettlementMethod` | Por defecto `CASH` |
 | `status` | `ExpenseSettlementStatus` | Por defecto `PENDING` |
 | `note`, `rejectionReason` | String? | ≤ 500 |
+| `expenseId` | String? | Gasto que se paga (RF-GAS-79); FK compuesta, `SetNull`. Índice `(householdId, expenseId)` |
 | `createdByMemberId`, `resolvedByMemberId` | String? | `SetNull` |
 | `resolvedAt` | Timestamptz? | Obligatorio salvo en `PENDING` (`CHECK`) |
 | `origin` | String | `DECLARED` (por defecto) o `CLOSING` (RF-GAS-42); `CHECK` |
@@ -995,7 +1006,7 @@ MCP es un **segundo adaptador sobre los mismos servicios**, no un cliente de la 
 | `expenses_update_expense` | `update_expense` | v1 (paridad) | |
 | `expenses_delete_expense` | `delete_expense` | v1 (paridad) | |
 | `expenses_get_balances` | `get_balance` | v1 (paridad) | Saldos, pendientes y plan completo |
-| `expenses_create_settlement` | `create_settlement` | v1 (paridad) | Devuelve el `id` |
+| `expenses_create_settlement` | `create_settlement` | v1 (paridad) | Devuelve el `id`. Admite `expenseId` (RF-GAS-79) |
 | `expenses_resolve_settlement` | `confirm_settlement` | v1 (paridad) | `action`: `confirm` \| `reject` \| `cancel` |
 | `expenses_list_settlements` | — | v1 · NUEVO | |
 | `expenses_get_receipt_lines` | `get_expense_receipt_breakdown` | v1 (paridad) | |
@@ -1132,6 +1143,8 @@ Aviso en línea bajo el botón de escaneo con la causa concreta y «Reintentar»
 3. El receptor ve «A dice que te ha pagado 40,00 €» en el panel, en la campana y en esta pantalla: «Confirmar» o «Rechazar» (con motivo opcional). Si tiene la aplicación, recibe además un aviso push que abre el detalle de la liquidación.
 4. «Me han pagado» registra un pago recibido ya confirmado.
 5. Si el pago cambió mientras se miraba (otro lo editó), «Confirmar», «Rechazar» o «Guardar cambios» no se aplican: el pago se vuelve a leer y se avisa de que hay que revisarlo (RF-GAS-38 CA5, RF-GAS-39 CA4).
+6. Para pagar solo un gasto (el alquiler), en su detalle: «Pagar mi parte» o «Me han pagado» (RF-GAS-79).
+
 Sin deudas: «Todo en orden».
 
 Saldar exige conexión en los dos clientes. Sin conexión, la aplicación muestra el último saldo y el último plan conocidos con la marca «Sin conexión · actualizado hace…» y desactiva «Pagar», «Me han pagado», «Confirmar» y «Rechazar».
@@ -1294,6 +1307,7 @@ Con el valor por defecto `FOGARR_PUSH_CONTENT=generic`, **todos** los avisos pus
 | `expenses.settlement.requested` (al editar una pendiente, RF-GAS-39 CA4) | Receptor | «Pago corregido» | «{nombre} ha corregido el pago que dice haberte hecho: ahora son {importe}» ({nombre} es el deudor) | `/expenses/settlements/{id}` |
 | `expenses.settlement.confirmed` | Deudor | «Pago confirmado» | «{nombre} ha confirmado tu pago de {importe}» | `/expenses/settlements/{id}` |
 | `expenses.settlement.rejected` | Deudor | «Pago rechazado» | «{nombre} ha rechazado tu pago de {importe}» (el motivo no viaja en el aviso) | `/expenses/settlements/{id}` |
+| `expenses.settlement.requested`, `.confirmed` y `.rejected` de un pago enlazado (RF-GAS-79) | Los mismos | Los mismos | El mismo texto con «por «{gasto}»» | `/expenses/settlements/{id}` |
 | `expenses.settlement.proposed` | Cada deudor | «Toca saldar cuentas» | «Debes {importe} a {nombre} en {hogar}» | `/expenses/settlements/{id}` |
 | `expenses.budget.thresholdReached` | Miembros con acceso al módulo | «Presupuesto al {umbral} %» | «{categoría}: {gastado} de {límite} en {mes}» | `/expenses/budgets` |
 | `expenses.recurring.failed` (RF-GAS-51 CA13) | `OWNER` y `ADMIN` del hogar; solo dentro de fogarr | «Gasto recurrente sin crear» | «No se pudo crear «{descripción}». Revisa quién lo paga y entre quiénes se reparte» | `/expenses/recurring` (`solo web`: la aplicación la abre en la web; **por construir** en ella: hoy, al tocar el aviso, busca un gasto que no existe) |

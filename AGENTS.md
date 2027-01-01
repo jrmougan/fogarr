@@ -746,6 +746,9 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   (`imports.preview`) marca esas filas «Borrado antes» y solo vuelven marcándolas a mano
   (`includeDeleted`); «pasar a compartido» escribe `MOVED`. La
   aplicación no importa CSV. El periodo y el miembro de la analítica van en la URL de la web.
+  **Pagar un gasto concreto** (RF-GAS-79, API revisión 62, migración `expenses/0018`;
+  `docs/cambios/2027-01-01-pago-de-un-gasto.md`): `expenses_settlement.expenseId` SOLO informa; ni el libro, ni el plan, ni
+  `verify-ledger` lo miran. Lo pagado de cada parte lo calcula al leer `domain/expense-payments.ts`. Falta la aplicación.
   **Dinero entre personas** (RF-GAS-08, 19 y 42, API revisión 51, migración `expenses/0014`;
   `docs/cambios/2026-12-20-gastos-dinero-entre-personas.md`): *tutores*: lo que se carga a cada tutor vive en
   `expenses_split_charge`, por gasto, y quien escriba partes escribe sus cargos con la MISMA función
@@ -990,7 +993,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
   (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y si el widget de Listas de la aplicación
   se iguala al de la web.
-- Trazabilidad: `pnpm spec:check` da 398 de 456, con los avisos en Telegram (RF-NUC-178), Verificar y cambiar el correo (RF-NUC-176 y 177), Listas para comprar mejor y organizar (RF-LIS-19 a 30), el correo y las preferencias de avisos (RF-NUC-49, 92 y 94), la cuenta y el ciclo de vida del hogar (RF-NUC-14, 17, 26, 28, 33, 141 y 172), con «Primeros pasos» y el código de instalación, «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (62 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (135 del núcleo, con la actividad y la búsqueda, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 399 de 457, con los avisos en Telegram (RF-NUC-178), Verificar y cambiar el correo (RF-NUC-176 y 177), Listas para comprar mejor y organizar (RF-LIS-19 a 30), el correo y las preferencias de avisos (RF-NUC-49, 92 y 94), la cuenta y el ciclo de vida del hogar (RF-NUC-14, 17, 26, 28, 33, 141 y 172), con «Primeros pasos» y el código de instalación, «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (62 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (135 del núcleo, con la actividad y la búsqueda, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»).
