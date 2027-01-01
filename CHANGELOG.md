@@ -10,6 +10,8 @@ sección **Migración**.
 
 ## [Sin publicar]
 
+## [0.1.7] - 2027-01-01
+
 ### Añadido
 
 - Aviso cuando fogarr apunta un gasto recurrente, a quien lo paga o tiene parte en él, con lo que le toca. Sale a las
